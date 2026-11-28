@@ -1,6 +1,7 @@
 import json
 
 from always_on_agents.release_radar_agent.radar import (
+    Dependency,
     build_release_candidates,
     parse_manifest,
     run_release_radar,
@@ -90,3 +91,28 @@ def test_sample_run_renders_text_and_html_without_patch_noise():
         for reason in release["reasons"]
     }
     assert {"breaking change", "deprecation", "security fix", "major version"} <= reasons
+
+
+def test_monorepo_releases_of_other_packages_are_not_attributed():
+    dependencies = [
+        Dependency("langchain", "0.3.27", "langchain-ai/langchain", "requirements.txt"),
+        Dependency("vite", "8.0.0", "vitejs/vite", "package.json"),
+    ]
+    release_data = {
+        "langchain-ai/langchain": [
+            {"tag_name": "langchain-core==1.8.5", "name": "langchain-core==1.8.5"},
+            {"tag_name": "langchain==1.1.0", "name": "langchain==1.1.0"},
+        ],
+        "vitejs/vite": [
+            {"tag_name": "create-vite@9.4.0", "name": "create-vite@9.4.0"},
+            {"tag_name": "v8.4.0", "name": "v8.4.0"},
+        ],
+    }
+
+    candidates, errors = build_release_candidates(dependencies, release_data)
+
+    assert errors == []
+    assert [(c.dependency, c.title) for c in candidates] == [
+        ("langchain", "langchain==1.1.0"),
+        ("vite", "v8.4.0"),
+    ]

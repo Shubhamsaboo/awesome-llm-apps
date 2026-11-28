@@ -28,6 +28,9 @@ KNOWN_GITHUB_REPOS = {
 }
 
 VERSION_PATTERN = re.compile(r"(?<!\d)(\d+(?:\.\d+){1,3})(?:[-+][0-9A-Za-z.-]+)?")
+# Monorepos tag each package's release with its name, e.g. "langchain-core==1.8.5"
+# in langchain-ai/langchain or "create-vite@9.4.0" in vitejs/vite.
+PACKAGE_TAG_PATTERN = re.compile(r"^(@?[A-Za-z0-9_./-]+?)(?:==|@)v?\d")
 GITHUB_PATTERN = re.compile(
     r"(?:github\.com/|github:)([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE
 )
@@ -75,6 +78,11 @@ def _github_repo_from_spec(specifier: str) -> str | None:
         return None
     owner, repo = match.groups()
     return f"{owner}/{repo.removesuffix('.git')}"
+
+
+def _tag_package(tag_name: str) -> str | None:
+    match = PACKAGE_TAG_PATTERN.match(tag_name.strip())
+    return _normalize_name(match.group(1)) if match else None
 
 
 def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
@@ -294,6 +302,9 @@ def build_release_candidates(
             if release.get("draft") or release.get("prerelease"):
                 continue
             tag_name = str(release.get("tag_name") or release.get("name") or "")
+            tag_package = _tag_package(tag_name)
+            if tag_package and tag_package != dependency.name:
+                continue
             release_version = _extract_version(tag_name)
             if not release_version:
                 continue
