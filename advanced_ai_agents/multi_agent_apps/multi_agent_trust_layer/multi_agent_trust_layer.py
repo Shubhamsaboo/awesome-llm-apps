@@ -304,7 +304,7 @@ class DelegationManager:
         # If this is a sub-delegation, narrow the scope
         if parent_delegation_id:
             parent_del = self.delegations.get(parent_delegation_id)
-            if not parent_del or not parent_del.is_valid():
+            if not parent_del or not self._chain_is_valid(parent_del):
                 logger.error(f"Invalid parent delegation: {parent_delegation_id}")
                 return None
             if parent_del.scope.max_sub_delegations <= 0:
@@ -339,6 +339,16 @@ class DelegationManager:
         data = f"{agent_id}:{delegation_id}:{datetime.utcnow().isoformat()}"
         return hashlib.sha256(data.encode()).hexdigest()[:16]
     
+    def _chain_is_valid(self, delegation: Delegation) -> bool:
+        """A delegation only holds while every delegation above it still holds"""
+        while delegation.parent_delegation_id:
+            if not delegation.is_valid():
+                return False
+            delegation = self.delegations.get(delegation.parent_delegation_id)
+            if not delegation:
+                return False
+        return delegation.is_valid()
+    
     def validate_action(self, agent_id: str, action: str, delegation_id: Optional[str] = None) -> bool:
         """Validate if an agent can perform an action under their delegation"""
         
@@ -346,7 +356,7 @@ class DelegationManager:
             delegation = self.delegations.get(delegation_id)
             if not delegation:
                 return False
-            if not delegation.is_valid():
+            if not self._chain_is_valid(delegation):
                 return False
             if delegation.child_agent != agent_id:
                 return False
@@ -355,7 +365,7 @@ class DelegationManager:
         # Check if agent has any valid delegation allowing this action
         for del_id in self.agent_delegations.get(agent_id, []):
             delegation = self.delegations.get(del_id)
-            if delegation and delegation.is_valid() and delegation.scope.allows_action(action):
+            if delegation and self._chain_is_valid(delegation) and delegation.scope.allows_action(action):
                 return True
         
         return False
@@ -373,7 +383,7 @@ class DelegationManager:
         return [
             self.delegations[del_id]
             for del_id in self.agent_delegations.get(agent_id, [])
-            if self.delegations[del_id].is_valid()
+            if self._chain_is_valid(self.delegations[del_id])
         ]
 
 
