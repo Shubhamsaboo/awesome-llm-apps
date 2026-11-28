@@ -7,9 +7,9 @@ async def generate_meme(query: str, model_choice: str, api_key: str) -> None:
     # Initialize the appropriate LLM based on user selection
     if model_choice == "Claude":
         llm = ChatAnthropic(
-            model="claude-sonnet-4-5",
+            model="claude-sonnet-5-5",
             api_key=api_key,
-            temperature=0.3,
+            thinking={"type": "between_tools"},
         )
     elif model_choice == "Deepseek":
         llm = ChatOpenAI(

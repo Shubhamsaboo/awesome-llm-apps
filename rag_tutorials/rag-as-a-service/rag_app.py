@@ -80,11 +80,12 @@ class RAGPipeline:
 
     def generate_response(self, system_prompt: str, query: str) -> str:
         """
-        Generate response using Claude 4.5 Sonnet.
+        Generate response using Claude Sonnet 5.5.
         """
         message = self.anthropic_client.messages.create(
-            model="claude-sonnet-4-5",
+            model="claude-sonnet-5-5",
             max_tokens=1024,
+            thinking={"type": "between_tools"},
             system=system_prompt,
             messages=[
                 {
@@ -94,7 +95,10 @@ class RAGPipeline:
             ]
         )
         
-        return message.content[0].text
+        text = next((block.text for block in message.content if block.type == "text"), None)
+        if text is None:
+            raise Exception(f"Claude returned no text (stop_reason: {message.stop_reason})")
+        return text
 
     def process_query(self, query: str, scope: str = "tutorial") -> str:
         """

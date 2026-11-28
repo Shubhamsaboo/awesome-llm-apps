@@ -5,7 +5,7 @@ The AI Meme Generator Agent is a powerful browser automation tool that creates m
 ## Features
 
 - **Multi-LLM Support**
-  - Claude 3.5 Sonnet (Anthropic)
+  - Claude Sonnet 5.5 (Anthropic)
   - GPT-4o (OpenAI)
   - Deepseek v3 (Deepseek)
   - Automatic model switching with API key validation
