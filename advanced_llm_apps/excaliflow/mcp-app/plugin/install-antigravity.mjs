@@ -98,8 +98,8 @@ function printGenericConfig() {
       }
     }
   };
-  console.log('\nMerge the "excaliflow" entry into the "mcpServers" object in your MCP Apps host config');
-  console.log('(e.g. claude_desktop_config.json or .vscode/mcp.json), or paste the whole block if empty:\n');
+  console.log('\nMerge the "excaliflow" entry into the "mcpServers" object in your MCP Apps client config');
+  console.log('(Claude, ChatGPT, VS Code, etc.), or paste the whole block if empty:\n');
   console.log(JSON.stringify(config, null, 2));
   console.log('\nNote: Keep this cloned folder in place — the config runs mcp-app/server.mjs from here.\n');
 }

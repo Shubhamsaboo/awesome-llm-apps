@@ -8824,7 +8824,7 @@
                 tab = existingTab;
               } else {
                 tab = createCanvasTab({
-                  name: data.title || 'Antigravity Diagram',
+                  name: data.title || 'ExcaliFlow Diagram',
                   elements: data.diagram.elements || [],
                   canvasBg: data.diagram.canvasBg || state.canvasBg,
                   flowMode: data.diagram.flowMode || state.flowMode,
@@ -8839,7 +8839,7 @@
               }
               fitToScreen();
               playDiagramDrawIn();
-              showToast(`Synced with Antigravity: ${tab.name}`);
+              showToast(`Synced with MCP App: ${tab.name}`);
 
               let bridgeRevision = Number.isInteger(data.revision) ? data.revision : 0;
               let bridgeUserPickedSurface = Boolean(data.diagram.userCustomSurface);
@@ -8895,7 +8895,7 @@
                   .then(remote => {
                     if (remote && Number.isInteger(remote.revision) && remote.revision > bridgeRevision) {
                       applyRemoteBridgeRecord(remote);
-                      showToast('Synced latest diagram changes from Antigravity');
+                      showToast('Synced latest diagram changes from MCP App');
                     }
                   })
                   .catch(() => {});
@@ -8924,13 +8924,13 @@
                     return;
                   }
                   if (!r.ok) {
-                    showToast(`Sync failed (HTTP ${r.status}) — Antigravity bridge may have restarted`);
+                    showToast(`Sync failed (HTTP ${r.status}) — MCP bridge may have restarted`);
                     return;
                   }
                   const saved = await r.json().catch(() => null);
                   if (saved && Number.isInteger(saved.revision)) bridgeRevision = saved.revision;
                 }).catch(() => {
-                  if (!keepalive) showToast('Sync disconnected — Antigravity bridge unavailable');
+                  if (!keepalive) showToast('Sync disconnected — MCP bridge unavailable');
                 });
               };
               window.addEventListener('pagehide', () => flushBridgePut(true));
@@ -8961,7 +8961,7 @@
               };
             })
             .catch(() => {
-              showToast('Could not load Antigravity diagram — bridge server may have restarted');
+              showToast('Could not load diagram — MCP bridge server may have restarted');
             });
         }
       }
