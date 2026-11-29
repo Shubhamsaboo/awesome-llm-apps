@@ -21,7 +21,7 @@ const VALID_ELEMENT_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'sticky'
 const PALETTE_LIST = ['#171717', '#0070f3', '#7928ca', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
 const VALID_COLORS = new Set(PALETTE_LIST);
 const VALID_FLOW_MODES = new Set(['comets', 'pulses', 'neon', 'dashed']);
-const VALID_SURFACES = new Set(['#ffffff', '#faf8f4', '#0f1117', '#000000']);
+const VALID_SURFACES = new Set(['#faf8f4', '#000000']);
 const VALID_FILL_STYLES = new Set(['solid', 'hachure', 'cross-hatch', 'none']);
 const VALID_STROKE_STYLES = new Set(['solid', 'dashed', 'dotted']);
 
@@ -83,10 +83,8 @@ function normalizeSurface(raw) {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return undefined;
   if (VALID_SURFACES.has(s)) return s;
-  if (s === 'light' || s === 'paper' || s === 'warm') return '#faf8f4';
-  if (s === 'white') return '#ffffff';
-  if (s === 'dark' || s === 'slate') return '#0f1117';
-  if (s === 'black' || s === 'oled') return '#000000';
+  if (s === 'light' || s === 'paper' || s === 'warm' || s === 'white' || s === '#ffffff') return '#faf8f4';
+  if (s === 'dark' || s === 'black' || s === 'oled' || s === 'slate' || s === '#0f1117') return '#000000';
   return undefined;
 }
 
@@ -1398,7 +1396,7 @@ server.registerTool(
       zones: z.array(ZoneInputSchema).optional().describe('Optional translucent architectural layer backdrops grouping adjacent nodeIds'),
       flowMode: z.string().optional().describe('Animated flow particle style: comets (default), pulses, neon, or dashed'),
       flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
-      surface: z.string().optional().describe('Optional fixed surface (#ffffff, #faf8f4, #0f1117, #000000); omit to follow the user\'s light/dark theme'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
       pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from immediately after opening/drawing'),
       pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
     },
@@ -1488,7 +1486,7 @@ server.registerTool(
       diagramId: z.string().optional().describe('Optional explicit diagram ID to create or overwrite'),
       flowMode: z.string().optional().describe('Animated flow particle style: comets (default), pulses, neon, or dashed'),
       flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
-      surface: z.string().optional().describe('Optional fixed surface (#ffffff, #faf8f4, #0f1117, #000000); omit to follow the user\'s light/dark theme'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
       pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from right after draw-in — use this instead of a separate pulse_flow call'),
       pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
     },
@@ -1572,7 +1570,7 @@ server.registerTool(
       diagramId: z.string().optional().describe('Target diagram ID (defaults to most recently active diagram; returns error if explicit ID does not exist)'),
       title: z.string().optional().describe('Optional new diagram title'),
       direction: z.string().optional().describe('Optional relayout direction: LR or TB (re-layouts diagram cleanly in that direction when provided)'),
-      surface: z.string().optional().describe('Optional fixed surface (#ffffff, #faf8f4, #0f1117, #000000, or light/dark/white/black)'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black, or light/dark)'),
       addNodes: z.array(NodeInputSchema).optional().describe('New nodes to append cleanly without overlapping existing nodes'),
       updateNodes: z.array(z.object({
         id: z.string().describe('Existing node ID (or display title) to update'),

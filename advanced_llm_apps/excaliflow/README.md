@@ -101,7 +101,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
 - **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
-- **Light & dark canvas + rich export:** Switch between white, warm paper, dark slate, and OLED black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
+- **Warm white & dark black canvas + rich export:** Switch between warm white and dark black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
 
 ---
 

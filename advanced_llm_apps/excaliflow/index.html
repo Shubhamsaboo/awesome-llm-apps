@@ -64,10 +64,10 @@
     }
 
     body.dark-canvas {
-      --bg-canvas: #0f1117;
-      --panel-bg: rgba(21, 24, 33, 0.9);
+      --bg-canvas: #000000;
+      --panel-bg: rgba(18, 18, 22, 0.92);
       --panel-border: rgba(255, 255, 255, 0.1);
-      --panel-shadow: 0 10px 30px -6px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --panel-shadow: 0 10px 32px -6px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.07);
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
       --text-muted: #64748b;
@@ -1217,10 +1217,8 @@
       </div>
       <div class="v-divider"></div>
       <div class="surface-picker" role="group" aria-label="Canvas Surface">
-        <button class="surface-dot" data-surface-bg="#ffffff" title="Pure White (#ffffff)" style="background:#ffffff"></button>
-        <button class="surface-dot active" data-surface-bg="#faf8f4" title="Warm Paper (#faf8f4)" style="background:#faf8f4"></button>
-        <button class="surface-dot" data-surface-bg="#0f1117" title="Deep Slate (#0f1117)" style="background:#0f1117"></button>
-        <button class="surface-dot" data-surface-bg="#000000" title="Pitch OLED (#000000)" style="background:#000000"></button>
+        <button class="surface-dot active" data-surface-bg="#faf8f4" title="Warm White (#faf8f4)" aria-label="Warm White" style="background:#faf8f4"></button>
+        <button class="surface-dot" data-surface-bg="#000000" title="Dark Black (#000000)" aria-label="Dark Black" style="background:#000000"></button>
       </div>
       <button id="gridToggleBtn" class="ui-btn ui-btn-icon active" title="Toggle Dot Grid (G)" aria-label="Toggle Dot Grid">
         <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="19" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -1628,16 +1626,14 @@
     }
 
     const STUDIO_SURFACES = [
-      { hex: '#ffffff', name: 'Pure White', dark: false, dotColor: 'rgba(15, 23, 42, 0.14)' },
-      { hex: '#faf8f4', name: 'Warm Paper', dark: false, dotColor: 'rgba(120, 108, 92, 0.18)' },
-      { hex: '#0f1117', name: 'Deep Slate', dark: true,  dotColor: 'rgba(226, 232, 240, 0.13)' },
-      { hex: '#000000', name: 'Pitch OLED', dark: true,  dotColor: 'rgba(226, 232, 240, 0.14)' }
+      { hex: '#faf8f4', name: 'Warm White', dark: false, dotColor: 'rgba(120, 108, 92, 0.18)' },
+      { hex: '#000000', name: 'Dark Black', dark: true,  dotColor: 'rgba(226, 232, 240, 0.16)' }
     ];
 
     function getDefaultStudioSurface() {
       try {
         if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-          return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#0f1117' : '#faf8f4';
+          return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#000000' : '#faf8f4';
         }
       } catch (err) {}
       return '#faf8f4';
@@ -1645,6 +1641,8 @@
 
     function getSurfaceEntry(bg) {
       const norm = String(bg || '').toLowerCase();
+      if (norm === '#ffffff') return STUDIO_SURFACES[0];
+      if (norm === '#0f1117') return STUDIO_SURFACES[1];
       return STUDIO_SURFACES.find(s => s.hex === norm) || null;
     }
 
@@ -3594,7 +3592,7 @@
       while (step * z < 16) step *= 2;
       while (step * z > 52) step /= 2;
 
-      const surface = getSurfaceEntry(canvasBg) || STUDIO_SURFACES[1];
+      const surface = getSurfaceEntry(canvasBg) || STUDIO_SURFACES[0];
       const startX = Math.floor(vb.minX / step) * step;
       const startY = Math.floor(vb.minY / step) * step;
       const dotSize = Math.max(1.1, 1.35 / z);
@@ -8708,7 +8706,7 @@
           const darkMql = window.matchMedia?.('(prefers-color-scheme: dark)');
           darkMql?.addEventListener?.('change', ev => {
             if (!standaloneManualSurface) {
-              setCanvasBackground(ev.matches ? '#0f1117' : '#faf8f4');
+              setCanvasBackground(ev.matches ? '#000000' : '#faf8f4');
             }
           });
         } catch {}

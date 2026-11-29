@@ -153,7 +153,7 @@ import {
     if (ctx.styles?.variables) applyHostStyleVariables(ctx.styles.variables);
     if (ctx.styles?.css?.fonts) applyHostFonts(ctx.styles.css.fonts);
     if (!userPickedSurface && ctx.theme && typeof window.setCanvasBackground === 'function') {
-      window.setCanvasBackground(ctx.theme === 'dark' ? '#0f1117' : '#faf8f4');
+      window.setCanvasBackground(ctx.theme === 'dark' ? '#000000' : '#faf8f4');
       window.cancelPendingWorkspaceSave?.();
     }
   }
@@ -746,7 +746,7 @@ import {
           userPickedSurface = false;
           const ctx = app.getHostContext?.();
           if (ctx?.theme && typeof window.setCanvasBackground === 'function') {
-            window.setCanvasBackground(ctx.theme === 'dark' ? '#0f1117' : '#faf8f4');
+            window.setCanvasBackground(ctx.theme === 'dark' ? '#000000' : '#faf8f4');
           }
         }
 

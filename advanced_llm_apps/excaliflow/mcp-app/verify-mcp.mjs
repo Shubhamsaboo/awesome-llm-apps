@@ -522,7 +522,7 @@ async function run() {
     }
   });
   assert(!patchedMessy.isError, 'patch_diagram with surface + direction + fuzzy updateNodes + pulseNodeIds must succeed');
-  assert.strictEqual(patchedMessy.structuredContent.diagram.canvasBg, '#0f1117', 'patch_diagram surface "dark" must map to #0f1117');
+  assert.strictEqual(patchedMessy.structuredContent.diagram.canvasBg, '#000000', 'patch_diagram surface "dark" must map to #000000');
   assert.deepStrictEqual(patchedMessy.structuredContent.pulseNodeIds, ['r'], 'patch_diagram must resolve fuzzy pulseNodeIds ["Query Router"] -> ["r"]');
   verifyDiagramInvariants('Patched Messy Relayout', patchedMessy.structuredContent.diagram.elements);
 
