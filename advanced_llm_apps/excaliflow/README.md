@@ -1,44 +1,21 @@
 # ✏️ ExcaliFlow — Hand-Drawn Animated Diagrams & MCP App
 
-**Hand-drawn system diagrams with live animated data flows** — available both as a **zero-dependency standalone web studio** and as an **interactive MCP App** for hosts that support the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) UI spec (such as **Antigravity**, **Claude**, and **VS Code**).
+**Hand-drawn system diagrams with live animated data flows** — available in two ways from the same single-file engine:
 
-Sketch AI agents, RAG pipelines, and microservices with Excalidraw-style hand-drawn shapes, smooth S-curve routing, and live animated arrows — then edit diagrams directly in chat with automatic sync, or export crisp 2x PNGs, Animated SVGs, and 60fps WebM videos.
+1. **Interactive MCP App** for any client that supports the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (`ui://`) UI spec (such as **Claude**, **ChatGPT**, **Antigravity**, **VS Code**, and other MCP Apps–compatible clients).
+2. **Zero-dependency Standalone Web Studio** running locally in any browser.
+
+Sketch AI agents, RAG pipelines, and microservices with Excalidraw-style hand-drawn shapes, smooth S-curve routing, and live animated arrows — edit diagrams directly in chat with automatic sync, or export crisp 2x PNGs, Animated SVGs, and 60fps WebM videos.
 
 ---
 
-## Quick Start (Pick How You Want to Use It)
+## Quick Start
 
 Requires **Node.js 18+**.
 
-### Option 1: Interactive MCP App in Antigravity (Recommended — ~30s)
+### 1. Interactive MCP App (Any MCP Apps Client)
 
-```sh
-git clone --depth 1 https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd awesome-llm-apps/advanced_llm_apps/excaliflow/mcp-app
-npm install
-npm run install-antigravity
-```
-
-- `npm install` automatically builds the self-contained offline MCP App bundle (`dist/excaliflow-mcp-app.html`).
-- `npm run install-antigravity` installs the plugin into `~/.gemini/config/plugins/excaliflow/` using your exact Node runtime path (works on macOS, Linux, Windows, and with `nvm` / `fnm` / `volta`).
-- **No restart needed** — Antigravity discovers the plugin automatically.
-- **Keep this cloned folder in place** — the installed plugin runs `mcp-app/server.mjs` directly from it. If you move the folder later, re-run `npm run install-antigravity`.
-
-**Try it right away in Antigravity:**
-- Ask in chat: *"Draw an animated RAG pipeline in ExcaliFlow and pulse a query from User."*
-- Follow up: *"Patch the diagram to add a Redis cache and a reranker."*
-- Or open **ExcaliFlow** directly from the side pane **`+`** menu or left sidebar.
-
-To remove the plugin later (your saved diagrams stay safe):
-```sh
-npm run uninstall-antigravity
-```
-
----
-
-### Option 2: Other MCP Apps Hosts (Claude, VS Code, etc.)
-
-Requires an MCP host that supports the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (`ui://`) UI spec.
+Works with any client that supports the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (`ui://`) spec — including **Claude**, **ChatGPT**, **Antigravity**, **VS Code**, and others.
 
 ```sh
 git clone --depth 1 https://github.com/Shubhamsaboo/awesome-llm-apps.git
@@ -47,7 +24,8 @@ npm install
 npm run print-config
 ```
 
-`npm run print-config` prints a ready-to-paste JSON snippet with your exact local paths:
+- `npm install` automatically builds the self-contained offline MCP App bundle (`dist/excaliflow-mcp-app.html`).
+- `npm run print-config` prints a ready-to-paste JSON snippet using your exact local paths and Node runtime (works on macOS, Linux, Windows, and with `nvm` / `fnm` / `volta`):
 
 ```json
 {
@@ -60,13 +38,18 @@ npm run print-config
 }
 ```
 
-Merge the `"excaliflow"` entry into your host's existing `"mcpServers"` object (e.g. `claude_desktop_config.json` or `.vscode/mcp.json`) — or paste the whole block if the file is empty — then restart the host. Keep the cloned folder in place (or re-run `npm run print-config` if you move it).
+Merge the `"excaliflow"` entry into your client's existing `"mcpServers"` config (or paste the whole block if empty), then restart your client. Keep the cloned folder in place (or re-run `npm run print-config` if you move it).
 
-> **Surface note:** Every MCP Apps host renders the full interactive ExcaliFlow canvas inline in chat. Antigravity additionally supports opening it in the live **side pane** and **left sidebar**.
+> **Antigravity shortcut:** Instead of editing JSON, run `npm run install-antigravity` to auto-install the plugin into `~/.gemini/config/plugins/excaliflow/` (no restart needed; also enables the live side pane and left sidebar). Remove anytime with `npm run uninstall-antigravity`.
+
+**Try asking your agent:**
+- *"Draw an animated RAG pipeline in ExcaliFlow and pulse a query from User."*
+- *"Patch the diagram to add a Redis cache and a reranker."*
+- *"Pulse the data flow starting from the API Gateway."*
 
 ---
 
-### Option 3: Standalone Web Studio (Zero Dependencies)
+### 2. Standalone Web Studio (Zero Dependencies)
 
 No `npm install` required:
 
@@ -91,23 +74,22 @@ $env:GEMINI_API_KEY="your-key"; npm start
 
 ## Using the MCP App
 
-Once connected, your AI agent gets four diagramming tools:
+Once connected, your AI agent gets four diagramming tools and renders an interactive canvas directly inside the conversation:
 
 | Tool | What it does |
 | --- | --- |
 | `draw_diagram` | Creates a complete diagram from nodes, edges, and optional group zones with automatic layout, collision-free routing, and centered framing. |
 | `patch_diagram` | Incrementally adds, updates, or removes nodes, edges, and zones on an existing diagram without redrawing from scratch. |
 | `pulse_flow` | Fires a live causal data pulse starting from any node so you can watch how a request or event propagates through the system. |
-| `open_excaliflow` | Opens the interactive studio in the side pane (`aux_pane`) or full-page sidebar (`global`), or reloads any saved diagram. |
+| `open_excaliflow` | Opens the interactive studio canvas (or reloads any saved diagram by ID). |
 
 ### Always Editable, Auto-Synced
-- **Edit directly in chat:** Drag shapes, double-click any label to rename it, or sketch new nodes right inside the inline card or side pane — no manual "Edit" or "Sync" button needed.
-- **Automatic chat sync:** Your canvas edits auto-save and attach back to the conversation context so your next message (*"refactor the two boxes I just moved"*) immediately knows what you changed.
+- **Edit directly in chat:** Drag shapes, double-click any label to rename it, or sketch new nodes right inside the interactive card — no manual "Edit" or "Sync" button needed.
+- **Automatic chat sync:** Canvas edits auto-save and attach back to the conversation context so your next message (*"refactor the two boxes I just moved"*) immediately knows what you changed.
 - **1-click full studio:** Click **Open in ExcaliFlow** on any diagram card to pop it out into a full browser tab with live two-way sync.
 
 ### Where Are Diagrams Saved?
-- **Antigravity MCP App:** Saved in Antigravity's managed plugin data directory (`--data_dir=${PLUGIN_DATA}`), preserved across updates and uninstalls.
-- **Other MCP Apps hosts:** Saved in `mcp-app/.data/diagrams` by default (gitignored). Pass `"--data_dir=/your/path"` in `args` or set `EXCALIFLOW_DATA_DIR` to store them elsewhere.
+- **MCP App:** Saved in `mcp-app/.data/diagrams` by default (gitignored). Pass `"--data_dir=/your/path"` in `args` or set `EXCALIFLOW_DATA_DIR` to store them elsewhere (plugin installs such as Antigravity store them in managed plugin data, preserved across updates and uninstalls).
 - **Standalone Web Studio:** Stored in browser `localStorage` (independent from MCP storage); use **Export** to save `.excaliflow` / `.excalidraw` files to disk.
 
 ---
@@ -123,7 +105,7 @@ Once connected, your AI agent gets four diagramming tools:
 
 ---
 
-## Keyboard Shortcuts (Standalone & Side Pane)
+## Keyboard Shortcuts (Standalone & Full Studio)
 
 | Shortcut | Action |
 | --- | --- |
@@ -162,25 +144,25 @@ excaliflow/
 ├── README.md
 └── mcp-app/
     ├── server.mjs                    Stdio MCP server + localhost two-way studio bridge
-    ├── mcp-bridge.mjs                MCP Apps UI bridge (auto-sync, inline/side-pane/global modes)
+    ├── mcp-bridge.mjs                MCP Apps UI bridge (auto-sync, inline/fullscreen/pane modes)
     ├── build-app.mjs                 Single-file bundler (inlines ../index.html + bridge + Excalifont)
     ├── verify-mcp.mjs                MCP protocol, layout geometry & regression test suite
-    ├── package.json                  MCP scripts (`build`, `verify`, `install-antigravity`, `print-config`)
+    ├── package.json                  MCP scripts (`build`, `verify`, `print-config`, `install-antigravity`)
     ├── assets/
     │   └── Excalifont-Regular.woff2  Offline hand-drawn font embedded into the MCP bundle
     └── plugin/
-        ├── plugin.json               Antigravity plugin manifest & suggested prompts
-        ├── assets/logo.svg           Plugin & sidebar icon
-        └── install-antigravity.mjs   Cross-platform 1-command installer & config printer
+        ├── plugin.json               Plugin manifest & suggested prompts
+        ├── assets/logo.svg           App icon
+        └── install-antigravity.mjs   Cross-platform config printer & Antigravity plugin installer
 ```
 
 ---
 
 ## Troubleshooting
 
-- **"MCP App bundle not found":** Run `npm run build` inside `mcp-app/` (this also runs automatically during `npm install` and `npm run install-antigravity`).
-- **Updated the repo with `git pull`?** Run `cd mcp-app && npm install` (updates dependencies and rebuilds the bundle). For Antigravity, also run `npm run install-antigravity` and restart `excaliflow_excaliflow` in **MCP Servers** settings; for other MCP Apps hosts, restart the host.
-- **Using `nvm` / `fnm` / Windows?** Always use `npm run install-antigravity` or `npm run print-config` — it writes the absolute path to your active Node binary so GUI apps never fail with `node: command not found`.
+- **"MCP App bundle not found":** Run `npm run build` inside `mcp-app/` (this also runs automatically during `npm install` and `npm run print-config`).
+- **Updated the repo with `git pull`?** Run `cd mcp-app && npm install` (updates dependencies and rebuilds the bundle), then restart your MCP client (in Antigravity, re-run `npm run install-antigravity` and restart `excaliflow_excaliflow` in **MCP Servers** settings).
+- **Using `nvm` / `fnm` / Windows?** Always use `npm run print-config` (or `npm run install-antigravity`) — it writes the absolute path to your active Node binary so GUI apps never fail with `node: command not found`.
 
 ---
 
