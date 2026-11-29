@@ -127,6 +127,7 @@ const sandbox = {
       classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
       addEventListener: () => {},
       appendChild: () => {},
+      replaceChildren() { this.children.length = 0; },
       getContext: () => createMockCtx()
     }),
     querySelectorAll: () => [],

@@ -185,7 +185,7 @@ import {
         return;
       }
       const activeId = getActiveDiagramId();
-      sel.innerHTML = '';
+      sel.replaceChildren();
       for (const item of list.slice(0, 25)) {
         const opt = document.createElement('option');
         opt.value = item.diagramId;
@@ -314,6 +314,7 @@ import {
     const errBanner = document.createElement('div');
     errBanner.id = 'mcpErrorBanner';
     errBanner.className = 'glass-panel';
+    errBanner.setAttribute('role', 'alert');
     errBanner.innerHTML = `
       <div id="mcpErrorText"></div>
       <button id="mcpErrorRetryBtn" class="ui-btn primary">Reload Latest Diagram</button>

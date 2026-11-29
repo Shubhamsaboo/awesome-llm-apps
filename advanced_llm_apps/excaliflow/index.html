@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Excaliflow — Hand-Drawn Diagramming &amp; Live Causal Flow</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,6 +33,8 @@
     }
 
     :root {
+      color-scheme: light dark;
+      accent-color: #6965db;
       --bg-canvas: #faf8f4;
       --panel-bg: rgba(255, 255, 255, 0.9);
       --panel-border: rgba(15, 23, 42, 0.085);
@@ -108,6 +111,7 @@
       width: 100vw;
       height: 100vh;
       overflow: hidden;
+      touch-action: none;
       background-color: var(--bg-canvas);
       transition: background-color 0.16s ease;
     }
@@ -911,31 +915,31 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Ghost Tab AI Settings Modal (opt-in, zero main-canvas clutter) */
-    #aiSettingsBackdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      background: rgba(15, 23, 42, 0.36);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    #aiSettingsBackdrop.open {
-      display: flex;
-    }
-
-    #aiSettingsModal {
-      width: 100%;
-      max-width: 400px;
+    /* Ghost Tab AI Settings Modal — Native <dialog> (top-layer, inert background, focus containment) */
+    dialog#aiSettingsModal {
+      margin: auto;
+      width: min(400px, calc(100vw - 32px));
       padding: 18px 20px;
+      border: 1px solid var(--panel-border);
+      color: var(--text-primary);
+    }
+
+    dialog#aiSettingsModal[open] {
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+
+    dialog#aiSettingsModal:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog#aiSettingsModal::backdrop {
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
 
     .ai-modal-header {
@@ -1124,10 +1128,10 @@
 </head>
 <body>
   <!-- Dual-Layer Retina Canvas Pipeline -->
-  <div id="canvasStage">
+  <main id="canvasStage" aria-label="ExcaliFlow Diagram Canvas">
     <canvas id="staticCanvas"></canvas>
     <canvas id="interactiveCanvas"></canvas>
-  </div>
+  </main>
 
   <!-- Top Bar: Left Brand/Templates | Center Excaliflow Tool Island | Right Flow/Surface/Export -->
   <header id="topHeaderBar">
@@ -1526,56 +1530,54 @@
   </div>
 
   <!-- Toast Status Pill -->
-  <div id="studioToast" class="glass-panel"></div>
+  <div id="studioToast" class="glass-panel" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Optional Ghost Tab AI Settings Modal -->
-  <div id="aiSettingsBackdrop">
-    <div id="aiSettingsModal" class="glass-panel" role="dialog" aria-modal="true" aria-label="Ghost Tab AI Autocomplete Settings">
-      <div class="ai-modal-header">
-        <span class="ai-modal-title">Ghost Tab AI Autocomplete</span>
-        <button id="aiModalCloseBtn" class="ui-btn ui-btn-icon" title="Close" aria-label="Close">
-          <svg class="ui-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="ai-status-pill">
-        <span id="aiModalStatusDot" class="ai-status-dot"></span>
-        <span id="aiModalStatusText">Checking server AI status…</span>
-      </div>
-      <div class="ai-toggle-row">
-        <span>Enable Ghost Tab on canvas</span>
-        <input id="aiEnabledCheckbox" type="checkbox" checked />
-      </div>
-      <div class="ai-field">
-        <label for="aiProviderSelect">Browser BYOK Override (optional)</label>
-        <select id="aiProviderSelect" class="ai-input">
-          <option value="none">Auto-detect server.js env keys</option>
-          <option value="gemini">Google Gemini (API key)</option>
-          <option value="openai">OpenAI (API key)</option>
-          <option value="anthropic">Anthropic (via server.js)</option>
-          <option value="ollama">Local Ollama (localhost:11434)</option>
-        </select>
-      </div>
-      <div class="ai-field" id="aiKeyField" style="display:none">
-        <label for="aiKeyInput">API Key (stored locally in browser)</label>
-        <input id="aiKeyInput" type="password" class="ai-input" placeholder="Paste API key…" autocomplete="off" />
-      </div>
-      <div class="ai-field" id="aiOllamaField" style="display:none">
-        <label for="aiOllamaUrlInput">Ollama Base URL</label>
-        <input id="aiOllamaUrlInput" type="text" class="ai-input" value="http://localhost:11434" />
-      </div>
-      <div class="ai-field" id="aiModelField" style="display:none">
-        <label for="aiModelInput">Model (optional override)</label>
-        <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, llama3.2" />
-      </div>
-      <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
-        Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
-      </div>
-      <div class="ai-modal-actions">
-        <button id="aiModalCancelBtn" class="ui-btn">Cancel</button>
-        <button id="aiModalSaveBtn" class="ui-btn primary">Save</button>
-      </div>
+  <!-- Optional Ghost Tab AI Settings Modal (Native <dialog>) -->
+  <dialog id="aiSettingsModal" class="glass-panel" closedby="any" aria-labelledby="aiModalTitle">
+    <div class="ai-modal-header">
+      <h1 id="aiModalTitle" class="ai-modal-title">Ghost Tab AI Autocomplete</h1>
+      <button id="aiModalCloseBtn" type="button" class="ui-btn ui-btn-icon" title="Close" aria-label="Close">
+        <svg class="ui-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
-  </div>
+    <div class="ai-status-pill">
+      <span id="aiModalStatusDot" class="ai-status-dot"></span>
+      <span id="aiModalStatusText">Checking server AI status…</span>
+    </div>
+    <div class="ai-toggle-row">
+      <label for="aiEnabledCheckbox">Enable Ghost Tab on canvas</label>
+      <input id="aiEnabledCheckbox" type="checkbox" checked autofocus />
+    </div>
+    <div class="ai-field">
+      <label for="aiProviderSelect">Browser BYOK Override (optional)</label>
+      <select id="aiProviderSelect" class="ai-input">
+        <option value="none">Auto-detect server.js env keys</option>
+        <option value="gemini">Google Gemini (API key)</option>
+        <option value="openai">OpenAI (API key)</option>
+        <option value="anthropic">Anthropic (via server.js)</option>
+        <option value="ollama">Local Ollama (localhost:11434)</option>
+      </select>
+    </div>
+    <div class="ai-field" id="aiKeyField" style="display:none">
+      <label for="aiKeyInput">API Key (stored locally in browser)</label>
+      <input id="aiKeyInput" type="password" class="ai-input" placeholder="Paste API key…" autocomplete="off" />
+    </div>
+    <div class="ai-field" id="aiOllamaField" style="display:none">
+      <label for="aiOllamaUrlInput">Ollama Base URL</label>
+      <input id="aiOllamaUrlInput" type="text" class="ai-input" value="http://localhost:11434" />
+    </div>
+    <div class="ai-field" id="aiModelField" style="display:none">
+      <label for="aiModelInput">Model (optional override)</label>
+      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, llama3.2" />
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
+      Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
+    </div>
+    <div class="ai-modal-actions">
+      <button id="aiModalCancelBtn" type="button" class="ui-btn">Cancel</button>
+      <button id="aiModalSaveBtn" type="button" class="ui-btn primary">Save</button>
+    </div>
+  </dialog>
 
   <script>
     /* =========================================================================
@@ -4777,8 +4779,8 @@
     function openAiSettingsModal() {
       closeAllDropdowns();
       if (typeof document === 'undefined') return;
-      const backdrop = document.getElementById('aiSettingsBackdrop');
-      if (!backdrop) return;
+      const dialog = document.getElementById('aiSettingsModal');
+      if (!dialog) return;
       const en = document.getElementById('aiEnabledCheckbox');
       const prov = document.getElementById('aiProviderSelect');
       const keyIn = document.getElementById('aiKeyInput');
@@ -4791,13 +4793,23 @@
       if (modelIn) modelIn.value = state.ai.byokModel || '';
       updateAiModalFields();
       syncAiStatusUI();
-      backdrop.classList.add('open');
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+      } else {
+        dialog.setAttribute?.('open', '');
+      }
       probeServerAiStatus();
     }
 
     function closeAiSettingsModal() {
       if (typeof document === 'undefined') return;
-      document.getElementById('aiSettingsBackdrop')?.classList.remove('open');
+      const dialog = document.getElementById('aiSettingsModal');
+      if (!dialog) return;
+      if (typeof dialog.close === 'function') {
+        if (dialog.open) dialog.close();
+      } else {
+        dialog.removeAttribute?.('open');
+      }
     }
 
     function updateAiModalFields() {
@@ -6529,11 +6541,7 @@
 
     function handleKeyDown(e) {
       if (state.editingTabId) return;
-      if (typeof document !== 'undefined' && document.getElementById('aiSettingsBackdrop')?.classList.contains('open')) {
-        if (e.key === 'Escape') {
-          e.preventDefault?.();
-          closeAiSettingsModal();
-        }
+      if (typeof document !== 'undefined' && document.getElementById('aiSettingsModal')?.open) {
         return;
       }
       const tag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
@@ -7535,7 +7543,7 @@
       }
       lastRenderedTabSig = sig;
 
-      strip.innerHTML = '';
+      strip.replaceChildren?.();
       if (Array.isArray(strip.children)) strip.children.length = 0;
 
       for (let i = 0; i < state.tabs.length; i++) {
@@ -7563,6 +7571,7 @@
             e.stopPropagation?.();
             if (e.key === 'Enter') {
               e.preventDefault?.();
+              if (e.isComposing || e.keyCode === 229) return;
               renameCanvasTab(tab.id, input.value);
             } else if (e.key === 'Escape') {
               e.preventDefault?.();
@@ -7622,7 +7631,7 @@
       // Populate top-left #canvasesDropdown menu for quick vertical switching
       const dropdown = document.getElementById('canvasesDropdown');
       if (dropdown && typeof dropdown.appendChild === 'function') {
-        dropdown.innerHTML = '';
+        dropdown.replaceChildren?.();
         if (Array.isArray(dropdown.children)) dropdown.children.length = 0;
         for (let i = 0; i < state.tabs.length; i++) {
           const tab = state.tabs[i];
@@ -7902,6 +7911,9 @@
         document.body.classList.toggle('dark-canvas', dark);
         document.body.setAttribute?.('data-surface', state.canvasBg);
         document.documentElement?.style?.setProperty?.('--bg-canvas', state.canvasBg);
+        if (document.documentElement?.style) {
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        }
         document.querySelectorAll('.surface-dot[data-surface-bg]').forEach(btn => {
           btn.classList.toggle('active', String(btn.getAttribute('data-surface-bg')).toLowerCase() === state.canvasBg);
         });
@@ -8472,8 +8484,10 @@
       });
       document.getElementById('hudSendBackBtn')?.addEventListener('click', () => reorderSelection('backward'));
       document.getElementById('hudBringFwdBtn')?.addEventListener('click', () => reorderSelection('forward'));
+      let standaloneManualSurface = false;
       document.querySelectorAll('.surface-dot[data-surface-bg]').forEach(btn => {
         btn.addEventListener('click', () => {
+          standaloneManualSurface = true;
           setCanvasBackground(btn.getAttribute('data-surface-bg'));
           window.__excaliflowBridgeUserSurface?.();
           scheduleWorkspaceSave({ userEdit: true });
@@ -8493,9 +8507,19 @@
       document.getElementById('btnAiSettings')?.addEventListener('click', openAiSettingsModal);
       document.getElementById('aiModalCloseBtn')?.addEventListener('click', closeAiSettingsModal);
       document.getElementById('aiModalCancelBtn')?.addEventListener('click', closeAiSettingsModal);
-      document.getElementById('aiSettingsBackdrop')?.addEventListener('click', e => {
-        if (e.target && e.target.id === 'aiSettingsBackdrop') closeAiSettingsModal();
-      });
+      // Light-dismiss fallback for browsers without native <dialog closedby="any"> (e.g. Safari)
+      if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+        const aiDialog = document.getElementById('aiSettingsModal');
+        if (aiDialog) {
+          const isOutside = (ev) => {
+            const r = aiDialog.getBoundingClientRect();
+            return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          aiDialog.addEventListener('pointerdown', (ev) => { pressedOutside = isOutside(ev); });
+          aiDialog.addEventListener('pointerup', (ev) => { if (pressedOutside && isOutside(ev)) aiDialog.close(); });
+        }
+      }
       document.getElementById('aiProviderSelect')?.addEventListener('change', updateAiModalFields);
       document.getElementById('aiModalSaveBtn')?.addEventListener('click', () => {
         state.ai.enabled = Boolean(document.getElementById('aiEnabledCheckbox')?.checked);
@@ -8656,19 +8680,38 @@
         });
       }
 
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('button svg:not([role="img"])').forEach(svg => {
+          svg.setAttribute?.('aria-hidden', 'true');
+        });
+      }
+
       if (isMcpIframe) {
-        setCanvasBackground(getDefaultStudioSurface());
+        // Wait for MCP host ctx.theme instead of guessing from OS prefers-color-scheme (prevents Safari iframe dark flash)
+        setCanvasBackground('#faf8f4');
         toggleDotGrid(true, true);
         state.elements = [];
         state.history.undoStack = [];
         ensureInitialTab('ExcaliFlow');
-      } else if (!loadWorkspaceFromStorage()) {
-        setCanvasBackground(getDefaultStudioSurface());
-        toggleDotGrid(true, true);
-        state.elements = [];
-        state.history.undoStack = [];
-        ensureInitialTab('Canvas 1');
-        saveWorkspaceToStorage();
+      } else {
+        const restored = loadWorkspaceFromStorage();
+        if (!restored) {
+          setCanvasBackground(getDefaultStudioSurface());
+          toggleDotGrid(true, true);
+          state.elements = [];
+          state.history.undoStack = [];
+          ensureInitialTab('Canvas 1');
+          saveWorkspaceToStorage();
+        }
+        // Keep standalone surface synchronized when OS color scheme changes (until user picks a custom surface)
+        try {
+          const darkMql = window.matchMedia?.('(prefers-color-scheme: dark)');
+          darkMql?.addEventListener?.('change', ev => {
+            if (!standaloneManualSurface) {
+              setCanvasBackground(ev.matches ? '#0f1117' : '#faf8f4');
+            }
+          });
+        } catch {}
       }
       loadAiSettings();
       if (!isMcpIframe) probeServerAiStatus();
