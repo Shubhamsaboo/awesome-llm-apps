@@ -286,8 +286,8 @@ import {
     bar.id = 'mcpActionBar';
     bar.className = 'glass-panel';
     bar.innerHTML = `
-      <select id="mcpDiagramSelect" title="Switch saved Antigravity diagram" style="display:none"></select>
-      <span id="mcpAutoSyncBadge" class="mcp-sync-badge" title="Your edits and selection automatically sync to your next Antigravity chat message" style="display:none">
+      <select id="mcpDiagramSelect" title="Switch saved ExcaliFlow diagram" style="display:none"></select>
+      <span id="mcpAutoSyncBadge" class="mcp-sync-badge" title="Your edits and selection automatically sync to your next chat message" style="display:none">
         <span class="mcp-sync-dot"></span>
         <span>Auto-synced</span>
       </span>
@@ -890,7 +890,7 @@ import {
       }, 1500);
     } catch (err) {
       console.warn('[ExcaliFlow MCP Bridge] connect failed:', err);
-      showErrorBanner('Could not connect to Antigravity MCP host.');
+      showErrorBanner('Could not connect to MCP Apps host.');
     }
   }
 

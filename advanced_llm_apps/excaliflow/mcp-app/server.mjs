@@ -1264,7 +1264,7 @@ server.registerTool(
   'open_excaliflow',
   {
     title: 'ExcaliFlow',
-    description: `Open or update the interactive ExcaliFlow studio in the Antigravity side pane or full-page sidebar. Use this when the user wants a persistent workspace alongside chat; use draw_diagram for quick inline chat cards. Calling with {} opens the latest diagram; passing nodes/edges draws live in the pane. ${DIAGRAM_DESIGN_GUIDE}`,
+    description: `Open or update the interactive ExcaliFlow studio workspace (renders in a side pane or sidebar on hosts that support it, or inline/fullscreen otherwise). Use this when the user wants a persistent workspace alongside chat; use draw_diagram for quick inline chat cards. Calling with {} opens the latest diagram; passing nodes/edges draws live in the canvas. ${DIAGRAM_DESIGN_GUIDE}`,
     inputSchema: {
       diagramId: z.string().optional().describe('Existing diagram ID to load or update'),
       title: z.string().optional().describe('Short diagram title'),

@@ -3,7 +3,7 @@
   "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "ExcaliFlow Antigravity MCP App server & bundled single-file UI",
+  "description": "ExcaliFlow interactive MCP App server & bundled single-file UI",
   "scripts": {
     "postinstall": "node build-app.mjs",
     "build": "node build-app.mjs",
