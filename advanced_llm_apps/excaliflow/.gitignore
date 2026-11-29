@@ -1,4 +1,6 @@
 node_modules/
+dist/
+.data/
 .DS_Store
 *.log
 .env
