@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
   <title>Excaliflow — Hand-Drawn Diagramming &amp; Live Causal Flow</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -32,6 +33,8 @@
     }
 
     :root {
+      color-scheme: light dark;
+      accent-color: #6965db;
       --bg-canvas: #faf8f4;
       --panel-bg: rgba(255, 255, 255, 0.9);
       --panel-border: rgba(15, 23, 42, 0.085);
@@ -61,10 +64,10 @@
     }
 
     body.dark-canvas {
-      --bg-canvas: #0f1117;
-      --panel-bg: rgba(21, 24, 33, 0.9);
+      --bg-canvas: #000000;
+      --panel-bg: rgba(18, 18, 22, 0.92);
       --panel-border: rgba(255, 255, 255, 0.1);
-      --panel-shadow: 0 10px 30px -6px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      --panel-shadow: 0 10px 32px -6px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.07);
       --text-primary: #f1f5f9;
       --text-secondary: #cbd5e1;
       --text-muted: #64748b;
@@ -108,6 +111,7 @@
       width: 100vw;
       height: 100vh;
       overflow: hidden;
+      touch-action: none;
       background-color: var(--bg-canvas);
       transition: background-color 0.16s ease;
     }
@@ -911,31 +915,31 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* Ghost Tab AI Settings Modal (opt-in, zero main-canvas clutter) */
-    #aiSettingsBackdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 50;
-      background: rgba(15, 23, 42, 0.36);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-    }
-
-    #aiSettingsBackdrop.open {
-      display: flex;
-    }
-
-    #aiSettingsModal {
-      width: 100%;
-      max-width: 400px;
+    /* Ghost Tab AI Settings Modal — Native <dialog> (top-layer, inert background, focus containment) */
+    dialog#aiSettingsModal {
+      margin: auto;
+      width: min(400px, calc(100vw - 32px));
       padding: 18px 20px;
+      border: 1px solid var(--panel-border);
+      color: var(--text-primary);
+    }
+
+    dialog#aiSettingsModal[open] {
       display: flex;
       flex-direction: column;
       gap: 12px;
+    }
+
+    dialog#aiSettingsModal:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog#aiSettingsModal::backdrop {
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      overflow: hidden;
+      overscroll-behavior: contain;
     }
 
     .ai-modal-header {
@@ -1124,10 +1128,10 @@
 </head>
 <body>
   <!-- Dual-Layer Retina Canvas Pipeline -->
-  <div id="canvasStage">
+  <main id="canvasStage" aria-label="ExcaliFlow Diagram Canvas">
     <canvas id="staticCanvas"></canvas>
     <canvas id="interactiveCanvas"></canvas>
-  </div>
+  </main>
 
   <!-- Top Bar: Left Brand/Templates | Center Excaliflow Tool Island | Right Flow/Surface/Export -->
   <header id="topHeaderBar">
@@ -1143,23 +1147,11 @@
       <div class="v-divider"></div>
       <div class="dropdown-wrap">
         <button id="canvasSwitcherBtn" class="ui-btn" title="Switch or Manage Canvases">
-          <span id="activeCanvasLabel">AI Agent Swarm</span>
+          <span id="activeCanvasLabel">Canvas 1</span>
           <span id="activeCanvasCount" class="switcher-count-badge">1/1</span>
           <svg class="ui-icon-sm" style="opacity:0.6" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div id="canvasesDropdown" class="dropdown-menu align-left glass-panel" style="min-width:244px"></div>
-      </div>
-      <div class="dropdown-wrap">
-        <button id="templatesMenuBtn" class="ui-btn" title="Starter Architecture Templates">
-          <span>Templates</span>
-          <svg class="ui-icon-sm" style="opacity:0.6" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
-        <div id="templatesDropdown" class="dropdown-menu align-left glass-panel">
-          <button class="ui-btn menu-item" data-template="AI Agent Swarm"><span>AI Agent Swarm</span><span style="opacity:0.5">5 nodes</span></button>
-          <button class="ui-btn menu-item" data-template="How Browsers Work"><span>How Browsers Work</span><span style="opacity:0.5">5 nodes</span></button>
-          <button class="ui-btn menu-item" data-template="RAG Pipeline"><span>RAG Pipeline</span><span style="opacity:0.5">5 nodes</span></button>
-          <button class="ui-btn menu-item" data-template="Microservices"><span>Microservices</span><span style="opacity:0.5">6 nodes</span></button>
-        </div>
       </div>
     </div>
 
@@ -1225,10 +1217,8 @@
       </div>
       <div class="v-divider"></div>
       <div class="surface-picker" role="group" aria-label="Canvas Surface">
-        <button class="surface-dot" data-surface-bg="#ffffff" title="Pure White (#ffffff)" style="background:#ffffff"></button>
-        <button class="surface-dot active" data-surface-bg="#faf8f4" title="Warm Paper (#faf8f4)" style="background:#faf8f4"></button>
-        <button class="surface-dot" data-surface-bg="#0f1117" title="Deep Slate (#0f1117)" style="background:#0f1117"></button>
-        <button class="surface-dot" data-surface-bg="#000000" title="Pitch OLED (#000000)" style="background:#000000"></button>
+        <button class="surface-dot active" data-surface-bg="#faf8f4" title="Warm White (#faf8f4)" aria-label="Warm White" style="background:#faf8f4"></button>
+        <button class="surface-dot" data-surface-bg="#000000" title="Dark Black (#000000)" aria-label="Dark Black" style="background:#000000"></button>
       </div>
       <button id="gridToggleBtn" class="ui-btn ui-btn-icon active" title="Toggle Dot Grid (G)" aria-label="Toggle Dot Grid">
         <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="5" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="5" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="5" cy="19" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="19" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -1538,56 +1528,54 @@
   </div>
 
   <!-- Toast Status Pill -->
-  <div id="studioToast" class="glass-panel"></div>
+  <div id="studioToast" class="glass-panel" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <!-- Optional Ghost Tab AI Settings Modal -->
-  <div id="aiSettingsBackdrop">
-    <div id="aiSettingsModal" class="glass-panel" role="dialog" aria-modal="true" aria-label="Ghost Tab AI Autocomplete Settings">
-      <div class="ai-modal-header">
-        <span class="ai-modal-title">Ghost Tab AI Autocomplete</span>
-        <button id="aiModalCloseBtn" class="ui-btn ui-btn-icon" title="Close" aria-label="Close">
-          <svg class="ui-icon-sm" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
-      </div>
-      <div class="ai-status-pill">
-        <span id="aiModalStatusDot" class="ai-status-dot"></span>
-        <span id="aiModalStatusText">Checking server AI status…</span>
-      </div>
-      <div class="ai-toggle-row">
-        <span>Enable Ghost Tab on canvas</span>
-        <input id="aiEnabledCheckbox" type="checkbox" checked />
-      </div>
-      <div class="ai-field">
-        <label for="aiProviderSelect">Browser BYOK Override (optional)</label>
-        <select id="aiProviderSelect" class="ai-input">
-          <option value="none">Auto-detect server.js env keys</option>
-          <option value="gemini">Google Gemini (API key)</option>
-          <option value="openai">OpenAI (API key)</option>
-          <option value="anthropic">Anthropic (via server.js)</option>
-          <option value="ollama">Local Ollama (localhost:11434)</option>
-        </select>
-      </div>
-      <div class="ai-field" id="aiKeyField" style="display:none">
-        <label for="aiKeyInput">API Key (stored locally in browser)</label>
-        <input id="aiKeyInput" type="password" class="ai-input" placeholder="Paste API key…" autocomplete="off" />
-      </div>
-      <div class="ai-field" id="aiOllamaField" style="display:none">
-        <label for="aiOllamaUrlInput">Ollama Base URL</label>
-        <input id="aiOllamaUrlInput" type="text" class="ai-input" value="http://localhost:11434" />
-      </div>
-      <div class="ai-field" id="aiModelField" style="display:none">
-        <label for="aiModelInput">Model (optional override)</label>
-        <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, llama3.2" />
-      </div>
-      <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
-        Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
-      </div>
-      <div class="ai-modal-actions">
-        <button id="aiModalCancelBtn" class="ui-btn">Cancel</button>
-        <button id="aiModalSaveBtn" class="ui-btn primary">Save</button>
-      </div>
+  <!-- Optional Ghost Tab AI Settings Modal (Native <dialog>) -->
+  <dialog id="aiSettingsModal" class="glass-panel" closedby="any" aria-labelledby="aiModalTitle">
+    <div class="ai-modal-header">
+      <h1 id="aiModalTitle" class="ai-modal-title">Ghost Tab AI Autocomplete</h1>
+      <button id="aiModalCloseBtn" type="button" class="ui-btn ui-btn-icon" title="Close" aria-label="Close">
+        <svg class="ui-icon-sm" aria-hidden="true" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
-  </div>
+    <div class="ai-status-pill">
+      <span id="aiModalStatusDot" class="ai-status-dot"></span>
+      <span id="aiModalStatusText">Checking server AI status…</span>
+    </div>
+    <div class="ai-toggle-row">
+      <label for="aiEnabledCheckbox">Enable Ghost Tab on canvas</label>
+      <input id="aiEnabledCheckbox" type="checkbox" checked autofocus />
+    </div>
+    <div class="ai-field">
+      <label for="aiProviderSelect">Browser BYOK Override (optional)</label>
+      <select id="aiProviderSelect" class="ai-input">
+        <option value="none">Auto-detect server.js env keys</option>
+        <option value="gemini">Google Gemini (API key)</option>
+        <option value="openai">OpenAI (API key)</option>
+        <option value="anthropic">Anthropic (via server.js)</option>
+        <option value="ollama">Local Ollama (localhost:11434)</option>
+      </select>
+    </div>
+    <div class="ai-field" id="aiKeyField" style="display:none">
+      <label for="aiKeyInput">API Key (stored locally in browser)</label>
+      <input id="aiKeyInput" type="password" class="ai-input" placeholder="Paste API key…" autocomplete="off" />
+    </div>
+    <div class="ai-field" id="aiOllamaField" style="display:none">
+      <label for="aiOllamaUrlInput">Ollama Base URL</label>
+      <input id="aiOllamaUrlInput" type="text" class="ai-input" value="http://localhost:11434" />
+    </div>
+    <div class="ai-field" id="aiModelField" style="display:none">
+      <label for="aiModelInput">Model (optional override)</label>
+      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, llama3.2" />
+    </div>
+    <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
+      Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
+    </div>
+    <div class="ai-modal-actions">
+      <button id="aiModalCancelBtn" type="button" class="ui-btn">Cancel</button>
+      <button id="aiModalSaveBtn" type="button" class="ui-btn primary">Save</button>
+    </div>
+  </dialog>
 
   <script>
     /* =========================================================================
@@ -1638,16 +1626,14 @@
     }
 
     const STUDIO_SURFACES = [
-      { hex: '#ffffff', name: 'Pure White', dark: false, dotColor: 'rgba(15, 23, 42, 0.14)' },
-      { hex: '#faf8f4', name: 'Warm Paper', dark: false, dotColor: 'rgba(120, 108, 92, 0.18)' },
-      { hex: '#0f1117', name: 'Deep Slate', dark: true,  dotColor: 'rgba(226, 232, 240, 0.13)' },
-      { hex: '#000000', name: 'Pitch OLED', dark: true,  dotColor: 'rgba(226, 232, 240, 0.14)' }
+      { hex: '#faf8f4', name: 'Warm White', dark: false, dotColor: 'rgba(120, 108, 92, 0.18)' },
+      { hex: '#000000', name: 'Dark Black', dark: true,  dotColor: 'rgba(226, 232, 240, 0.16)' }
     ];
 
     function getDefaultStudioSurface() {
       try {
         if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-          return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#0f1117' : '#faf8f4';
+          return window.matchMedia('(prefers-color-scheme: dark)').matches ? '#000000' : '#faf8f4';
         }
       } catch (err) {}
       return '#faf8f4';
@@ -1655,6 +1641,8 @@
 
     function getSurfaceEntry(bg) {
       const norm = String(bg || '').toLowerCase();
+      if (norm === '#ffffff') return STUDIO_SURFACES[0];
+      if (norm === '#0f1117') return STUDIO_SURFACES[1];
       return STUDIO_SURFACES.find(s => s.hex === norm) || null;
     }
 
@@ -3604,7 +3592,7 @@
       while (step * z < 16) step *= 2;
       while (step * z > 52) step /= 2;
 
-      const surface = getSurfaceEntry(canvasBg) || STUDIO_SURFACES[1];
+      const surface = getSurfaceEntry(canvasBg) || STUDIO_SURFACES[0];
       const startX = Math.floor(vb.minX / step) * step;
       const startY = Math.floor(vb.minY / step) * step;
       const dotSize = Math.max(1.1, 1.35 / z);
@@ -4789,8 +4777,8 @@
     function openAiSettingsModal() {
       closeAllDropdowns();
       if (typeof document === 'undefined') return;
-      const backdrop = document.getElementById('aiSettingsBackdrop');
-      if (!backdrop) return;
+      const dialog = document.getElementById('aiSettingsModal');
+      if (!dialog) return;
       const en = document.getElementById('aiEnabledCheckbox');
       const prov = document.getElementById('aiProviderSelect');
       const keyIn = document.getElementById('aiKeyInput');
@@ -4803,13 +4791,23 @@
       if (modelIn) modelIn.value = state.ai.byokModel || '';
       updateAiModalFields();
       syncAiStatusUI();
-      backdrop.classList.add('open');
+      if (typeof dialog.showModal === 'function') {
+        if (!dialog.open) dialog.showModal();
+      } else {
+        dialog.setAttribute?.('open', '');
+      }
       probeServerAiStatus();
     }
 
     function closeAiSettingsModal() {
       if (typeof document === 'undefined') return;
-      document.getElementById('aiSettingsBackdrop')?.classList.remove('open');
+      const dialog = document.getElementById('aiSettingsModal');
+      if (!dialog) return;
+      if (typeof dialog.close === 'function') {
+        if (dialog.open) dialog.close();
+      } else {
+        dialog.removeAttribute?.('open');
+      }
     }
 
     function updateAiModalFields() {
@@ -5290,99 +5288,6 @@
       state.selectedIds.add(el.id);
       syncUIWithSelection();
       return el;
-    }
-
-    function loadTemplate(templateName) {
-      pushHistory();
-      state.elements = [];
-      state.selectedIds.clear();
-      state.activePulses = [];
-      dismissGhostSuggestion();
-      ShapeCache.clear();
-
-      const addNode = (id, type, x, y, w, h, text, color, fillStyle = 'hachure') => {
-        const el = createElement(type, { id, x, y, width: w, height: h, text, strokeColor: color, fillStyle });
-        state.elements.push(el);
-        return el;
-      };
-
-      const addEdge = (fromEl, toEl, curveOffset = 0, color = null) => {
-        const fc = { x: fromEl.x + fromEl.width / 2, y: fromEl.y + fromEl.height / 2 };
-        const tc = { x: toEl.x + toEl.width / 2, y: toEl.y + toEl.height / 2 };
-        const angOut = Math.atan2(tc.y - fc.y, tc.x - fc.x);
-        const angIn = Math.atan2(fc.y - tc.y, fc.x - tc.x);
-        const arr = createElement('arrow', {
-          x: fc.x,
-          y: fc.y,
-          x2: tc.x,
-          y2: tc.y,
-          text: '',
-          curveOffset,
-          curveType: Math.abs(curveOffset) > 1 ? 'curved' : state.defaults.curveType,
-          strokeColor: color || fromEl.strokeColor,
-          startBinding: { elementId: fromEl.id, focusAngle: angOut, side: angleToSide(angOut), gap: 4 },
-          endBinding: { elementId: toEl.id, focusAngle: angIn, side: angleToSide(angIn), gap: 4 }
-        });
-        state.elements.push(arr);
-        return arr;
-      };
-
-      if (templateName === 'How Browsers Work') {
-        const n1 = addNode('b_url', 'ellipse', 70, 220, 148, 70, 'URL Request\nHTTPS / DNS', '#0070f3');
-        const n2 = addNode('b_html', 'rectangle', 295, 125, 156, 70, 'HTML Parser\nDOM Tree', '#7928ca');
-        const n3 = addNode('b_css', 'rectangle', 295, 315, 156, 70, 'CSS Parser\nCSSOM', '#06b6d4');
-        const n4 = addNode('b_render', 'diamond', 530, 208, 174, 96, 'Render Tree\n& Layout', '#f59e0b');
-        const n5 = addNode('b_paint', 'rectangle', 780, 220, 162, 70, 'Composite &\n60fps Paint', '#10b981');
-        addEdge(n1, n2, -20, '#0070f3');
-        addEdge(n1, n3, 20, '#06b6d4');
-        addEdge(n2, n4, 16, '#7928ca');
-        addEdge(n3, n4, -16, '#06b6d4');
-        addEdge(n4, n5, 0, '#10b981');
-      } else if (templateName === 'RAG Pipeline') {
-        const n1 = addNode('r_q', 'ellipse', 70, 225, 146, 70, 'User Query', '#0070f3');
-        const n2 = addNode('r_emb', 'rectangle', 285, 225, 158, 70, 'Embedding\nEncoder', '#7928ca');
-        const n3 = addNode('r_vec', 'diamond', 515, 120, 170, 94, 'Vector DB\nTop-K Search', '#06b6d4');
-        const n4 = addNode('r_rerank', 'rectangle', 520, 320, 158, 70, 'Cross-Encoder\nReranker', '#f59e0b');
-        const n5 = addNode('r_llm', 'rectangle', 765, 225, 164, 72, 'LLM Context\nSynthesizer', '#10b981');
-        addEdge(n1, n2, 0, '#0070f3');
-        addEdge(n2, n3, -18, '#7928ca');
-        addEdge(n3, n4, 0, '#06b6d4');
-        addEdge(n4, n5, 18, '#f59e0b');
-        addEdge(n2, n5, -28, '#10b981');
-      } else if (templateName === 'Microservices') {
-        const n1 = addNode('m_gw', 'diamond', 70, 215, 166, 94, 'API Gateway\nRate Limiter', '#0070f3');
-        const n2 = addNode('m_auth', 'rectangle', 315, 100, 152, 68, 'Auth Service\nJWT Verify', '#7928ca');
-        const n3 = addNode('m_ord', 'rectangle', 315, 228, 152, 68, 'Order Engine', '#10b981');
-        const n4 = addNode('m_pay', 'rectangle', 315, 355, 152, 68, 'Payment Worker', '#f59e0b');
-        const n5 = addNode('m_kafka', 'ellipse', 565, 228, 160, 72, 'Event Bus\nKafka Stream', '#ef4444');
-        const n6 = addNode('m_db', 'rectangle', 800, 228, 156, 70, 'Read Replica\nAnalytics', '#06b6d4');
-        addEdge(n1, n2, -20, '#7928ca');
-        addEdge(n1, n3, 0, '#0070f3');
-        addEdge(n1, n4, 20, '#f59e0b');
-        addEdge(n3, n5, 0, '#10b981');
-        addEdge(n4, n5, -18, '#f59e0b');
-        addEdge(n5, n6, 0, '#ef4444');
-      } else {
-        const n1 = addNode('a_user', 'ellipse', 70, 225, 146, 70, 'User Task\nSpec', '#0070f3');
-        const n2 = addNode('a_plan', 'diamond', 285, 212, 170, 94, 'Orchestrator\nPlanner', '#7928ca');
-        const n3 = addNode('a_code', 'rectangle', 530, 115, 160, 70, 'Coder Agent\nSandbox', '#10b981');
-        const n4 = addNode('a_res', 'rectangle', 530, 325, 160, 70, 'Research Agent\nWeb & Docs', '#06b6d4');
-        const n5 = addNode('a_ver', 'rectangle', 780, 225, 164, 70, 'Verifier Agent\nTest Runner', '#f59e0b');
-        addEdge(n1, n2, 0, '#0070f3');
-        addEdge(n2, n3, -20, '#7928ca');
-        addEdge(n2, n4, 20, '#7928ca');
-        addEdge(n3, n5, 18, '#10b981');
-        addEdge(n4, n5, -18, '#06b6d4');
-      }
-
-      fitToScreen();
-      if (state.tabs.length > 0) {
-        const activeTab = state.tabs.find(t => t.id === state.activeTabId);
-        if (activeTab) {
-          activeTab.name = templateName || 'AI Agent Swarm';
-        }
-      }
-      syncUIWithSelection();
     }
 
     /* -------------------------------------------------------------------------
@@ -6634,11 +6539,7 @@
 
     function handleKeyDown(e) {
       if (state.editingTabId) return;
-      if (typeof document !== 'undefined' && document.getElementById('aiSettingsBackdrop')?.classList.contains('open')) {
-        if (e.key === 'Escape') {
-          e.preventDefault?.();
-          closeAiSettingsModal();
-        }
+      if (typeof document !== 'undefined' && document.getElementById('aiSettingsModal')?.open) {
         return;
       }
       const tag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
@@ -7640,7 +7541,7 @@
       }
       lastRenderedTabSig = sig;
 
-      strip.innerHTML = '';
+      strip.replaceChildren?.();
       if (Array.isArray(strip.children)) strip.children.length = 0;
 
       for (let i = 0; i < state.tabs.length; i++) {
@@ -7668,6 +7569,7 @@
             e.stopPropagation?.();
             if (e.key === 'Enter') {
               e.preventDefault?.();
+              if (e.isComposing || e.keyCode === 229) return;
               renameCanvasTab(tab.id, input.value);
             } else if (e.key === 'Escape') {
               e.preventDefault?.();
@@ -7727,7 +7629,7 @@
       // Populate top-left #canvasesDropdown menu for quick vertical switching
       const dropdown = document.getElementById('canvasesDropdown');
       if (dropdown && typeof dropdown.appendChild === 'function') {
-        dropdown.innerHTML = '';
+        dropdown.replaceChildren?.();
         if (Array.isArray(dropdown.children)) dropdown.children.length = 0;
         for (let i = 0; i < state.tabs.length; i++) {
           const tab = state.tabs[i];
@@ -7811,11 +7713,6 @@
       };
       state.tabs.push(newTab);
       applyTabToState(newTab);
-      if (opts.templateName) {
-        loadTemplate(opts.templateName);
-        state.history.undoStack = [];
-        updateHeaderButtons();
-      }
       renderCanvasTabs(true);
       saveWorkspaceToStorage();
       showToast(`Created "${newTab.name}" (${state.tabs.length}/${state.tabs.length})`);
@@ -8012,6 +7909,9 @@
         document.body.classList.toggle('dark-canvas', dark);
         document.body.setAttribute?.('data-surface', state.canvasBg);
         document.documentElement?.style?.setProperty?.('--bg-canvas', state.canvasBg);
+        if (document.documentElement?.style) {
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        }
         document.querySelectorAll('.surface-dot[data-surface-bg]').forEach(btn => {
           btn.classList.toggle('active', String(btn.getAttribute('data-surface-bg')).toLowerCase() === state.canvasBg);
         });
@@ -8558,13 +8458,6 @@
           menu?.classList.add('open');
         }
       });
-      document.getElementById('templatesMenuBtn')?.addEventListener('click', e => {
-        e.stopPropagation();
-        const menu = document.getElementById('templatesDropdown');
-        const wasOpen = menu?.classList.contains('open');
-        closeAllDropdowns();
-        if (!wasOpen) menu?.classList.add('open');
-      });
       document.getElementById('exportMenuBtn')?.addEventListener('click', e => {
         e.stopPropagation();
         const menu = document.getElementById('exportDropdown');
@@ -8589,8 +8482,10 @@
       });
       document.getElementById('hudSendBackBtn')?.addEventListener('click', () => reorderSelection('backward'));
       document.getElementById('hudBringFwdBtn')?.addEventListener('click', () => reorderSelection('forward'));
+      let standaloneManualSurface = false;
       document.querySelectorAll('.surface-dot[data-surface-bg]').forEach(btn => {
         btn.addEventListener('click', () => {
+          standaloneManualSurface = true;
           setCanvasBackground(btn.getAttribute('data-surface-bg'));
           window.__excaliflowBridgeUserSurface?.();
           scheduleWorkspaceSave({ userEdit: true });
@@ -8610,9 +8505,19 @@
       document.getElementById('btnAiSettings')?.addEventListener('click', openAiSettingsModal);
       document.getElementById('aiModalCloseBtn')?.addEventListener('click', closeAiSettingsModal);
       document.getElementById('aiModalCancelBtn')?.addEventListener('click', closeAiSettingsModal);
-      document.getElementById('aiSettingsBackdrop')?.addEventListener('click', e => {
-        if (e.target && e.target.id === 'aiSettingsBackdrop') closeAiSettingsModal();
-      });
+      // Light-dismiss fallback for browsers without native <dialog closedby="any"> (e.g. Safari)
+      if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+        const aiDialog = document.getElementById('aiSettingsModal');
+        if (aiDialog) {
+          const isOutside = (ev) => {
+            const r = aiDialog.getBoundingClientRect();
+            return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          aiDialog.addEventListener('pointerdown', (ev) => { pressedOutside = isOutside(ev); });
+          aiDialog.addEventListener('pointerup', (ev) => { if (pressedOutside && isOutside(ev)) aiDialog.close(); });
+        }
+      }
       document.getElementById('aiProviderSelect')?.addEventListener('change', updateAiModalFields);
       document.getElementById('aiModalSaveBtn')?.addEventListener('click', () => {
         state.ai.enabled = Boolean(document.getElementById('aiEnabledCheckbox')?.checked);
@@ -8681,13 +8586,6 @@
           });
         });
       }
-
-      document.querySelectorAll('[data-template]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          closeAllDropdowns();
-          loadTemplate(btn.getAttribute('data-template'));
-        });
-      });
 
       document.querySelectorAll('#hudNodeControls [data-hud-morph]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -8780,19 +8678,38 @@
         });
       }
 
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('button svg:not([role="img"])').forEach(svg => {
+          svg.setAttribute?.('aria-hidden', 'true');
+        });
+      }
+
       if (isMcpIframe) {
-        setCanvasBackground(getDefaultStudioSurface());
+        // Wait for MCP host ctx.theme instead of guessing from OS prefers-color-scheme (prevents Safari iframe dark flash)
+        setCanvasBackground('#faf8f4');
         toggleDotGrid(true, true);
         state.elements = [];
         state.history.undoStack = [];
         ensureInitialTab('ExcaliFlow');
-      } else if (!loadWorkspaceFromStorage()) {
-        setCanvasBackground(getDefaultStudioSurface());
-        toggleDotGrid(true, true);
-        loadTemplate('AI Agent Swarm');
-        state.history.undoStack = [];
-        ensureInitialTab('AI Agent Swarm');
-        saveWorkspaceToStorage();
+      } else {
+        const restored = loadWorkspaceFromStorage();
+        if (!restored) {
+          setCanvasBackground(getDefaultStudioSurface());
+          toggleDotGrid(true, true);
+          state.elements = [];
+          state.history.undoStack = [];
+          ensureInitialTab('Canvas 1');
+          saveWorkspaceToStorage();
+        }
+        // Keep standalone surface synchronized when OS color scheme changes (until user picks a custom surface)
+        try {
+          const darkMql = window.matchMedia?.('(prefers-color-scheme: dark)');
+          darkMql?.addEventListener?.('change', ev => {
+            if (!standaloneManualSurface) {
+              setCanvasBackground(ev.matches ? '#000000' : '#faf8f4');
+            }
+          });
+        } catch {}
       }
       loadAiSettings();
       if (!isMcpIframe) probeServerAiStatus();
@@ -9212,7 +9129,6 @@
         handleKeyDown,
         setTool,
         toggleToolLock,
-        loadTemplate,
         quickAddShape,
         createElement,
         cloneElementsWithBindings,

@@ -141,108 +141,103 @@ async function fetchSuggestionsFromProvider(cfg, payload) {
   const systemPrompt = 'You are an expert systems architect autocompleting a hand-drawn flow diagram. Return ONLY a raw JSON array of 3 distinct, concrete next downstream components that logically follow the selected node. Each item MUST have: {"text":"Concise 2-4 word label (optional \\n short subtitle)","type":"rectangle"|"ellipse"|"diamond"|"sticky","color":"#171717"|"#0070f3"|"#7928ca"|"#10b981"|"#f59e0b"|"#ef4444"|"#06b6d4"}. No markdown, no prose.';
   const userPrompt = `Canvas: "${canvasName}"\nExisting nodes: ${existingNodes || 'none'}\nSelected node to continue from: "${sourceText.replace(/\n/g, ' / ')}" (${payload.sourceNode?.type || 'rectangle'})\nReturn 3 distinct next step candidates as a JSON array.`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8500);
+  const signal = AbortSignal.timeout(8500);
 
-  try {
-    if (cfg.provider === 'gemini') {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-      const r = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-          generationConfig: { temperature: 0.4, responseMimeType: 'application/json' }
-        })
-      });
-      if (!r.ok) throw new Error(`Gemini HTTP ${r.status}`);
-      const data = await r.json();
-      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-      return parseSuggestionsFromText(rawText);
-    }
-
-    if (cfg.provider === 'openai') {
-      const r = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${cfg.apiKey}`
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: cfg.model,
-          temperature: 0.4,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
-      if (!r.ok) throw new Error(`OpenAI HTTP ${r.status}`);
-      const data = await r.json();
-      return parseSuggestionsFromText(data?.choices?.[0]?.message?.content || '');
-    }
-
-    if (cfg.provider === 'anthropic') {
-      const r = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': cfg.apiKey,
-          'anthropic-version': '2023-06-01'
-        },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: cfg.model,
-          max_tokens: 320,
-          system: systemPrompt,
-          messages: [{ role: 'user', content: userPrompt }]
-        })
-      });
-      if (!r.ok) throw new Error(`Anthropic HTTP ${r.status}`);
-      const data = await r.json();
-      const rawText = Array.isArray(data?.content) ? data.content.map(c => c.text || '').join('') : '';
-      return parseSuggestionsFromText(rawText);
-    }
-
-    if (cfg.provider === 'ollama') {
-      const rawBase = (cfg.baseUrl || 'http://localhost:11434').replace(/\/+$/, '');
-      let parsedUrl;
-      try {
-        parsedUrl = new URL(rawBase);
-      } catch {
-        throw new Error('Invalid Ollama base URL');
-      }
-      const allowedHost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === '::1';
-      const envOllama = process.env.OLLAMA_BASE_URL ? process.env.OLLAMA_BASE_URL.replace(/\/+$/, '') : null;
-      if ((parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') || (!allowedHost && rawBase !== envOllama)) {
-        throw new Error('Blocked non-local Ollama base URL');
-      }
-      const base = rawBase;
-      const r = await fetch(`${base}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: cfg.model || 'llama3.2',
-          stream: false,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt }
-          ]
-        })
-      });
-      if (!r.ok) throw new Error(`Ollama HTTP ${r.status}`);
-      const data = await r.json();
-      return parseSuggestionsFromText(data?.message?.content || '');
-    }
-
-    return [];
-  } finally {
-    clearTimeout(timeout);
+  if (cfg.provider === 'gemini') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+        generationConfig: { temperature: 0.4, responseMimeType: 'application/json' }
+      })
+    });
+    if (!r.ok) throw new Error(`Gemini HTTP ${r.status}`);
+    const data = await r.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    return parseSuggestionsFromText(rawText);
   }
+
+  if (cfg.provider === 'openai') {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${cfg.apiKey}`
+      },
+      signal,
+      body: JSON.stringify({
+        model: cfg.model,
+        temperature: 0.4,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+    if (!r.ok) throw new Error(`OpenAI HTTP ${r.status}`);
+    const data = await r.json();
+    return parseSuggestionsFromText(data?.choices?.[0]?.message?.content || '');
+  }
+
+  if (cfg.provider === 'anthropic') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': cfg.apiKey,
+        'anthropic-version': '2023-06-01'
+      },
+      signal,
+      body: JSON.stringify({
+        model: cfg.model,
+        max_tokens: 320,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }]
+      })
+    });
+    if (!r.ok) throw new Error(`Anthropic HTTP ${r.status}`);
+    const data = await r.json();
+    const rawText = Array.isArray(data?.content) ? data.content.map(c => c.text || '').join('') : '';
+    return parseSuggestionsFromText(rawText);
+  }
+
+  if (cfg.provider === 'ollama') {
+    const rawBase = (cfg.baseUrl || 'http://localhost:11434').replace(/\/+$/, '');
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(rawBase);
+    } catch {
+      throw new Error('Invalid Ollama base URL');
+    }
+    const allowedHost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === '::1';
+    const envOllama = process.env.OLLAMA_BASE_URL ? process.env.OLLAMA_BASE_URL.replace(/\/+$/, '') : null;
+    if ((parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') || (!allowedHost && rawBase !== envOllama)) {
+      throw new Error('Blocked non-local Ollama base URL');
+    }
+    const base = rawBase;
+    const r = await fetch(`${base}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: JSON.stringify({
+        model: cfg.model || 'llama3.2',
+        stream: false,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt }
+        ]
+      })
+    });
+    if (!r.ok) throw new Error(`Ollama HTTP ${r.status}`);
+    const data = await r.json();
+    return parseSuggestionsFromText(data?.message?.content || '');
+  }
+
+  return [];
 }
 
 const server = http.createServer(async (req, res) => {

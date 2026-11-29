@@ -127,6 +127,7 @@ const sandbox = {
       classList: { toggle: () => {}, add: () => {}, remove: () => {}, contains: () => false },
       addEventListener: () => {},
       appendChild: () => {},
+      replaceChildren() { this.children.length = 0; },
       getContext: () => createMockCtx()
     }),
     querySelectorAll: () => [],
@@ -142,8 +143,9 @@ vm.createContext(sandbox);
 vm.runInContext(scriptCode, sandbox);
 sandbox.initStudioDOM();
 const app = sandbox.window;
-assert(app.state.elements.length > 0, 'Initial template should populate elements');
-console.log('[PASS] 1. Zero syntax or runtime initialization errors (initial scene loaded)');
+assert(Array.isArray(app.state.elements) && app.state.elements.length === 0, 'Initial studio should open on a clean blank canvas (no built-in templates)');
+assert(!html.includes('templatesDropdown') && typeof app.loadTemplate === 'undefined', 'Templates menu and loadTemplate should be removed');
+console.log('[PASS] 1. Zero syntax or runtime initialization errors (clean blank canvas loaded)');
 
 // 2. Verify Zero-Bleed Analytical Hachure & Cross-Hatch Clipping + ctx.clip(paths.fillPath)
 for (const fillStyle of ['hachure', 'cross-hatch']) {
@@ -517,14 +519,15 @@ function runMockReq(method, url, body) {
   assert.strictEqual(app.state.tabs.length, 3, 'Restoring workspace JSON should bring back all 3 tabs');
   console.log('[PASS] 8. Multi-canvas tabs (create, switch, fork/duplicate, rename, close, Alt+1..9, localStorage & multi-tab JSON) verified');
 
-  // 9. Verify Phase 1: 4 Studio Surfaces, Dot Grid (G), Pure Arrow Geometry, Dirty-Flagged Idle RAF & QuotaExceededError Guard
-  assert.strictEqual(app.isDarkSurface('#ffffff'), false, 'Pure White must be light surface');
-  assert.strictEqual(app.isDarkSurface('#faf8f4'), false, 'Warm Paper must be light surface');
-  assert.strictEqual(app.isDarkSurface('#0f1117'), true, 'Deep Slate must be dark surface');
-  assert.strictEqual(app.isDarkSurface('#000000'), true, 'Pitch OLED must be dark surface');
+  // 9. Verify Phase 1: 2 Studio Surfaces (Warm White & Dark Black), Dot Grid (G), Pure Arrow Geometry, Dirty-Flagged Idle RAF & QuotaExceededError Guard
+  assert.strictEqual(app.STUDIO_SURFACES.length, 2, 'Studio should expose exactly 2 surfaces (Warm White & Dark Black)');
+  assert.strictEqual(app.isDarkSurface('#faf8f4'), false, 'Warm White must be light surface');
+  assert.strictEqual(app.isDarkSurface('#000000'), true, 'Dark Black must be dark surface');
+  assert.strictEqual(app.normalizeCanvasSurface('#ffffff'), '#faf8f4', 'Legacy #ffffff must normalize to Warm White');
+  assert.strictEqual(app.normalizeCanvasSurface('#0f1117'), '#000000', 'Legacy #0f1117 must normalize to Dark Black');
 
-  const slateTab = app.createCanvasTab({ name: 'Slate Check', canvasBg: '#0f1117', showGrid: true });
-  assert.strictEqual(app.state.canvasBg, '#0f1117', 'createCanvasTab must preserve Deep Slate surface');
+  const darkTab = app.createCanvasTab({ name: 'Dark Check', canvasBg: '#000000', showGrid: true });
+  assert.strictEqual(app.state.canvasBg, '#000000', 'createCanvasTab must preserve Dark Black surface');
   assert.strictEqual(app.state.showGrid, true, 'Dot grid should start ON');
   app.handleKeyDown({ key: 'g' });
   assert.strictEqual(app.state.showGrid, false, 'Pressing G must toggle dot grid OFF');
@@ -630,11 +633,11 @@ function runMockReq(method, url, body) {
 
   // 11. Verify Phase 3: Self-Contained Animated SVG Export (zero JS, clipped hachure, SMIL <animateMotion>)
   app.state.flowEnabled = true;
-  app.setCanvasBackground('#0f1117');
+  app.setCanvasBackground('#000000');
   const svgOut = app.buildAnimatedSvgString();
   assert(svgOut.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), 'SVG export must emit valid root <svg>');
   assert(!svgOut.includes('<script'), 'Animated SVG must contain zero <script> tags');
-  assert(svgOut.includes('fill="#0f1117"'), 'Animated SVG must preserve Deep Slate studio surface background');
+  assert(svgOut.includes('fill="#000000"'), 'Animated SVG must preserve Dark Black studio surface background');
   assert(svgOut.includes('<clipPath id="ef_clip_'), 'Animated SVG must include <clipPath> for zero-bleed hachure fills');
   assert(svgOut.includes('<animateMotion ') && svgOut.includes('<mpath href="#ef_arrow_'), 'Animated SVG must include declarative SMIL <animateMotion> particles');
   assert(svgOut.includes('Root') && svgOut.includes('Branch A'), 'Animated SVG must include diagram text labels');

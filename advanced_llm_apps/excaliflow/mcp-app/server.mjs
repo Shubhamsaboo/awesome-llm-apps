@@ -21,7 +21,7 @@ const VALID_ELEMENT_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'sticky'
 const PALETTE_LIST = ['#171717', '#0070f3', '#7928ca', '#10b981', '#f59e0b', '#ef4444', '#06b6d4'];
 const VALID_COLORS = new Set(PALETTE_LIST);
 const VALID_FLOW_MODES = new Set(['comets', 'pulses', 'neon', 'dashed']);
-const VALID_SURFACES = new Set(['#ffffff', '#faf8f4', '#0f1117', '#000000']);
+const VALID_SURFACES = new Set(['#faf8f4', '#000000']);
 const VALID_FILL_STYLES = new Set(['solid', 'hachure', 'cross-hatch', 'none']);
 const VALID_STROKE_STYLES = new Set(['solid', 'dashed', 'dotted']);
 
@@ -83,11 +83,106 @@ function normalizeSurface(raw) {
   const s = String(raw || '').trim().toLowerCase();
   if (!s) return undefined;
   if (VALID_SURFACES.has(s)) return s;
-  if (s === 'light' || s === 'paper' || s === 'warm') return '#faf8f4';
-  if (s === 'white') return '#ffffff';
-  if (s === 'dark' || s === 'slate') return '#0f1117';
-  if (s === 'black' || s === 'oled') return '#000000';
+  if (s === 'light' || s === 'paper' || s === 'warm' || s === 'white' || s === '#ffffff') return '#faf8f4';
+  if (s === 'dark' || s === 'black' || s === 'oled' || s === 'slate' || s === '#0f1117') return '#000000';
   return undefined;
+}
+
+function normalizeDirection(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return undefined;
+  if (s === 'lr' || s === 'rl' || s === 'horizontal' || s === 'left-to-right' || s === 'row' || s === 'wide') return 'LR';
+  if (s === 'tb' || s === 'td' || s === 'bt' || s === 'vertical' || s === 'top-to-bottom' || s === 'top-down' || s === 'column' || s === 'stack') return 'TB';
+  return undefined;
+}
+
+function normalizeFlowMode(raw, fallback = 'comets') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (VALID_FLOW_MODES.has(s)) return s;
+  if (s === 'comet' || s === 'particles' || s === 'stream' || s === 'dots') return 'comets';
+  if (s === 'pulse' || s === 'wave' || s === 'energy' || s === 'burst') return 'pulses';
+  if (s === 'glow' || s === 'laser' || s === 'cyber' || s === 'streak') return 'neon';
+  if (s === 'dash' || s === 'marching' || s === 'ants') return 'dashed';
+  return fallback;
+}
+
+function normalizeFlowSpeed(raw, fallback = 1.0) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0.2, Math.min(5.0, n));
+}
+
+function normalizeFillStyle(raw, fallback = 'solid') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (VALID_FILL_STYLES.has(s)) return s;
+  if (s === 'hatched' || s === 'sketch' || s === 'sketchy' || s === 'striped') return 'hachure';
+  if (s === 'crosshatch' || s === 'grid') return 'cross-hatch';
+  if (s === 'outline' || s === 'transparent' || s === 'empty' || s === 'clear') return 'none';
+  return fallback;
+}
+
+function normalizeCurveType(raw, fallback = 'curved') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (s === 'curved' || s === 'elbow' || s === 'straight') return s;
+  if (s === 'smooth' || s === 'bezier' || s === 'arc' || s === 's-curve' || s === 'curve') return 'curved';
+  if (s === 'orthogonal' || s === 'step' || s === 'manhattan' || s === 'right-angle' || s === 'ortho') return 'elbow';
+  if (s === 'line' || s === 'direct' || s === 'linear') return 'straight';
+  return fallback;
+}
+
+function normalizeStrokeStyle(raw, fallback = 'solid') {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return fallback;
+  if (VALID_STROKE_STYLES.has(s)) return s;
+  if (s === 'dash' || s === 'async' || s === 'optional') return 'dashed';
+  if (s === 'dot' || s === 'dots') return 'dotted';
+  return fallback;
+}
+
+function resolveNodeId(rawRef, nodes) {
+  const ref = String(rawRef || '').trim();
+  if (!ref || !Array.isArray(nodes) || nodes.length === 0) return null;
+  if (nodes.some(n => n.id === ref)) return ref;
+  const lower = ref.toLowerCase();
+  const ciId = nodes.find(n => String(n.id || '').toLowerCase() === lower);
+  if (ciId) return ciId.id;
+  // Match by first-line display title (e.g. "User" or "Query Router")
+  const titleMatch = nodes.find(n => String(n.text || '').split('\n')[0].trim().toLowerCase() === lower);
+  if (titleMatch) return titleMatch.id;
+  // Unique substring match on full text or id
+  const subMatches = nodes.filter(n =>
+    String(n.text || '').toLowerCase().includes(lower) ||
+    String(n.id || '').toLowerCase().includes(lower)
+  );
+  if (subMatches.length === 1) return subMatches[0].id;
+  return null;
+}
+
+function resolvePulseNodeIds(rawIds, elements, warnings = []) {
+  if (!Array.isArray(rawIds) || rawIds.length === 0) return [];
+  const nodes = (elements || []).filter(e => e.type !== 'arrow' && e.type !== 'zone');
+  const seen = new Set();
+  const valid = [];
+  const invalid = [];
+  for (const raw of rawIds) {
+    const resolved = resolveNodeId(raw, nodes);
+    if (resolved) {
+      if (!seen.has(resolved)) {
+        seen.add(resolved);
+        valid.push(resolved);
+      }
+    } else {
+      invalid.push(String(raw));
+    }
+  }
+  if (invalid.length > 0) {
+    warnings.push(`Ignored unknown pulse nodeIds: ${invalid.join(', ')}.`);
+  }
+  return valid;
 }
 
 function resolveDataDir() {
@@ -276,23 +371,39 @@ function angleToSide(angle) {
   return 'left';
 }
 
-function normalizeNodeText(rawText, fallback = 'Node') {
-  const cleaned = String(rawText || fallback).trim().slice(0, 120);
-  if (!cleaned || cleaned.includes('\n') || cleaned.length <= 26) return cleaned || fallback;
-  // Auto-wrap overly long single-line labels near the midpoint space for crisp 2-line hierarchy
-  const mid = Math.floor(cleaned.length / 2);
-  let bestIdx = -1;
-  let bestDist = Infinity;
-  for (let i = 0; i < cleaned.length; i++) {
-    if (cleaned[i] === ' ') {
-      const dist = Math.abs(i - mid);
-      if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+function normalizeNodeText(rawText, fallback = 'Node', subtitle = '') {
+  const base = String(rawText || '').trim();
+  const sub = String(subtitle || '').trim();
+  const combined = base && sub && !base.includes('\n') ? `${base}\n${sub}` : (base || fallback);
+  const rawLines = combined
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean);
+  if (rawLines.length === 0) return String(fallback || 'Node');
+  if (rawLines.length === 1) {
+    const single = rawLines[0].slice(0, 72);
+    if (single.length <= 26) return single;
+    const mid = Math.floor(single.length / 2);
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < single.length; i++) {
+      if (single[i] === ' ') {
+        const dist = Math.abs(i - mid);
+        if (dist < bestDist) { bestDist = dist; bestIdx = i; }
+      }
     }
+    if (bestIdx > 4 && bestIdx < single.length - 4) {
+      return `${single.slice(0, bestIdx).trim()}\n${single.slice(bestIdx + 1).trim()}`;
+    }
+    return single;
   }
-  if (bestIdx > 4 && bestIdx < cleaned.length - 4) {
-    return `${cleaned.slice(0, bestIdx).trim()}\n${cleaned.slice(bestIdx + 1).trim()}`;
-  }
-  return cleaned;
+  // Keep at most 3 concise lines so verbose essay-like prompts never overflow node boxes
+  const capped = rawLines.slice(0, 3).map((line, idx) => {
+    const maxLen = idx === 0 ? 32 : 38;
+    return line.length > maxLen ? `${line.slice(0, maxLen - 1).trimEnd()}…` : line;
+  });
+  return capped.join('\n');
 }
 
 function visualCharWidth(str) {
@@ -402,9 +513,12 @@ function routeEdgeList(nodes, rawEdges, opts = {}) {
       pairSeen.set(k, (pairSeen.get(k) || 0) + 1);
     }
   }
-  for (const re of rawEdges) {
-    if (!re || !nodeMap.has(re.from) || !nodeMap.has(re.to) || re.from === re.to) continue;
-    const key = `${re.from}->${re.to}`;
+  for (const raw of rawEdges) {
+    if (!raw) continue;
+    const f = resolveNodeId(raw.from || raw.source, nodes);
+    const t = resolveNodeId(raw.to || raw.target, nodes);
+    if (!f || !t || f === t) continue;
+    const key = `${f}->${t}`;
     dirSet.add(key);
     pairTotals.set(key, (pairTotals.get(key) || 0) + 1);
   }
@@ -418,8 +532,19 @@ function routeEdgeList(nodes, rawEdges, opts = {}) {
 
   const arrows = [];
   for (let i = 0; i < rawEdges.length; i++) {
-    const re = rawEdges[i];
-    if (!re) continue;
+    const raw = rawEdges[i];
+    if (!raw) continue;
+    const rawFrom = raw.from || raw.source;
+    const rawTo = raw.to || raw.target;
+    const resolvedFrom = resolveNodeId(rawFrom, nodes) || rawFrom;
+    const resolvedTo = resolveNodeId(rawTo, nodes) || rawTo;
+    const re = {
+      ...raw,
+      from: resolvedFrom,
+      to: resolvedTo,
+      curveType: normalizeCurveType(raw.curveType, 'curved'),
+      strokeStyle: normalizeStrokeStyle(raw.strokeStyle, 'solid')
+    };
     if (re.from === re.to) {
       warnings.push(`Skipped self-loop edge "${re.from} -> ${re.to}" (self-loops are not supported on bound connectors).`);
       continue;
@@ -629,10 +754,10 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
     }
     usedIds.add(id);
     const type = normalizeNodeType(rn.type, 'rectangle');
-    const text = normalizeNodeText(rn.text || rn.label, id);
+    const text = normalizeNodeText(rn.text || rn.label || rn.title, id, rn.subtitle);
     const strokeColor = normalizeColor(rn.color, palette[i % palette.length]);
     const est = estimateNodeSize(type, text);
-    const fillStyle = VALID_FILL_STYLES.has(rn.fillStyle) ? rn.fillStyle : 'solid';
+    const fillStyle = normalizeFillStyle(rn.fillStyle, 'solid');
     const w = typeof rn.width === 'number' && rn.width > 0 ? Math.max(40, rn.width) : est.width;
     const h = typeof rn.height === 'number' && rn.height > 0 ? Math.max(30, rn.height) : est.height;
     const node = {
@@ -649,7 +774,7 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
       fontSize: Number(rn.fontSize) || 16,
       roughness: rn.roughness !== undefined ? Number(rn.roughness) : 0.42,
       strokeWidth: Number(rn.strokeWidth) || 2.0,
-      strokeStyle: VALID_STROKE_STYLES.has(rn.strokeStyle) ? rn.strokeStyle : 'solid',
+      strokeStyle: normalizeStrokeStyle(rn.strokeStyle, 'solid'),
       seed: makeSeed(id),
       versionNonce: 1,
       flowEnabled: true
@@ -675,11 +800,14 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
     const out = new Map(nodes.map(n => [n.id, []]));
     const inc = new Map(nodes.map(n => [n.id, []]));
     const inDeg = new Map(nodes.map(n => [n.id, 0]));
-    for (const re of rawEdges) {
-      if (re && nodeMap.has(re.from) && nodeMap.has(re.to) && re.from !== re.to) {
-        out.get(re.from).push(re.to);
-        inc.get(re.to).push(re.from);
-        inDeg.set(re.to, (inDeg.get(re.to) || 0) + 1);
+    for (const raw of rawEdges) {
+      if (!raw) continue;
+      const fromId = resolveNodeId(raw.from || raw.source, nodes);
+      const toId = resolveNodeId(raw.to || raw.target, nodes);
+      if (fromId && toId && fromId !== toId) {
+        out.get(fromId).push(toId);
+        inc.get(toId).push(fromId);
+        inDeg.set(toId, (inDeg.get(toId) || 0) + 1);
       }
     }
 
@@ -867,9 +995,18 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
   for (let i = 0; i < rawZones.length; i++) {
     const rz = rawZones[i];
     if (!rz || !Array.isArray(rz.nodeIds) || rz.nodeIds.length === 0) continue;
-    const members = rz.nodeIds.map(id => nodeMap.get(id)).filter(Boolean);
+    const zLabel = rz.label || rz.title || rz.text || `Layer ${i + 1}`;
+    const members = [];
+    const seenMembers = new Set();
+    for (const rawId of rz.nodeIds) {
+      const resolved = resolveNodeId(rawId, nodes);
+      if (resolved && !seenMembers.has(resolved) && nodeMap.has(resolved)) {
+        seenMembers.add(resolved);
+        members.push(nodeMap.get(resolved));
+      }
+    }
     if (members.length === 0) {
-      warnings.push(`Skipped zone "${rz.label || rz.id || i + 1}": none of nodeIds exist.`);
+      warnings.push(`Skipped zone "${zLabel}": none of nodeIds exist.`);
       continue;
     }
 
@@ -945,32 +1082,10 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
 }
 
 function getDefaultStarterRecord() {
-  const elements = buildElementsFromSpec(
-    [
-      { id: 'user_task', type: 'ellipse', text: 'User Prompt\nTask Spec', color: '#0070f3', fillStyle: 'solid' },
-      { id: 'planner', type: 'diamond', text: 'Orchestrator\nTask Router', color: '#7928ca', fillStyle: 'hachure' },
-      { id: 'coder', type: 'rectangle', text: 'Coder Agent\nIsolated Sandbox', color: '#10b981', fillStyle: 'solid' },
-      { id: 'researcher', type: 'rectangle', text: 'Research Agent\nDocs & Web', color: '#06b6d4', fillStyle: 'solid' },
-      { id: 'verifier', type: 'rectangle', text: 'Verifier Agent\nTest Runner', color: '#f59e0b', fillStyle: 'solid' }
-    ],
-    [
-      { from: 'user_task', to: 'planner' },
-      { from: 'planner', to: 'coder' },
-      { from: 'planner', to: 'researcher' },
-      { from: 'coder', to: 'verifier' },
-      { from: 'researcher', to: 'verifier' }
-    ],
-    {
-      direction: 'LR',
-      zones: [
-        { id: 'z_swarm', label: 'Parallel Workers', nodeIds: ['coder', 'researcher'], color: '#10b981' }
-      ]
-    }
-  );
   return saveDiagramRecord({
-    diagramId: 'starter_swarm',
-    title: 'AI Agent Swarm',
-    diagram: { elements, flowMode: 'comets', flowSpeed: 1.0, flowEnabled: true }
+    diagramId: 'canvas_1',
+    title: 'ExcaliFlow',
+    diagram: { elements: [], flowMode: 'comets', flowSpeed: 1.0, flowEnabled: true }
   });
 }
 
@@ -1178,31 +1293,38 @@ function readAppHtml() {
 
 const NodeInputSchema = z.object({
   id: z.string().min(1).describe('Unique short identifier used by edges and zones'),
-  text: z.string().describe('Two-tier label: "Main Title\\nShort Subtitle" (2 lines max, concise)'),
+  text: z.string().optional().describe('Two-tier label: "Main Title\\nShort Subtitle" (2 lines max, concise)'),
+  label: z.string().optional().describe('Alias for text'),
+  title: z.string().optional().describe('Alias for text'),
+  subtitle: z.string().optional().describe('Optional second line appended below title'),
   type: z.string().optional().describe('Shape: rectangle (services), ellipse (entry/stores/databases), diamond (routers/decisions), sticky (callouts), text. Common aliases (box, circle, database, note) are auto-normalized.'),
   color: z.string().optional().describe('Semantic color (#0070f3 blue client/API, #7928ca purple orchestrator/LLM, #10b981 emerald compute, #06b6d4 cyan cache/data, #f59e0b amber queue/eval, #ef4444 rose alert, #171717 carbon). Named colors & arbitrary hexes auto-map to nearest palette color.'),
-  fillStyle: z.enum(['solid', 'hachure', 'cross-hatch', 'none']).optional().describe('Defaults to soft pastel solid; use hachure sparingly on 1-2 hero nodes'),
+  fillStyle: z.string().optional().describe('Fill style: solid (default soft pastel), hachure (sparingly on 1-2 hero nodes), cross-hatch, or none'),
   x: z.number().optional().describe('Optional explicit X coordinate'),
   y: z.number().optional().describe('Optional explicit Y coordinate'),
-  width: z.number().positive().optional().describe('Optional explicit positive width'),
-  height: z.number().positive().optional().describe('Optional explicit positive height')
-});
+  width: z.number().optional().describe('Optional explicit positive width'),
+  height: z.number().optional().describe('Optional explicit positive height')
+}).passthrough();
 
 const EdgeInputSchema = z.object({
   id: z.string().optional().describe('Optional unique edge ID'),
-  from: z.string().min(1).describe('Source node id'),
-  to: z.string().min(1).describe('Target node id (edges do not render text labels; use node subtitles or sticky notes for annotations)'),
-  curveType: z.enum(['curved', 'elbow', 'straight']).optional().describe('Connector geometry: curved (default smooth S-curve), elbow (orthogonal), or straight'),
-  strokeStyle: z.enum(['solid', 'dashed', 'dotted']).optional().describe('Line style: solid (default), dashed (async/optional), or dotted'),
+  from: z.string().optional().describe('Source node id (or source alias)'),
+  to: z.string().optional().describe('Target node id (or target alias; edges do not render text labels)'),
+  source: z.string().optional().describe('Alias for from'),
+  target: z.string().optional().describe('Alias for to'),
+  curveType: z.string().optional().describe('Connector geometry: curved (default smooth S-curve), elbow (orthogonal), or straight'),
+  strokeStyle: z.string().optional().describe('Line style: solid (default), dashed (async/optional), or dotted'),
   color: z.string().optional().describe('Optional connector color (defaults to source node color)')
-});
+}).passthrough();
 
 const ZoneInputSchema = z.object({
   id: z.string().optional().describe('Optional unique zone ID'),
-  label: z.string().describe('Short architectural layer/group title (e.g. "Client Layer", "Worker Pool", "Storage")'),
-  nodeIds: z.array(z.string()).min(1).describe('IDs of adjacent nodes in the same stage/layer enclosed inside this zone backdrop (never combine start and end nodes from opposite ends of a flow)'),
+  label: z.string().optional().describe('Short architectural layer/group title (e.g. "Client Layer", "Worker Pool", "Storage")'),
+  title: z.string().optional().describe('Alias for label'),
+  text: z.string().optional().describe('Alias for label'),
+  nodeIds: z.array(z.string()).optional().describe('IDs of adjacent nodes in the same stage/layer enclosed inside this zone backdrop (never combine start and end nodes from opposite ends of a flow)'),
   color: z.string().optional().describe('Optional zone accent color')
-});
+}).passthrough();
 
 const RESOURCE_UI_META = {
   ui: {
@@ -1258,23 +1380,25 @@ const APP_ONLY_META = {
 };
 
 const DIAGRAM_DESIGN_GUIDE =
-  'Design tips: use 4-9 nodes with concise 2-line "Title\\nSubtitle" labels, pick semantic shapes (ellipse for entry/stores, diamond for routers/decisions, rectangle for services), group adjacent layer nodes with `zones`, keep default soft pastel `solid` fills (optionally `hachure` on 1 hero node), and omit `surface` so the canvas adapts automatically to the user\'s light/dark theme.';
+  'IMPORTANT — call AT MOST ONE ExcaliFlow UI tool per turn (each call opens its own diagram card). If the user asks to draw/patch AND pulse in the same prompt, pass `pulseNodeIds` directly here instead of chaining a second `pulse_flow` call. Design tips: use 4-9 nodes with concise 2-line "Title\\nSubtitle" labels, pick semantic shapes (ellipse for entry/stores, diamond for routers/decisions, rectangle for services), group adjacent layer nodes with `zones`, keep default soft pastel `solid` fills (optionally `hachure` on 1 hero node), and omit `surface` so the canvas adapts automatically to the user\'s light/dark theme.';
 
 server.registerTool(
   'open_excaliflow',
   {
     title: 'ExcaliFlow',
-    description: `Open or update the interactive ExcaliFlow studio workspace (renders in a side pane or sidebar on hosts that support it, or inline/fullscreen otherwise). Use this when the user wants a persistent workspace alongside chat; use draw_diagram for quick inline chat cards. Calling with {} opens the latest diagram; passing nodes/edges draws live in the canvas. ${DIAGRAM_DESIGN_GUIDE}`,
+    description: `Open or update the interactive ExcaliFlow studio workspace (renders in a side pane or sidebar on hosts that support it, or inline/fullscreen otherwise). Use this when the user wants a persistent workspace alongside chat; use draw_diagram for inline chat cards. Calling with {} opens the latest diagram; passing nodes/edges/pulseNodeIds draws and pulses live in one single call (never chain open_excaliflow + draw_diagram or pulse_flow). ${DIAGRAM_DESIGN_GUIDE}`,
     inputSchema: {
       diagramId: z.string().optional().describe('Existing diagram ID to load or update'),
       title: z.string().optional().describe('Short diagram title'),
-      direction: z.enum(['LR', 'TB']).optional().describe('Preferred layout direction: LR (left-to-right pipeline) or TB (top-to-bottom stack); auto-optimized if needed'),
+      direction: z.string().optional().describe('Preferred layout direction: LR (left-to-right pipeline) or TB (top-to-bottom stack); auto-optimized if needed'),
       nodes: z.array(NodeInputSchema).optional().describe('Optional nodes to draw live in the pane (omit to load existing diagram)'),
       edges: z.array(EdgeInputSchema).optional().describe('Optional directed connectors between nodes'),
       zones: z.array(ZoneInputSchema).optional().describe('Optional translucent architectural layer backdrops grouping adjacent nodeIds'),
-      flowMode: z.enum(['comets', 'pulses', 'neon', 'dashed']).optional().describe('Animated flow particle style (default: comets)'),
-      flowSpeed: z.number().min(0.2).max(5).optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
-      surface: z.string().optional().describe('Optional fixed surface (#ffffff, #faf8f4, #0f1117, #000000); omit to follow the user\'s light/dark theme')
+      flowMode: z.string().optional().describe('Animated flow particle style: comets (default), pulses, neon, or dashed'),
+      flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
+      pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from immediately after opening/drawing'),
+      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
     },
     _meta: PANE_META
   },
@@ -1283,6 +1407,9 @@ server.registerTool(
     let animateDrawIn = false;
     const warnings = [];
     const normSurface = normalizeSurface(args.surface);
+    const normDir = normalizeDirection(args.direction);
+    const normFlowMode = normalizeFlowMode(args.flowMode, 'comets');
+    const normFlowSpeed = normalizeFlowSpeed(args.flowSpeed, 1.0);
 
     if (Array.isArray(args.nodes)) {
       if (args.nodes.length === 0) {
@@ -1293,14 +1420,14 @@ server.registerTool(
           diagram: {
             elements: [],
             canvasBg: normSurface,
-            flowMode: args.flowMode || 'comets',
-            flowSpeed: args.flowSpeed ?? 1.0,
+            flowMode: normFlowMode,
+            flowSpeed: normFlowSpeed,
             flowEnabled: true
           }
         });
       } else {
         const elements = buildElementsFromSpec(args.nodes, args.edges || [], {
-          direction: args.direction,
+          direction: normDir,
           zones: args.zones || [],
           warnings
         });
@@ -1311,8 +1438,8 @@ server.registerTool(
           diagram: {
             elements,
             canvasBg: normSurface,
-            flowMode: args.flowMode || 'comets',
-            flowSpeed: args.flowSpeed ?? 1.0,
+            flowMode: normFlowMode,
+            flowSpeed: normFlowSpeed,
             flowEnabled: true
           }
         });
@@ -1331,12 +1458,15 @@ server.registerTool(
       rec = loadDiagramRecord() || getDefaultStarterRecord();
     }
 
+    const pulseIds = resolvePulseNodeIds(args.pulseNodeIds, rec.diagram?.elements, warnings);
     const openUrl = getOpenUrl(rec.diagramId);
+    const pulseNote = pulseIds.length ? `\nPulsed nodes: [${pulseIds.join(', ')}].` : '';
     return {
-      content: [{ type: 'text', text: `${summarizeRecord(rec, warnings)}${openUrl ? `\nStandalone URL: ${openUrl}` : ''}` }],
+      content: [{ type: 'text', text: `${summarizeRecord(rec, warnings)}${pulseNote}${openUrl ? `\nStandalone URL: ${openUrl}` : ''}` }],
       structuredContent: buildStructuredDiagramPayload(rec, {
         explicitSurface: Boolean(normSurface || rec.diagram?.userCustomSurface),
-        animateDrawIn
+        animateDrawIn,
+        ...(pulseIds.length ? { pulseNodeIds: pulseIds, toast: args.pulseMessage || `Pulsed ${pulseIds.join(', ')}` } : {})
       })
     };
   }
@@ -1346,46 +1476,57 @@ server.registerTool(
   'draw_diagram',
   {
     title: 'Draw ExcaliFlow Diagram (Inline)',
-    description: `Draw an animated hand-drawn architecture or workflow diagram inline directly in chat with live progressive draw-in, soft pastel fills, semantic zones, and flowing causal connectors. Use open_excaliflow instead when the user asks to open the side pane. ${DIAGRAM_DESIGN_GUIDE}`,
+    description: `Draw an animated hand-drawn architecture or workflow diagram inline directly in chat with live progressive draw-in, soft pastel fills, semantic zones, flowing causal connectors, and optional immediate flow pulse (via \`pulseNodeIds\`). Use open_excaliflow instead when the user asks to open the side pane. ${DIAGRAM_DESIGN_GUIDE}`,
     inputSchema: {
-      title: z.string().describe('Short diagram title'),
-      direction: z.enum(['LR', 'TB']).optional().describe('Preferred layout direction: LR (left-to-right) or TB (top-to-bottom); auto-optimized for readability'),
-      nodes: z.array(NodeInputSchema).min(1).describe('Nodes in the diagram'),
+      title: z.string().optional().describe('Short diagram title'),
+      direction: z.string().optional().describe('Preferred layout direction: LR (left-to-right) or TB (top-to-bottom); auto-optimized for readability'),
+      nodes: z.array(NodeInputSchema).optional().describe('Nodes in the diagram (omit or pass [] for a blank canvas)'),
       edges: z.array(EdgeInputSchema).optional().describe('Directed connectors between nodes'),
       zones: z.array(ZoneInputSchema).optional().describe('Optional translucent layer backdrops grouping adjacent nodeIds'),
       diagramId: z.string().optional().describe('Optional explicit diagram ID to create or overwrite'),
-      flowMode: z.enum(['comets', 'pulses', 'neon', 'dashed']).optional().describe('Animated flow particle style (default: comets)'),
-      flowSpeed: z.number().min(0.2).max(5).optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
-      surface: z.string().optional().describe('Optional fixed surface (#ffffff, #faf8f4, #0f1117, #000000); omit to follow the user\'s light/dark theme')
+      flowMode: z.string().optional().describe('Animated flow particle style: comets (default), pulses, neon, or dashed'),
+      flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
+      pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from right after draw-in — use this instead of a separate pulse_flow call'),
+      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
     },
     _meta: INLINE_META
   },
-  async (args) => {
+  async (args = {}) => {
     const warnings = [];
     const normSurface = normalizeSurface(args.surface);
-    const elements = buildElementsFromSpec(args.nodes, args.edges || [], {
-      direction: args.direction,
-      zones: args.zones || [],
-      warnings
-    });
+    const normDir = normalizeDirection(args.direction);
+    const normFlowMode = normalizeFlowMode(args.flowMode, 'comets');
+    const normFlowSpeed = normalizeFlowSpeed(args.flowSpeed, 1.0);
+    const rawNodes = Array.isArray(args.nodes) ? args.nodes : [];
+    const elements = rawNodes.length > 0
+      ? buildElementsFromSpec(rawNodes, args.edges || [], {
+          direction: normDir,
+          zones: args.zones || [],
+          warnings
+        })
+      : [];
     const rec = saveDiagramRecord({
       diagramId: args.diagramId,
-      title: args.title,
+      title: args.title || (rawNodes.length > 0 ? 'ExcaliFlow Diagram' : 'Blank Canvas'),
       explicitSurface: Boolean(normSurface),
       diagram: {
         elements,
         canvasBg: normSurface,
-        flowMode: args.flowMode || 'comets',
-        flowSpeed: args.flowSpeed ?? 1.0,
+        flowMode: normFlowMode,
+        flowSpeed: normFlowSpeed,
         flowEnabled: true
       }
     });
+    const pulseIds = resolvePulseNodeIds(args.pulseNodeIds, rec.diagram?.elements, warnings);
     const openUrl = getOpenUrl(rec.diagramId);
+    const pulseNote = pulseIds.length ? `\nPulsed nodes: [${pulseIds.join(', ')}].` : '';
     return {
-      content: [{ type: 'text', text: `Drew ${summarizeRecord(rec, warnings)}${openUrl ? `\nOpen in ExcaliFlow: ${openUrl}` : ''}` }],
+      content: [{ type: 'text', text: `Drew ${summarizeRecord(rec, warnings)}${pulseNote}${openUrl ? `\nOpen in ExcaliFlow: ${openUrl}` : ''}` }],
       structuredContent: buildStructuredDiagramPayload(rec, {
         explicitSurface: Boolean(normSurface),
-        animateDrawIn: true
+        animateDrawIn: elements.length > 0,
+        ...(pulseIds.length ? { pulseNodeIds: pulseIds, toast: args.pulseMessage || `Pulsed ${pulseIds.join(', ')}` } : {})
       })
     };
   }
@@ -1424,26 +1565,32 @@ server.registerTool(
   'patch_diagram',
   {
     title: 'Patch ExcaliFlow Diagram',
-    description: 'Incrementally add, update, or remove nodes, connectors, and zones on an existing ExcaliFlow diagram without redrawing from scratch; newly added elements animate in live.',
+    description: 'Incrementally add, update, or remove nodes, connectors, and zones (or change surface/direction/flow settings and pulse nodes) on an existing ExcaliFlow diagram without redrawing from scratch. Call ONCE per turn — pass `pulseNodeIds` here instead of chaining a separate `pulse_flow` call.',
     inputSchema: {
       diagramId: z.string().optional().describe('Target diagram ID (defaults to most recently active diagram; returns error if explicit ID does not exist)'),
       title: z.string().optional().describe('Optional new diagram title'),
+      direction: z.string().optional().describe('Optional relayout direction: LR or TB (re-layouts diagram cleanly in that direction when provided)'),
+      surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black, or light/dark)'),
       addNodes: z.array(NodeInputSchema).optional().describe('New nodes to append cleanly without overlapping existing nodes'),
       updateNodes: z.array(z.object({
-        id: z.string().describe('Existing node ID to update'),
+        id: z.string().describe('Existing node ID (or display title) to update'),
         text: z.string().optional().describe('Updated 2-line "Title\\nSubtitle" label'),
+        label: z.string().optional().describe('Alias for text'),
+        subtitle: z.string().optional().describe('Optional subtitle line'),
         type: z.string().optional().describe('Updated shape type (rectangle, ellipse, diamond, sticky, text)'),
         color: z.string().optional().describe('Updated semantic color'),
-        fillStyle: z.enum(['solid', 'hachure', 'cross-hatch', 'none']).optional().describe('Updated fill style')
-      })).optional().describe('Existing nodes to modify in place'),
-      removeNodeIds: z.array(z.string()).optional().describe('Node IDs to delete (connected edges and emptied zones are pruned automatically)'),
+        fillStyle: z.string().optional().describe('Updated fill style (solid, hachure, cross-hatch, none)')
+      }).passthrough()).optional().describe('Existing nodes to modify in place'),
+      removeNodeIds: z.array(z.string()).optional().describe('Node IDs (or titles) to delete (connected edges and emptied zones are pruned automatically)'),
       addEdges: z.array(EdgeInputSchema).optional().describe('New directed connectors between existing or newly added nodes'),
       removeEdgeIds: z.array(z.string()).optional().describe('Edge IDs to remove'),
       addZones: z.array(ZoneInputSchema).optional().describe('New semantic zone backdrops grouping adjacent existing/added nodeIds'),
       removeZoneIds: z.array(z.string()).optional().describe('Zone IDs to remove'),
-      flowMode: z.enum(['comets', 'pulses', 'neon', 'dashed']).optional().describe('Updated flow particle style'),
-      flowSpeed: z.number().min(0.2).max(5).optional().describe('Updated flow speed multiplier (0.2-5.0)'),
-      flowEnabled: z.boolean().optional().describe('Enable or pause animated flow particles')
+      flowMode: z.string().optional().describe('Updated flow particle style: comets, pulses, neon, or dashed'),
+      flowSpeed: z.number().optional().describe('Updated flow speed multiplier (0.2-5.0)'),
+      flowEnabled: z.boolean().optional().describe('Enable or pause animated flow particles'),
+      pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from after patching — use this instead of a separate pulse_flow call'),
+      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
     },
     _meta: INLINE_META
   },
@@ -1464,12 +1611,18 @@ server.registerTool(
     const warnings = [];
     let mutationCount = 0;
 
-    const removeNodes = new Set(args.removeNodeIds || []);
+    const existingNodesInit = els.filter(e => e.type !== 'arrow' && e.type !== 'zone');
+    const removeNodes = new Set();
+    for (const rawRid of (args.removeNodeIds || [])) {
+      const resolved = resolveNodeId(rawRid, existingNodesInit);
+      if (resolved) removeNodes.add(resolved);
+      else warnings.push(`Remove target "${rawRid}" did not exist.`);
+    }
     const removeEdges = new Set(args.removeEdgeIds || []);
     const removeZones = new Set(args.removeZoneIds || []);
 
     const existingIdSet = new Set(els.map(e => e.id));
-    for (const rid of [...removeNodes, ...removeEdges, ...removeZones]) {
+    for (const rid of [...removeEdges, ...removeZones]) {
       if (!existingIdSet.has(rid)) warnings.push(`Remove target "${rid}" did not exist.`);
     }
 
@@ -1485,21 +1638,24 @@ server.registerTool(
       mutationCount += before - els.length;
     }
 
+    const currentNodesForUpdate = els.filter(e => e.type !== 'arrow' && e.type !== 'zone');
     for (const upd of (args.updateNodes || [])) {
-      const target = els.find(e => e.id === upd.id && e.type !== 'arrow' && e.type !== 'zone');
+      const resolvedId = resolveNodeId(upd.id, currentNodesForUpdate);
+      const target = resolvedId ? els.find(e => e.id === resolvedId && e.type !== 'arrow' && e.type !== 'zone') : null;
       if (!target) {
         warnings.push(`Update node "${upd.id}" not found (must be an existing node ID).`);
         continue;
       }
       if (upd.type) target.type = normalizeNodeType(upd.type, target.type);
-      if (upd.text !== undefined) {
-        target.text = normalizeNodeText(upd.text, target.id);
+      const updText = upd.text !== undefined ? upd.text : upd.label;
+      if (updText !== undefined || upd.subtitle !== undefined) {
+        target.text = normalizeNodeText(updText !== undefined ? updText : target.text.split('\n')[0], target.id, upd.subtitle);
         const est = estimateNodeSize(target.type, target.text);
         target.width = Math.max(target.width || 0, est.width);
         target.height = Math.max(target.height || 0, est.height);
       }
       if (upd.color) target.strokeColor = normalizeColor(upd.color, target.strokeColor);
-      if (upd.fillStyle && VALID_FILL_STYLES.has(upd.fillStyle)) target.fillStyle = upd.fillStyle;
+      if (upd.fillStyle) target.fillStyle = normalizeFillStyle(upd.fillStyle, target.fillStyle);
       mutationCount += 1;
     }
 
@@ -1527,7 +1683,7 @@ server.registerTool(
       }
       usedIds.add(id);
       const normType = normalizeNodeType(rn.type, 'rectangle');
-      const normText = normalizeNodeText(rn.text || rn.label, id);
+      const normText = normalizeNodeText(rn.text || rn.label || rn.title, id, rn.subtitle);
       const est = estimateNodeSize(normType, normText);
       const w = typeof rn.width === 'number' && rn.width > 0 ? Math.max(40, rn.width) : est.width;
       const h = typeof rn.height === 'number' && rn.height > 0 ? Math.max(30, rn.height) : est.height;
@@ -1561,12 +1717,17 @@ server.registerTool(
     }
 
     if (Array.isArray(args.addZones) && args.addZones.length > 0) {
-      const nodeMap = new Map(els.filter(e => e.type !== 'arrow' && e.type !== 'zone').map(n => [n.id, n]));
+      const allNodesNow = els.filter(e => e.type !== 'arrow' && e.type !== 'zone');
+      const nodeMap = new Map(allNodesNow.map(n => [n.id, n]));
       for (let i = 0; i < args.addZones.length; i++) {
         const rz = args.addZones[i];
-        const members = (rz.nodeIds || []).map(id => nodeMap.get(id)).filter(Boolean);
+        const zLabel = rz?.label || rz?.title || rz?.text || 'Layer';
+        const members = (rz?.nodeIds || [])
+          .map(rawId => resolveNodeId(rawId, allNodesNow))
+          .map(id => (id ? nodeMap.get(id) : null))
+          .filter(Boolean);
         if (members.length === 0) {
-          warnings.push(`Skipped zone "${rz.label}": none of nodeIds exist.`);
+          warnings.push(`Skipped zone "${zLabel}": none of nodeIds exist.`);
           continue;
         }
         const zid = String(rz.id || `zone_${crypto.randomBytes(2).toString('hex')}`);
@@ -1575,7 +1736,7 @@ server.registerTool(
           type: 'zone',
           memberIds: members.map(m => m.id),
           x: 0, y: 0, width: 100, height: 100,
-          text: String(rz.label || 'Layer').slice(0, 48),
+          text: String(zLabel).slice(0, 48),
           strokeColor: normalizeColor(rz.color, members[0].strokeColor),
           fillStyle: 'solid',
           strokeWidth: 1.5,
@@ -1597,7 +1758,10 @@ server.registerTool(
       const allNodes = els.filter(e => e.type !== 'arrow' && e.type !== 'zone');
       const routedEdges = routeEdgeList(
         allNodes,
-        args.addEdges.map(re => ({ ...re, id: re.id || `edge_${re.from}_${re.to}_${crypto.randomBytes(2).toString('hex')}` })),
+        args.addEdges.map(re => ({
+          ...re,
+          id: re.id || `edge_${re.from || re.source}_${re.to || re.target}_${crypto.randomBytes(2).toString('hex')}`
+        })),
         { direction: inferredDir, existingArrows, warnings }
       );
       for (const arr of routedEdges) {
@@ -1607,29 +1771,85 @@ server.registerTool(
       }
     }
 
-    if (args.title || args.flowMode !== undefined || args.flowSpeed !== undefined || args.flowEnabled !== undefined) {
+    // Optional explicit relayout (e.g. user asked "flip it vertical" or "make it left-to-right")
+    const requestedDir = normalizeDirection(args.direction);
+    if (requestedDir) {
+      const curNodes = els.filter(e => e.type !== 'arrow' && e.type !== 'zone');
+      const curArrows = els.filter(e => e.type === 'arrow' && e.startBinding?.elementId && e.endBinding?.elementId);
+      const curZones = els.filter(e => e.type === 'zone');
+      if (curNodes.length > 0) {
+        els = buildElementsFromSpec(
+          curNodes.map(n => ({
+            id: n.id,
+            type: n.type,
+            text: n.text,
+            color: n.strokeColor,
+            fillStyle: n.fillStyle,
+            fontFamily: n.fontFamily,
+            fontSize: n.fontSize,
+            roughness: n.roughness,
+            strokeWidth: n.strokeWidth,
+            strokeStyle: n.strokeStyle
+          })),
+          curArrows.map(a => ({
+            id: a.id,
+            from: a.startBinding.elementId,
+            to: a.endBinding.elementId,
+            curveType: a.curveType,
+            strokeStyle: a.strokeStyle,
+            color: a.strokeColor
+          })),
+          {
+            direction: requestedDir,
+            zones: curZones.map(z => ({
+              id: z.id,
+              label: z.text,
+              color: z.strokeColor,
+              nodeIds: Array.isArray(z.memberIds) ? z.memberIds : []
+            })),
+            warnings
+          }
+        );
+        mutationCount += 1;
+      }
+    }
+
+    const normSurface = normalizeSurface(args.surface);
+    const nextFlowMode = args.flowMode ? normalizeFlowMode(args.flowMode, existing.diagram?.flowMode || 'comets') : (existing.diagram?.flowMode || 'comets');
+    const nextFlowSpeed = args.flowSpeed !== undefined ? normalizeFlowSpeed(args.flowSpeed, existing.diagram?.flowSpeed ?? 1.0) : (existing.diagram?.flowSpeed ?? 1.0);
+
+    if (args.title || normSurface || args.flowMode !== undefined || args.flowSpeed !== undefined || args.flowEnabled !== undefined) {
       mutationCount += 1;
     }
 
     const updated = saveDiagramRecord({
       diagramId: existing.diagramId,
       title: args.title || existing.title,
+      explicitSurface: normSurface ? true : existing.diagram?.userCustomSurface,
       diagram: {
         ...existing.diagram,
         elements: els,
-        flowMode: args.flowMode || existing.diagram?.flowMode || 'comets',
-        flowSpeed: args.flowSpeed ?? existing.diagram?.flowSpeed ?? 1.0,
+        canvasBg: normSurface || existing.diagram?.canvasBg,
+        userCustomSurface: normSurface ? true : existing.diagram?.userCustomSurface,
+        flowMode: nextFlowMode,
+        flowSpeed: nextFlowSpeed,
         flowEnabled: args.flowEnabled ?? existing.diagram?.flowEnabled ?? true
       }
     });
+    const pulseIds = resolvePulseNodeIds(args.pulseNodeIds, updated.diagram?.elements, warnings);
+    const pulseNote = pulseIds.length ? ` Pulsed [${pulseIds.join(', ')}].` : '';
     return {
-      content: [{ type: 'text', text: `Patched ${summarizeRecord(updated, warnings)} (+${addedIds.length} new items).` }],
+      content: [{ type: 'text', text: `Patched ${summarizeRecord(updated, warnings)} (+${addedIds.length} new items).${pulseNote}` }],
       structuredContent: buildStructuredDiagramPayload(updated, {
+        explicitSurface: Boolean(normSurface || updated.diagram?.userCustomSurface),
         animateDrawIn: addedIds.length > 0,
         animateElementIds: addedIds,
-        toast: addedIds.length > 0
-          ? `Added ${addedIds.length} element${addedIds.length === 1 ? '' : 's'}`
-          : (mutationCount > 0 ? 'Diagram updated' : 'No matching elements changed')
+        ...(pulseIds.length ? { pulseNodeIds: pulseIds } : {}),
+        toast: args.pulseMessage || (pulseIds.length
+          ? `Updated & pulsed ${pulseIds.join(', ')}`
+          : (addedIds.length > 0
+              ? `Added ${addedIds.length} element${addedIds.length === 1 ? '' : 's'}`
+              : (mutationCount > 0 ? 'Diagram updated' : 'No matching elements changed')))
       })
     };
   }
@@ -1639,10 +1859,10 @@ server.registerTool(
   'pulse_flow',
   {
     title: 'Pulse Flow Burst',
-    description: 'Fire an animated causal energy pulse burst from one or more nodes along their outgoing connectors.',
+    description: 'Fire an animated causal energy pulse burst from one or more nodes on an ALREADY-DRAWN diagram. Use ONLY as a standalone follow-up turn; if drawing or patching in the same turn, pass `pulseNodeIds` directly to `draw_diagram`, `patch_diagram`, or `open_excaliflow` instead so you do not open two diagram windows.',
     inputSchema: {
       diagramId: z.string().optional().describe('Target diagram ID (defaults to most recently active diagram; returns error if explicit ID does not exist)'),
-      nodeIds: z.array(z.string()).min(1).describe('Existing node IDs to pulse from'),
+      nodeIds: z.array(z.string()).min(1).describe('Existing node IDs (or display titles) to pulse from'),
       message: z.string().optional().describe('Optional short toast caption shown on canvas')
     },
     _meta: INLINE_META
@@ -1659,16 +1879,15 @@ server.registerTool(
       };
     }
     const els = rec.diagram?.elements || [];
-    const nodeIdsInDiag = new Set(els.filter(e => e.type !== 'arrow' && e.type !== 'zone').map(n => n.id));
-    const validIds = args.nodeIds.filter(id => nodeIdsInDiag.has(id));
-    const invalidIds = args.nodeIds.filter(id => !nodeIdsInDiag.has(id));
+    const warnings = [];
+    const validIds = resolvePulseNodeIds(args.nodeIds, els, warnings);
     if (validIds.length === 0) {
+      const allIds = els.filter(e => e.type !== 'arrow' && e.type !== 'zone').map(n => n.id);
       return {
         isError: true,
-        content: [{ type: 'text', text: `None of nodeIds [${args.nodeIds.join(', ')}] exist in "${rec.title}". Valid node IDs: ${Array.from(nodeIdsInDiag).join(', ')}` }]
+        content: [{ type: 'text', text: `None of nodeIds [${args.nodeIds.join(', ')}] exist in "${rec.title}". Valid node IDs: ${allIds.join(', ')}` }]
       };
     }
-    const warnings = invalidIds.length ? [`Ignored unknown nodeIds: ${invalidIds.join(', ')}.`] : [];
     return {
       content: [{ type: 'text', text: `Pulsed nodes [${validIds.join(', ')}] in "${rec.title}".${warnings.length ? ` ${warnings.join(' ')}` : ''}` }],
       structuredContent: buildStructuredDiagramPayload(rec, {
