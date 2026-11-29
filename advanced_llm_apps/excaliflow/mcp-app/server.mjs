@@ -1084,32 +1084,10 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
 }
 
 function getDefaultStarterRecord() {
-  const elements = buildElementsFromSpec(
-    [
-      { id: 'user_task', type: 'ellipse', text: 'User Prompt\nTask Spec', color: '#0070f3', fillStyle: 'solid' },
-      { id: 'planner', type: 'diamond', text: 'Orchestrator\nTask Router', color: '#7928ca', fillStyle: 'hachure' },
-      { id: 'coder', type: 'rectangle', text: 'Coder Agent\nIsolated Sandbox', color: '#10b981', fillStyle: 'solid' },
-      { id: 'researcher', type: 'rectangle', text: 'Research Agent\nDocs & Web', color: '#06b6d4', fillStyle: 'solid' },
-      { id: 'verifier', type: 'rectangle', text: 'Verifier Agent\nTest Runner', color: '#f59e0b', fillStyle: 'solid' }
-    ],
-    [
-      { from: 'user_task', to: 'planner' },
-      { from: 'planner', to: 'coder' },
-      { from: 'planner', to: 'researcher' },
-      { from: 'coder', to: 'verifier' },
-      { from: 'researcher', to: 'verifier' }
-    ],
-    {
-      direction: 'LR',
-      zones: [
-        { id: 'z_swarm', label: 'Parallel Workers', nodeIds: ['coder', 'researcher'], color: '#10b981' }
-      ]
-    }
-  );
   return saveDiagramRecord({
-    diagramId: 'starter_swarm',
-    title: 'AI Agent Swarm',
-    diagram: { elements, flowMode: 'comets', flowSpeed: 1.0, flowEnabled: true }
+    diagramId: 'canvas_1',
+    title: 'ExcaliFlow',
+    diagram: { elements: [], flowMode: 'comets', flowSpeed: 1.0, flowEnabled: true }
   });
 }
 

@@ -100,7 +100,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Smart auto-layout & collision-free routing:** Automatically picks horizontal (`LR`) or vertical (`TB`) orientation to fit the viewport, prevents overlapping zones, and routes feedback/skip arrows cleanly around nodes.
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
-- **Multi-canvas tabs & templates:** Work across multiple tabs in the standalone studio, fork diagrams side-by-side, or start from built-in templates (**AI Agent Swarm**, **RAG Pipeline**, **How Browsers Work**, **Microservices**).
+- **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
 - **Light & dark canvas + rich export:** Switch between white, warm paper, dark slate, and OLED black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
 
 ---

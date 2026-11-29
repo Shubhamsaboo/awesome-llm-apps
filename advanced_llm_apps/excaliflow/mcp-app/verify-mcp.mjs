@@ -47,7 +47,7 @@ async function run() {
 
   // 3. Verify open_excaliflow works with empty {} args (required for + menu & sidebar entrypoints)
   const emptyOpen = await client.callTool({ name: 'open_excaliflow', arguments: {} });
-  assert(emptyOpen.structuredContent?.diagram?.elements?.length >= 5, 'open_excaliflow({}) must return starter diagram');
+  assert(Array.isArray(emptyOpen.structuredContent?.diagram?.elements), 'open_excaliflow({}) must return a valid blank canvas diagram');
   assert(emptyOpen.structuredContent?.openUrl?.startsWith('http://127.0.0.1:'), 'Must return live localhost openUrl');
   console.log('[PASS] 3. open_excaliflow({}) entrypoint launch verified');
 

@@ -142,8 +142,9 @@ vm.createContext(sandbox);
 vm.runInContext(scriptCode, sandbox);
 sandbox.initStudioDOM();
 const app = sandbox.window;
-assert(app.state.elements.length > 0, 'Initial template should populate elements');
-console.log('[PASS] 1. Zero syntax or runtime initialization errors (initial scene loaded)');
+assert(Array.isArray(app.state.elements) && app.state.elements.length === 0, 'Initial studio should open on a clean blank canvas (no built-in templates)');
+assert(!html.includes('templatesDropdown') && typeof app.loadTemplate === 'undefined', 'Templates menu and loadTemplate should be removed');
+console.log('[PASS] 1. Zero syntax or runtime initialization errors (clean blank canvas loaded)');
 
 // 2. Verify Zero-Bleed Analytical Hachure & Cross-Hatch Clipping + ctx.clip(paths.fillPath)
 for (const fillStyle of ['hachure', 'cross-hatch']) {
