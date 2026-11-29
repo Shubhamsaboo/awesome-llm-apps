@@ -1,0 +1,25 @@
+{
+  "name": "excaliflow-mcp-app",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "description": "ExcaliFlow Antigravity MCP App server & bundled single-file UI",
+  "scripts": {
+    "postinstall": "node build-app.mjs",
+    "build": "node build-app.mjs",
+    "start": "node server.mjs",
+    "verify": "node verify-mcp.mjs",
+    "install-antigravity": "node plugin/install-antigravity.mjs",
+    "uninstall-antigravity": "node plugin/install-antigravity.mjs --uninstall",
+    "print-config": "node plugin/install-antigravity.mjs --print-config"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.0.1",
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "esbuild": "^0.25.0",
+    "zod": "^3.25.0"
+  }
+}
