@@ -61,7 +61,7 @@ This application leverages multiple specialized AI agents to provide comprehensi
 - **AI Model**: Google Gemini 2.0
 - **Image Processing**: Pillow
 - **Market Research**: DuckDuckGo Search API
-- **Framework**: Phidata for agent orchestration
+- **Framework**: Agno for agent orchestration
 
 ## Tips for Best Results
 
