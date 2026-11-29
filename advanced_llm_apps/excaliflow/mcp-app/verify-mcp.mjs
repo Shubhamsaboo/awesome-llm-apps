@@ -475,6 +475,62 @@ async function run() {
   assert.strictEqual(crossOriginPut.status, 403, 'Cross-origin PUT to localhost bridge must be rejected with 403');
   console.log('[PASS] 10. Round 2 EGM regression suite (explicit open lastActive routing, HTTP 409 concurrency, HTTP 403 origin guard) verified');
 
+  // 11. Single-window draw+pulse & messy cross-LLM prompt resilience suite
+  const messyDraw = await client.callTool({
+    name: 'draw_diagram',
+    arguments: {
+      title: 'Messy Random Prompt',
+      direction: 'vertical',
+      flowMode: 'glow',
+      flowSpeed: 99,
+      nodes: [
+        { id: 'u', label: 'User', subtitle: 'Random Prompt', type: 'actor', color: 'sky', width: 0 },
+        { id: 'r', title: 'Query Router', text: 'Query Router\nLine 2\nLine 3\nLine 4 overflow\nLine 5 overflow', type: 'gateway', fillStyle: 'sketch', color: 'emerald' },
+        { id: 'db', label: 'Vector Store', type: 'database', color: 'teal' }
+      ],
+      edges: [
+        { source: 'u', target: 'Query Router', curveType: 'orthogonal', strokeStyle: 'dash', label: 'ignored-extra-field' },
+        { from: 'r', to: 'Vector Store', curveType: 'smooth' },
+        { from: 'u', to: 'u' }
+      ],
+      zones: [
+        { title: 'Empty Zone', nodeIds: [] },
+        { text: 'Data Layer', nodeIds: ['Vector Store'] }
+      ],
+      pulseNodeIds: ['User'],
+      pulseMessage: 'Query pulsing!'
+    }
+  });
+  assert(!messyDraw.isError, 'Messy cross-LLM draw_diagram must succeed without Zod error');
+  assert.deepStrictEqual(messyDraw.structuredContent.pulseNodeIds, ['u'], 'draw_diagram must resolve fuzzy pulseNodeIds ["User"] -> ["u"] in a single call');
+  assert.strictEqual(messyDraw.structuredContent.animateDrawIn, true, 'draw_diagram with pulseNodeIds must still animate draw-in');
+  assert.strictEqual(messyDraw.structuredContent.diagram.flowMode, 'neon', 'flowMode alias "glow" must normalize to "neon"');
+  assert.strictEqual(messyDraw.structuredContent.diagram.flowSpeed, 5, 'Out-of-range flowSpeed 99 must clamp to 5.0');
+  const messyRouter = messyDraw.structuredContent.diagram.elements.find(e => e.id === 'r');
+  assert(messyRouter && messyRouter.text.split('\n').length <= 3, 'Verbose 5-line node text must cap cleanly at <=3 lines');
+  verifyDiagramInvariants('Messy Random Prompt', messyDraw.structuredContent.diagram.elements);
+
+  // patch_diagram with surface change, direction relayout, fuzzy updateNodes by title, and single-call pulseNodeIds
+  const patchedMessy = await client.callTool({
+    name: 'patch_diagram',
+    arguments: {
+      diagramId: messyDraw.structuredContent.diagramId,
+      surface: 'dark',
+      direction: 'horizontal',
+      updateNodes: [{ id: 'Vector Store', color: 'amber', subtitle: 'HNSW Index' }],
+      pulseNodeIds: ['Query Router']
+    }
+  });
+  assert(!patchedMessy.isError, 'patch_diagram with surface + direction + fuzzy updateNodes + pulseNodeIds must succeed');
+  assert.strictEqual(patchedMessy.structuredContent.diagram.canvasBg, '#0f1117', 'patch_diagram surface "dark" must map to #0f1117');
+  assert.deepStrictEqual(patchedMessy.structuredContent.pulseNodeIds, ['r'], 'patch_diagram must resolve fuzzy pulseNodeIds ["Query Router"] -> ["r"]');
+  verifyDiagramInvariants('Patched Messy Relayout', patchedMessy.structuredContent.diagram.elements);
+
+  // Empty/blank draw_diagram must not crash
+  const blankDraw = await client.callTool({ name: 'draw_diagram', arguments: { nodes: [] } });
+  assert(!blankDraw.isError && Array.isArray(blankDraw.structuredContent.diagram.elements), 'draw_diagram with empty nodes[] must cleanly create a blank canvas');
+  console.log('[PASS] 11. Single-window draw/patch+pulse & messy cross-LLM prompt resilience (aliases, passthrough, fuzzy node matching, relayout, surface patch, blank canvas) verified');
+
   await client.close();
   fs.rmSync(tmpDataDir, { recursive: true, force: true });
   console.log('\nALL EXCALIFLOW MCP APP CHECKS PASSED SUCCESSFULLY!');

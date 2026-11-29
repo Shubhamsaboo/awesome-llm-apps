@@ -19,6 +19,7 @@ import {
   let userPickedSurface = false;
   let suppressSave = false;
   let saveTimer = null;
+  let pulseTimer = null;
   let saveInFlight = false;
   let saveQueued = false;
   let lastSyncedModelSummary = '';
@@ -602,8 +603,18 @@ import {
   // Live streaming preview as the LLM generates nodes & edges in ontoolinputpartial
   function previewPartialArgs(args) {
     if (!args || !Array.isArray(args.nodes) || !window.state) return;
-    const validNodes = args.nodes.filter(n => n && typeof n.id === 'string' && typeof n.text === 'string' && n.text.trim().length > 0);
-    const validEdges = (Array.isArray(args.edges) ? args.edges : []).filter(e => e && e.from && e.to && e.from !== e.to);
+    const validNodes = args.nodes
+      .map(n => {
+        if (!n || typeof n.id !== 'string') return null;
+        const rawText = String(n.text || n.label || n.title || '').trim();
+        if (!rawText) return null;
+        const text = n.subtitle && !rawText.includes('\n') ? `${rawText}\n${String(n.subtitle).trim()}` : rawText;
+        return { ...n, text };
+      })
+      .filter(Boolean);
+    const validEdges = (Array.isArray(args.edges) ? args.edges : [])
+      .map(e => (e ? { ...e, from: e.from || e.source, to: e.to || e.target } : null))
+      .filter(e => e && e.from && e.to && e.from !== e.to);
     if (validNodes.length === 0) return;
     const sig = validNodes.map(n => `${n.id}:${n.type || ''}:${n.text.length}`).join('|') + '#' + validEdges.length;
     const now = Date.now();
@@ -758,9 +769,22 @@ import {
         });
       }
 
+      clearTimeout(pulseTimer);
+      pulseTimer = null;
       if (Array.isArray(sc.pulseNodeIds) && sc.pulseNodeIds.length > 0) {
-        for (const nid of sc.pulseNodeIds) {
-          window.triggerNodePulse?.(nid);
+        const firePulses = () => {
+          for (const nid of sc.pulseNodeIds) {
+            window.triggerNodePulse?.(nid);
+          }
+        };
+        // If the diagram is drawing in right now, stagger the pulse so it ripples out right as arrows appear
+        if (sc.animateDrawIn) {
+          pulseTimer = setTimeout(() => {
+            pulseTimer = null;
+            firePulses();
+          }, 650);
+        } else {
+          firePulses();
         }
       }
       if (sc.toast) window.showToast?.(sc.toast);
