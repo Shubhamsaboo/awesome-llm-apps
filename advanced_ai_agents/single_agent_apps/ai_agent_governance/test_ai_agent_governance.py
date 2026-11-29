@@ -55,3 +55,31 @@ def test_comma_in_an_argument_reaches_the_tool_intact():
 
     assert result == "Tool result: ok"
     assert seen == {"path": "/workspace/report.md", "content": "Total, by region"}
+
+
+def test_sibling_directory_with_the_same_prefix_is_not_allowed(tmp_path):
+    from ai_agent_governance import Action, Decision, FilesystemPolicy
+
+    workspace = tmp_path / "workspace"
+    policy = FilesystemPolicy(allowed_paths=[str(workspace)], denied_paths=[])
+
+    inside = policy.evaluate(Action(name="read_file", kwargs={"path": str(workspace / "report.md")}))
+    sibling = policy.evaluate(Action(name="read_file", kwargs={"path": str(tmp_path / "workspace-private" / "keys.txt")}))
+
+    assert inside.decision == Decision.ALLOW
+    assert sibling.decision == Decision.DENY
+
+
+def test_denied_directory_does_not_cover_paths_that_only_share_its_prefix(tmp_path):
+    from ai_agent_governance import Action, Decision, FilesystemPolicy
+
+    policy = FilesystemPolicy(
+        allowed_paths=[str(tmp_path)],
+        denied_paths=[str(tmp_path / "etc")],
+    )
+
+    denied = policy.evaluate(Action(name="read_file", kwargs={"path": str(tmp_path / "etc" / "passwd")}))
+    neighbour = policy.evaluate(Action(name="read_file", kwargs={"path": str(tmp_path / "etcetera" / "notes")}))
+
+    assert denied.decision == Decision.DENY
+    assert neighbour.decision == Decision.ALLOW

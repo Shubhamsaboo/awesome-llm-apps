@@ -86,6 +86,20 @@ class PolicyRule:
         raise NotImplementedError
 
 
+def _is_within(path: str, directory: str) -> bool:
+    """Return True if ``path`` is ``directory`` itself or lies inside it.
+
+    A plain ``startswith`` check would also match sibling paths that share a
+    prefix, e.g. ``/workspace-private`` for ``/workspace``.
+    """
+    directory = os.path.abspath(directory)
+    try:
+        return os.path.commonpath([path, directory]) == directory
+    except ValueError:
+        # Different drives on Windows, or a mix of absolute and relative paths
+        return False
+
+
 class FilesystemPolicy(PolicyRule):
     """Policy for filesystem access control"""
     
@@ -111,7 +125,7 @@ class FilesystemPolicy(PolicyRule):
         
         # Check denied paths first
         for denied in self.denied_paths:
-            if path.startswith(os.path.abspath(denied)):
+            if _is_within(path, denied):
                 return PolicyResult(
                     decision=Decision.DENY,
                     reason=f"Path '{path}' matches denied pattern '{denied}'",
@@ -120,7 +134,7 @@ class FilesystemPolicy(PolicyRule):
         
         # Check if path is in allowed paths
         for allowed in self.allowed_paths:
-            if path.startswith(os.path.abspath(allowed)):
+            if _is_within(path, allowed):
                 return PolicyResult(
                     decision=Decision.ALLOW,
                     reason=f"Path '{path}' is within allowed directory '{allowed}'",
