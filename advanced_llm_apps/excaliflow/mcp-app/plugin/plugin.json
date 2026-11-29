@@ -1,0 +1,12 @@
+{
+  "name": "excaliflow",
+  "displayName": "ExcaliFlow",
+  "version": "1.2.0",
+  "description": "Hand-drawn animated architecture diagrams & live causal flows inside Antigravity (inline chat cards, live-updating side pane, full-page sidebar) with 1-click Open in ExcaliFlow.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Draw an animated RAG pipeline in ExcaliFlow and pulse a query from the User node.",
+    "Open ExcaliFlow in the side pane and sketch a microservices architecture with API Gateway, Auth, Orders, and Kafka.",
+    "Patch our ExcaliFlow diagram to add a Redis cache and a dead-letter queue."
+  ]
+}

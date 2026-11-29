@@ -430,17 +430,18 @@ assert.strictEqual(app.state.flowSpeed, 5, 'Out-of-bounds flowSpeed must be clam
 
 // Test server.js request handling & security guards in-memory
 const server = require('./server.js');
-function runMockReq(method, url) {
+function runMockReq(method, url, body) {
   let statusCode = 200;
   let headers = {};
-  let body = '';
+  let resBody = '';
   const req = { method, url };
+  if (body !== undefined) req.body = body;
   const res = {
     writeHead(code, hdrs) { statusCode = code; headers = hdrs || {}; },
-    end(chunk) { if (chunk) body += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk); }
+    end(chunk) { if (chunk) resBody += Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk); }
   };
   server.emit('request', req, res);
-  return new Promise(resolve => setTimeout(() => resolve({ statusCode, headers, body }), 25));
+  return new Promise(resolve => setTimeout(() => resolve({ statusCode, headers, body: resBody }), 25));
 }
 
 (async () => {
@@ -515,6 +516,174 @@ function runMockReq(method, url) {
   assert.strictEqual(restoredOk, true, 'importExcalidrawJson should restore multi-tab workspace JSON');
   assert.strictEqual(app.state.tabs.length, 3, 'Restoring workspace JSON should bring back all 3 tabs');
   console.log('[PASS] 8. Multi-canvas tabs (create, switch, fork/duplicate, rename, close, Alt+1..9, localStorage & multi-tab JSON) verified');
+
+  // 9. Verify Phase 1: 4 Studio Surfaces, Dot Grid (G), Pure Arrow Geometry, Dirty-Flagged Idle RAF & QuotaExceededError Guard
+  assert.strictEqual(app.isDarkSurface('#ffffff'), false, 'Pure White must be light surface');
+  assert.strictEqual(app.isDarkSurface('#faf8f4'), false, 'Warm Paper must be light surface');
+  assert.strictEqual(app.isDarkSurface('#0f1117'), true, 'Deep Slate must be dark surface');
+  assert.strictEqual(app.isDarkSurface('#000000'), true, 'Pitch OLED must be dark surface');
+
+  const slateTab = app.createCanvasTab({ name: 'Slate Check', canvasBg: '#0f1117', showGrid: true });
+  assert.strictEqual(app.state.canvasBg, '#0f1117', 'createCanvasTab must preserve Deep Slate surface');
+  assert.strictEqual(app.state.showGrid, true, 'Dot grid should start ON');
+  app.handleKeyDown({ key: 'g' });
+  assert.strictEqual(app.state.showGrid, false, 'Pressing G must toggle dot grid OFF');
+  app.handleKeyDown({ key: 'g' });
+  assert.strictEqual(app.state.showGrid, true, 'Pressing G again must toggle dot grid ON');
+
+  // Verify getArrowGeometry is pure (does not mutate el.x/y/x2/y2 or binding angles)
+  const pNode1 = app.createElement('rectangle', { id: 'pure_1', x: 500, y: 100, width: 120, height: 60 });
+  const pNode2 = app.createElement('rectangle', { id: 'pure_2', x: 100, y: 100, width: 120, height: 60 });
+  const pArr = app.createElement('arrow', {
+    id: 'pure_arr',
+    x: 11,
+    y: 22,
+    x2: 33,
+    y2: 44,
+    startBinding: { elementId: 'pure_1', focusAngle: 0, gap: 4 },
+    endBinding: { elementId: 'pure_2', focusAngle: Math.PI, gap: 4 }
+  });
+  app.state.elements = [pNode1, pNode2, pArr];
+  const pureGeom = app.getArrowGeometry(pArr);
+  assert(pureGeom && pureGeom.totalLen > 50, 'getArrowGeometry must still compute valid geometry');
+  assert.strictEqual(pArr.x, 11, 'getArrowGeometry must not mutate el.x');
+  assert.strictEqual(pArr.y, 22, 'getArrowGeometry must not mutate el.y');
+  assert.strictEqual(pArr.x2, 33, 'getArrowGeometry must not mutate el.x2');
+  assert.strictEqual(pArr.y2, 44, 'getArrowGeometry must not mutate el.y2');
+  assert.strictEqual(pArr.startBinding.focusAngle, 0, 'getArrowGeometry must not mutate startBinding.focusAngle');
+
+  // Verify dirty-flagged static canvas & idle RAF sleep
+  app.state.flowEnabled = false;
+  app.state.activePulses = [];
+  app.state.nodeArrivalEnergy.clear();
+  app.state.laserPoints = [];
+  app.state.drag = null;
+  app.markStaticDirty(true);
+  const beforeStatic = app.renderState.staticRepaintCount;
+  app.renderState.tickFn(2000);
+  assert.strictEqual(app.renderState.staticRepaintCount, beforeStatic + 1, 'Dirty static canvas must paint once');
+  assert.strictEqual(app.renderState.staticDirty, false, 'staticDirty must clear after repaint');
+  assert.strictEqual(app.renderState.rafId, null, 'RAF must sleep when flow is paused and canvas is idle');
+
+  // Interactive-only update must NOT repaint static canvas
+  app.markInteractiveDirty();
+  app.renderState.tickFn(2016);
+  assert.strictEqual(app.renderState.staticRepaintCount, beforeStatic + 1, 'Interactive-only repaint must not repaint static canvas');
+
+  // Verify QuotaExceededError handling in saveWorkspaceToStorage
+  const origSetItem = sandbox.window.localStorage.setItem;
+  sandbox.window.localStorage.setItem = () => {
+    const e = new Error('Storage full');
+    e.name = 'QuotaExceededError';
+    throw e;
+  };
+  assert.strictEqual(app.saveWorkspaceToStorage(), false, 'saveWorkspaceToStorage must return false safely on QuotaExceededError');
+  sandbox.window.localStorage.setItem = origSetItem;
+  console.log('[PASS] 9. 4 Studio Surfaces, Dot Grid (G), Pure Arrow Geometry, Dirty-Flagged Idle RAF & QuotaExceededError guard verified');
+
+  // 10. Verify Phase 2: Magnetic Snap Guides, Multi-Select Align/Distribute, Z-Order & Tidy Flow Auto-Layout
+  app.state.elements = [];
+  app.state.selectedIds.clear();
+  const m1 = app.createElement('rectangle', { id: 'm_1', x: 50,  y: 260, width: 120, height: 60, text: 'Root' });
+  const m2 = app.createElement('rectangle', { id: 'm_2', x: 500, y: 120, width: 120, height: 60, text: 'Branch A' });
+  const m3 = app.createElement('rectangle', { id: 'm_3', x: 240, y: 40,  width: 120, height: 60, text: 'Branch B' });
+  const ma1 = app.createElement('arrow', {
+    id: 'ma_1', x: 110, y: 290, x2: 560, y2: 150,
+    startBinding: { elementId: 'm_1', focusAngle: 0, gap: 4 },
+    endBinding: { elementId: 'm_2', focusAngle: Math.PI, gap: 4 }
+  });
+  const ma2 = app.createElement('arrow', {
+    id: 'ma_2', x: 110, y: 290, x2: 300, y2: 70,
+    startBinding: { elementId: 'm_1', focusAngle: 0, gap: 4 },
+    endBinding: { elementId: 'm_3', focusAngle: Math.PI, gap: 4 }
+  });
+  app.state.elements.push(m1, m2, m3, ma1, ma2);
+
+  // Magnetic snap guide check
+  const snapRes = app.computeSnapGuides({ x: 53, y: 400, width: 120, height: 60 }, new Set(['m_2']));
+  assert.strictEqual(snapRes.snapDx, -3, 'computeSnapGuides should magnetically snap left edge from 53 to 50');
+  assert(snapRes.guides.some(g => g.axis === 'x' && g.pos === 50), 'computeSnapGuides should emit vertical alignment guide at x=50');
+
+  // Multi-select Align & Distribute
+  app.state.selectedIds = new Set(['m_1', 'm_2', 'm_3']);
+  assert.strictEqual(app.alignSelectedNodes('top'), true, 'alignSelectedNodes(top) should succeed');
+  assert(m1.y === m2.y && m2.y === m3.y, 'Align Top must equalize Y coordinates of all selected nodes');
+  assert.strictEqual(app.distributeSelectedNodes('horizontal'), true, 'distributeSelectedNodes(horizontal) should succeed');
+  const sortedX = [m1, m2, m3].sort((a, b) => a.x - b.x);
+  const gap1 = sortedX[1].x - (sortedX[0].x + sortedX[0].width);
+  const gap2 = sortedX[2].x - (sortedX[1].x + sortedX[1].width);
+  assert(Math.abs(gap1 - gap2) < 0.5, `Horizontal distribute must produce equal gaps (${gap1} vs ${gap2})`);
+
+  // Z-order reorder
+  app.state.selectedIds = new Set(['m_1']);
+  app.reorderSelection('front');
+  assert.strictEqual(app.state.elements[app.state.elements.length - 1].id, 'm_1', 'reorderSelection(front) must move element to top');
+  app.reorderSelection('back');
+  assert.strictEqual(app.state.elements[0].id, 'm_1', 'reorderSelection(back) must move element to bottom');
+
+  // Tidy Flow Auto-Layout (instant mode for deterministic verification)
+  assert.strictEqual(app.tidyFlowLayout({ instant: true }), true, 'tidyFlowLayout should succeed');
+  assert(m1.x < m2.x && m1.x < m3.x, 'Tidy Flow must place root layer to the left of downstream branches');
+  assert(Math.abs(m2.x - m3.x) < 2, 'Tidy Flow must align sibling branches into the same column');
+  assert(Math.abs(m2.y - m3.y) >= 100, 'Tidy Flow must separate sibling branches vertically without overlap');
+  console.log('[PASS] 10. Phase 2: Magnetic snap guides, Align/Distribute, Z-order & Tidy Flow auto-layout verified');
+
+  // 11. Verify Phase 3: Self-Contained Animated SVG Export (zero JS, clipped hachure, SMIL <animateMotion>)
+  app.state.flowEnabled = true;
+  app.setCanvasBackground('#0f1117');
+  const svgOut = app.buildAnimatedSvgString();
+  assert(svgOut.startsWith('<svg xmlns="http://www.w3.org/2000/svg"'), 'SVG export must emit valid root <svg>');
+  assert(!svgOut.includes('<script'), 'Animated SVG must contain zero <script> tags');
+  assert(svgOut.includes('fill="#0f1117"'), 'Animated SVG must preserve Deep Slate studio surface background');
+  assert(svgOut.includes('<clipPath id="ef_clip_'), 'Animated SVG must include <clipPath> for zero-bleed hachure fills');
+  assert(svgOut.includes('<animateMotion ') && svgOut.includes('<mpath href="#ef_arrow_'), 'Animated SVG must include declarative SMIL <animateMotion> particles');
+  assert(svgOut.includes('Root') && svgOut.includes('Branch A'), 'Animated SVG must include diagram text labels');
+  console.log('[PASS] 11. Phase 3: Self-contained Animated SVG export (clipped hachure, SMIL <animateMotion>, zero JS) verified');
+
+  // 12. Verify Phase 4: server.js AI Proxy Endpoints & Frontend Ghost Tab State Machine
+  const aiStatusRes = await runMockReq('GET', '/api/ai-status');
+  assert.strictEqual(aiStatusRes.statusCode, 200, 'GET /api/ai-status must return 200');
+  const aiStatusJson = JSON.parse(aiStatusRes.body);
+  assert.strictEqual(typeof aiStatusJson.available, 'boolean', '/api/ai-status must return boolean available flag');
+
+  const badSuggestRes = await runMockReq('POST', '/api/suggest-next', '{not-json');
+  assert.strictEqual(badSuggestRes.statusCode, 400, 'POST /api/suggest-next with invalid JSON must return 400');
+
+  const missingNodeRes = await runMockReq('POST', '/api/suggest-next', JSON.stringify({}));
+  assert.strictEqual(missingNodeRes.statusCode, 400, 'POST /api/suggest-next without sourceNode must return 400');
+
+  // Verify Ghost Tab UI state machine (show -> Shift+Tab cycle -> Tab accept -> Esc dismiss -> offline Tab fallback)
+  app.state.selectedIds = new Set(['m_2']);
+  const shown = app.showGhostCandidates('m_2', [
+    { text: 'Cache Layer\nRedis', type: 'ellipse', color: '#06b6d4' },
+    { text: 'Retry Queue\nDLQ', type: 'rectangle', color: '#f59e0b' },
+    { text: 'Metrics Sink', type: 'diamond', color: '#10b981' }
+  ]);
+  assert.strictEqual(shown, true, 'showGhostCandidates must populate active ghost');
+  assert.strictEqual(app.state.ghost.index, 0, 'Ghost starts at candidate 0');
+  app.handleKeyDown({ key: 'Tab', shiftKey: true });
+  assert.strictEqual(app.state.ghost.index, 1, 'Shift+Tab must cycle to candidate 1');
+  const countBeforeAccept = app.state.elements.length;
+  app.handleKeyDown({ key: 'Tab', shiftKey: false });
+  assert.strictEqual(app.state.ghost, null, 'Tab accept must clear active ghost');
+  assert.strictEqual(app.state.elements.length, countBeforeAccept + 2, 'Tab accept must materialize node + bound arrow');
+  const acceptedNode = app.state.elements.find(e => e.text === 'Retry Queue\nDLQ');
+  assert(acceptedNode && acceptedNode.strokeColor === '#f59e0b', 'Accepted ghost node must preserve suggested text & color');
+
+  // Verify Escape dismisses ghost without clearing selection
+  app.state.selectedIds = new Set([acceptedNode.id]);
+  app.showGhostCandidates(acceptedNode.id, [{ text: 'Alerting', type: 'rectangle', color: '#ef4444' }]);
+  app.handleKeyDown({ key: 'Escape' });
+  assert.strictEqual(app.state.ghost, null, 'Escape must dismiss ghost');
+  assert.strictEqual(app.state.selectedIds.has(acceptedNode.id), true, 'Escape dismissing ghost must keep node selected');
+
+  // Verify offline Tab fallback still chains cleanly
+  app.state.ai.serverAvailable = false;
+  app.state.ai.byokProvider = 'none';
+  const countBeforeOfflineTab = app.state.elements.length;
+  app.handleKeyDown({ key: 'Tab', shiftKey: false });
+  assert.strictEqual(app.state.elements.length, countBeforeOfflineTab + 2, 'Offline Tab must gracefully fall back to instant node chaining');
+  console.log('[PASS] 12. Phase 4: server.js AI proxy guards & Ghost Tab state machine (cycle, accept, Esc, offline fallback) verified');
 
   console.log('\nALL EXCALIFLOW VERIFICATION CHECKS PASSED SUCCESSFULLY!');
 })().catch(err => {
