@@ -264,6 +264,10 @@ streamlit run travel_agent.py
 *   [🎯 Toonify Token Optimization](advanced_llm_apps/llm_optimization_tools/toonify_token_optimization/) - Reduce LLM API costs by 30-60% using TOON format
 *   [🧠 Headroom Context Optimization](advanced_llm_apps/llm_optimization_tools/headroom_context_optimization/) - Reduce LLM API costs by 50-90%
 
+### [Stewerd](https://github.com/cbalane/stewerd) - AI Agent Spend Control & LLM Gateway
+
+One OpenAI-compatible API key for DeepSeek, Qwen, Kimi, GLM and MiniMax. Per-agent budgets with hard spend limits, human approval gates, PII masking, response caching and a full per-request ledger. Free agent workspace — hire agents with roles, tasks and heartbeats. MCP server included.
+
 ### 🔧 LLM Fine-tuning
 
 *End-to-end fine-tuning recipes for open-source models.*
