@@ -28,27 +28,16 @@ def cleanup_stuck_tasks():
             cursor = conn.cursor()
             cursor.execute(
                 """
-                SELECT id FROM task_executions 
+                UPDATE task_executions
+                SET end_time = ?, status = 'failed', error_message = ?
                 WHERE status = 'running'
-                LIMIT 100
-                """
+                """,
+                (datetime.now().isoformat(), "Task was interrupted by system shutdown or crash"),
             )
-            running_executions = [dict(row) for row in cursor.fetchall()]
-            if running_executions:
-                print(f"WARNING: Found {len(running_executions)} tasks stuck in 'running' state. Marking as failed.")
-                for execution in running_executions:
-                    execution_id = execution["id"]
-                    error_message = "Task was interrupted by system shutdown or crash"
-                    cursor.execute(
-                        """
-                        UPDATE task_executions
-                        SET end_time = ?, status = ?, error_message = ?
-                        WHERE id = ?
-                        """,
-                        (datetime.now().isoformat(), "failed", error_message, execution_id),
-                    )
-                    print(f"INFO: Marked execution {execution_id} as failed")
-                conn.commit()
+            recovered = cursor.rowcount
+            conn.commit()
+            if recovered:
+                print(f"WARNING: Marked {recovered} interrupted task executions as failed.")
             else:
                 print("INFO: No stuck tasks found")
     except Exception as e:
