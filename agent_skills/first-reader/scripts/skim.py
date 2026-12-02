@@ -35,7 +35,7 @@ def paragraphs(text):
 def first_sentence(p, lang="en"):
     if lang in ("ja", "zh", "cjk"):
         # Match up to Japanese/Chinese sentence terminators (。！？) or English (.!?)
-        m = re.match(r".+?[。！？.!?](?=\s|$)", p, re.S)
+        m = re.match(r".+?(?:[。！？]|[.!?](?=\s|$))", p, re.S)
     else:
         m = re.match(r".+?[.!?](?=\s|$)", p, re.S)
     return (m.group(0) if m else p).replace("\n", " ")
