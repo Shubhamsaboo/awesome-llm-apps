@@ -52,7 +52,7 @@ def normalize_name(name):
 def new_entry(name, spec, line, ecosystem, marker="", section=""):
     """Build the internal representation shared by all manifest parsers."""
     return {
-        "package": normalize_name(name),
+        "package": name.lower() if ecosystem == "npm" else normalize_name(name),
         "spec": spec.strip(),
         "line": line,
         "ecosystem": ecosystem,
