@@ -173,6 +173,33 @@ def check_quoted_paths(root, label, old_path, new_path, companion):
     )
 
 
+def check_literal_pathspecs(root):
+    repo = os.path.join(root, "literal-pathspecs")
+    os.makedirs(repo)
+    git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Ada Archaeologist")
+    git(repo, "config", "user.email", EMAIL)
+    introduced = commit(repo, "2026-01-01T10:00:00+0000", "feat: add draft", {
+        "src/[draft].py": "value = 1\n",
+    })
+    commit(repo, "2026-01-02T10:00:00+0000", "feat: unrelated module", {
+        "src/d.py": "other = 2\n",
+    })
+    updated = commit(repo, "2026-01-03T10:00:00+0000", "fix: update draft", {
+        "src/[draft].py": "value = 3\n",
+    })
+    result = run(repo, "--json", file_path="src/[draft].py")
+    report = json.loads(result.stdout) if result.returncode == 0 else {}
+    check("literal bracket filename excludes glob-matched commits",
+          result.returncode == 0
+          and [item["hash"] for item in report.get("timeline", [])] == [introduced, updated],
+          result.stderr or str(report.get("timeline")))
+    missing = run(repo, "--json", file_path="src/[d].py")
+    check("a pattern matching another tracked file is not a tracked filename",
+          missing.returncode != 0 and "not tracked" in missing.stderr,
+          missing.stderr)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="commit-archaeologist-eval-")
     try:
@@ -278,6 +305,7 @@ def main():
         )
 
         print("quoted filenames:")
+        check_literal_pathspecs(root)
         check_quoted_paths(
             root, "unicode", "src/café.py", "src/résumé.py", "docs/使用说明.md",
         )

@@ -34,7 +34,7 @@ def git(repo, args, required=True):
     """Run a read-only git command and return stdout."""
     try:
         result = subprocess.run(
-            ["git", "-C", repo, *args],
+            ["git", "--literal-pathspecs", "-C", repo, *args],
             capture_output=True,
             timeout=30,
         )
