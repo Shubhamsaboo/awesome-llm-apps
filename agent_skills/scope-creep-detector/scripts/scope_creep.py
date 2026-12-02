@@ -229,7 +229,7 @@ def pyproject_dependencies(file_change, marker):
             if section == "project" and re.match(r"^\s*dependencies\s*=\s*\[", line):
                 in_project_list = True
                 continue
-            if in_project_list and "]" in line:
+            if in_project_list and re.match(r"^\s*\]", line):
                 in_project_list = False
             if entry["marker"] != marker:
                 continue
