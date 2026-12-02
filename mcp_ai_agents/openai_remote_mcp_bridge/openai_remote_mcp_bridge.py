@@ -331,6 +331,10 @@ async def run_bridge(
                     response = await client.chat.completions.create(**request)
                     message = response.choices[0].message
                     tool_calls = _unique_tool_calls(message)
+                    if tool_calls and requested_calls >= max_tool_calls:
+                        raise RuntimeError(
+                            "The model requested more tools after the tool-call budget was exhausted."
+                        )
                     messages.append(assistant_message_for_replay(message, tool_calls))
                     if not tool_calls:
                         answer = message.content or "No final answer was returned."
