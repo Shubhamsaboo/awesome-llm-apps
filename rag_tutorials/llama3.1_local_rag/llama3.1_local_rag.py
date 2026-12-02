@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import streamlit as st
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import WebBaseLoader
@@ -16,15 +18,30 @@ ollama_model = "llama3.1"
 ollama = ChatOllama(model=ollama_model, base_url=ollama_endpoint)
 
 if webpage_url:
-    # 1. Load the data
-    loader = WebBaseLoader(webpage_url)
-    docs = loader.load()
-    text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=10)
-    splits = text_splitter.split_documents(docs)
+    # Streamlit reruns the script for each question. Rebuild only when the page changes.
+    indexed_url, vectorstore = st.session_state.get("indexed_page", (None, None))
+    if indexed_url != webpage_url:
+        # 1. Load the data
+        loader = WebBaseLoader(webpage_url)
+        docs = loader.load()
+        text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=10)
+        splits = text_splitter.split_documents(docs)
 
-    # 2. Create Ollama embeddings and vector store
-    embeddings = OllamaEmbeddings(model=ollama_model, base_url=ollama_endpoint)
-    vectorstore = Chroma.from_documents(documents=splits, embedding=embeddings)
+        # 2. Index this page in its own collection so retrieval uses only its chunks.
+        embeddings = OllamaEmbeddings(model=ollama_model, base_url=ollama_endpoint)
+        new_index = Chroma(
+            collection_name=f"webpage-{uuid4().hex}",
+            embedding_function=embeddings,
+        )
+        try:
+            new_index.add_documents(splits)
+        except Exception:
+            new_index.delete_collection()
+            raise
+        st.session_state.indexed_page = (webpage_url, new_index)
+        if vectorstore is not None:
+            vectorstore.delete_collection()
+        vectorstore = new_index
 
     # 3. Call Ollama Llama3 model
     def ollama_llm(question, context):
