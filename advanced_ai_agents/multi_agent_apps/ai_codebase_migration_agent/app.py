@@ -288,6 +288,10 @@ def query_validator(state: MigrationState) -> dict:
                 "status": "error",
                 "error": "API key is missing or invalid. Open the sidebar to configure your API keys.",
             }
+        return {
+            "status": "error",
+            "error": "Request validation failed. Please retry when the model provider is available.",
+        }
 
     logger.info("Query validation successful.")
     return {}
@@ -342,10 +346,6 @@ class MigrationPlanResponse(BaseModel):
 
 
 def planner_node(state: MigrationState) -> dict:
-    planner_llm = llm.flash().with_structured_output(
-        MigrationPlanResponse, method="json_mode"
-    )
-
     user_content = (
         f"Repository: {state['repo_target']}\n"
         f"Migration Goal: {state['migration_goal']}\n"
@@ -363,6 +363,9 @@ def planner_node(state: MigrationState) -> dict:
     ]
 
     try:
+        planner_llm = llm.flash().with_structured_output(
+            MigrationPlanResponse, method="json_mode"
+        )
         result = planner_llm.invoke(messages)
         tasks_as_dicts = [task.model_dump() for task in result.tasks]
         logger.info(

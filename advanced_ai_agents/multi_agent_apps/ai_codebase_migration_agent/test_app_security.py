@@ -33,3 +33,24 @@ def test_app_has_no_dynamic_code_execution():
         and node.func.id == "exec"
         for node in ast.walk(tree)
     )
+
+
+def test_validator_failure_stops_planning(monkeypatch):
+    from unittest.mock import MagicMock
+
+    model = MagicMock()
+    model.with_structured_output.return_value.invoke.side_effect = TimeoutError("provider timed out")
+    monkeypatch.setattr(app.llm, "flash", lambda: model)
+    result = app.query_validator({"repo_target": "example/project", "migration_goal": "Migrate Pydantic v1 to v2"})
+    assert result["status"] == "error"
+    assert "validation" in result["error"].lower()
+
+
+def test_planner_initialization_failure_returns_graph_error(monkeypatch):
+    def unavailable():
+        raise RuntimeError("Provider unavailable")
+
+    monkeypatch.setattr(app.llm, "flash", unavailable)
+    result = app.planner_node({"repo_target": "example/project", "migration_goal": "Migrate Pydantic v1 to v2"})
+    assert result["status"] == "error"
+    assert "Provider unavailable" in result["error"]
