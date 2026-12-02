@@ -128,7 +128,7 @@ class PodcastService:
             podcast["sources"] = sources
             
             try:
-                banner_images = json.loads(podcast.get("banner_images", "[]"))
+                banner_images = json.loads(podcast.get("banner_images") or "[]")
             except json.JSONDecodeError:
                 banner_images = []
             podcast["banner_images"] = banner_images
