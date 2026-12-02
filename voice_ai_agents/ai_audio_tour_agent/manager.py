@@ -50,18 +50,27 @@ class TourManager:
             total_words = int(duration) * words_per_minute
             words_per_section = total_words // len(interests)
             
-            # Only research selected interests
-            if "Architecture" in interests:
-                research_results["architecture"] = await self._get_architecture(query, interests, words_per_section)
-            
-            if "History" in interests:
-                research_results["history"] = await self._get_history(query, interests, words_per_section)
-            
-            if "Culinary" in interests:
-                research_results["culinary"] = await self._get_culinary(query, interests, words_per_section)
-            
-            if "Culture" in interests:
-                research_results["culture"] = await self._get_culture(query, interests, words_per_section)
+            # Each specialist has independent inputs, so run selected research concurrently.
+            researchers = {
+                "Architecture": self._get_architecture,
+                "History": self._get_history,
+                "Culinary": self._get_culinary,
+                "Culture": self._get_culture,
+            }
+            selected = [name for name in researchers if name in interests]
+            tasks = [
+                asyncio.create_task(researchers[name](query, interests, words_per_section))
+                for name in selected
+            ]
+            try:
+                results = await asyncio.gather(*tasks)
+            except BaseException:
+                # Do not leave paid research requests running after this tour has failed.
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
+            research_results = dict(zip((name.lower() for name in selected), results))
             
             # Get final tour with only selected interests
             final_tour = await self._get_final_tour(
