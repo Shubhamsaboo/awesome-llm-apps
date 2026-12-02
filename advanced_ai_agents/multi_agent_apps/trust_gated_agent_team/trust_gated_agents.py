@@ -23,7 +23,7 @@ import json
 import os
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Optional
 
 import streamlit as st
@@ -74,6 +74,13 @@ class AuditEntry:
     trust_score: int
     entry_hash: str
     previous_hash: str
+
+
+def _audit_entry_hash(entry: AuditEntry) -> str:
+    """Hash an unambiguous encoding of every field other than the hash itself."""
+    fields = asdict(entry)
+    fields.pop("entry_hash")
+    return _hash(json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False))
 
 
 # ── Trust Registry ───────────────────────────────────────────
@@ -182,13 +189,6 @@ class AuditTrail:
         input_hash = _hash(input_text)
         output_hash = _hash(output_text)
 
-        # Chain: hash of (sequence + timestamp + agent + action + I/O hashes + prev)
-        chain_data = (
-            f"{sequence}:{now}:{agent_id}:{action}:"
-            f"{input_hash}:{output_hash}:{trust_score}:{previous_hash}"
-        )
-        entry_hash = _hash(chain_data)
-
         entry = AuditEntry(
             sequence=sequence,
             timestamp=now,
@@ -197,9 +197,10 @@ class AuditTrail:
             input_hash=input_hash,
             output_hash=output_hash,
             trust_score=trust_score,
-            entry_hash=entry_hash,
+            entry_hash="",
             previous_hash=previous_hash,
         )
+        entry = replace(entry, entry_hash=_audit_entry_hash(entry))
         self._entries = [*self._entries, entry]
         return entry
 
@@ -217,13 +218,7 @@ class AuditTrail:
             if entry.previous_hash != expected_prev:
                 return False, f"Chain broken at entry {i}: previous_hash mismatch"
 
-            # Recompute entry hash
-            chain_data = (
-                f"{entry.sequence}:{entry.timestamp}:{entry.agent_id}:"
-                f"{entry.action}:{entry.input_hash}:{entry.output_hash}:"
-                f"{entry.trust_score}:{entry.previous_hash}"
-            )
-            if _hash(chain_data) != entry.entry_hash:
+            if _audit_entry_hash(entry) != entry.entry_hash:
                 return False, f"Chain broken at entry {i}: entry_hash mismatch"
 
         return True, None
