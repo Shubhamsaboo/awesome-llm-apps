@@ -122,6 +122,20 @@ response = openai.chat.completions.create(
 - 98% of datasets achieve 40%+ savings
 - Minimal overhead (<1ms encoding/decoding)
 
+## Token-counting tests
+
+Both counters treat token-marker spellings in JSON or TOON data as ordinary
+text. To run the regression tests without starting the apps or making model
+requests:
+
+```bash
+python -m pip install pytest tiktoken
+python -m pytest -q test_token_counting.py
+```
+
+The tests use the real tokenizer; its encoding data may be downloaded on the
+first run and is then cached locally.
+
 ## 🔗 Resources
 
 - **Toonify GitHub**: https://github.com/ScrapeGraphAI/toonify

@@ -18,7 +18,8 @@ def count_tokens(text: str, model: str = "gpt-4") -> int:
     except KeyError:
         # tiktoken can't map non-OpenAI model names (e.g. claude-3-*); fall back.
         encoding = tiktoken.get_encoding("cl100k_base")
-    return len(encoding.encode(text))
+    # User data may contain literal token markers; count them as ordinary text.
+    return len(encoding.encode(text, disallowed_special=()))
 
 
 def format_comparison_demo():
