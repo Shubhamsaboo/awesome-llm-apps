@@ -84,16 +84,7 @@ class AQIAnalyzer:
             return aqi_response.data
             
         except Exception as e:
-            st.error(f"Error fetching AQI data: {str(e)}")
-            return {
-                'aqi': 0,
-                'temperature': 0,
-                'humidity': 0,
-                'wind_speed': 0,
-                'pm25': 0,
-                'pm10': 0,
-                'co': 0
-            }
+            raise RuntimeError(f"Error fetching AQI data: {e}") from e
 
 class HealthRecommendationAgent:
     
@@ -143,7 +134,6 @@ def analyze_conditions(
     api_keys: Dict[str, str]
 ) -> str:
     aqi_analyzer = AQIAnalyzer(firecrawl_key=api_keys['firecrawl'])
-    health_agent = HealthRecommendationAgent(openai_key=api_keys['openai'])
     
     aqi_data = aqi_analyzer.fetch_aqi_data(
         city=user_input.city,
@@ -151,6 +141,7 @@ def analyze_conditions(
         country=user_input.country
     )
     
+    health_agent = HealthRecommendationAgent(openai_key=api_keys['openai'])
     return health_agent.get_recommendations(aqi_data, user_input)
 
 def initialize_session_state():

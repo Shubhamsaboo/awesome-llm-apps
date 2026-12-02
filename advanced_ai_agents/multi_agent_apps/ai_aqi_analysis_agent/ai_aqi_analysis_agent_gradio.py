@@ -68,16 +68,7 @@ class AQIAnalyzer:
             return aqi_response.data, info_msg
             
         except Exception as e:
-            error_msg = f"Error fetching AQI data: {str(e)}"
-            return {
-                'aqi': 0,
-                'temperature': 0,
-                'humidity': 0,
-                'wind_speed': 0,
-                'pm25': 0,
-                'pm10': 0,
-                'co': 0
-            }, error_msg
+            raise RuntimeError(f"Error fetching AQI data: {e}") from e
 
 class HealthRecommendationAgent:
     
@@ -135,7 +126,6 @@ def analyze_conditions(
     try:
         # Initialize analyzers
         aqi_analyzer = AQIAnalyzer(firecrawl_key=firecrawl_key)
-        health_agent = HealthRecommendationAgent(openai_key=openai_key)
         
         # Create user input
         user_input = UserInput(
@@ -164,6 +154,7 @@ def analyze_conditions(
             "Wind Speed": f"{aqi_data['wind_speed']} km/h"
         }, indent=2)
         
+        health_agent = HealthRecommendationAgent(openai_key=openai_key)
         # Get recommendations
         recommendations = health_agent.get_recommendations(aqi_data, user_input)
         
