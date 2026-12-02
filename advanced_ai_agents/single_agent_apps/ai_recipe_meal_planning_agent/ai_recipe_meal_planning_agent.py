@@ -33,12 +33,23 @@ def search_recipes(ingredients: str, diet_type: Optional[str] = None) -> Dict:
         "ignorePantry": True
     }
     if diet_type:
-        params["diet"] = diet_type
+        # findByIngredients does not support a diet filter. Complex search does,
+        # and fillIngredients preserves the used/missing ingredient response fields.
+        url = "https://api.spoonacular.com/recipes/complexSearch"
+        params = {
+            "apiKey": SPOONACULAR_API_KEY,
+            "includeIngredients": ingredients,
+            "diet": diet_type,
+            "fillIngredients": True,
+            "number": 5,
+            "ignorePantry": True,
+        }
     
     try:
         response = requests.get(url, params=params, timeout=15)
         response.raise_for_status()
-        recipes = response.json()
+        data = response.json()
+        recipes = data.get('results', []) if diet_type else data
         
         detailed_recipes = []
         for recipe in recipes[:3]:
