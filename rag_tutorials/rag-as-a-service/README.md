@@ -1,10 +1,10 @@
-## 🖇️ RAG-as-a-Service with Claude 3.5 Sonnet
+## 🖇️ RAG-as-a-Service with Claude Sonnet 5.5
 
-Build and deploy a production-ready Retrieval-Augmented Generation (RAG) service using Claude 3.5 Sonnet and Ragie.ai. This implementation allows you to create a document querying system with a user-friendly Streamlit interface in less than 50 lines of Python code.
+Build and deploy a production-ready Retrieval-Augmented Generation (RAG) service using Claude Sonnet 5.5 and Ragie.ai. This implementation allows you to create a document querying system with a user-friendly Streamlit interface in less than 50 lines of Python code.
 
 ### Features
 - Production-ready RAG pipeline
-- Integration with Claude 3.5 Sonnet for response generation
+- Integration with Claude Sonnet 5.5 for response generation
 - Document upload from URLs
 - Real-time document querying
 - Support for both fast and accurate document processing modes

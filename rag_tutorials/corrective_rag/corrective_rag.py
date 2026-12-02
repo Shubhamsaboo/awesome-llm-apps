@@ -254,7 +254,7 @@ def retrieve(state):
 
 
 def generate(state):
-    """Generate answer using Claude 3 model"""
+    """Generate answer using Claude Sonnet 5.5"""
     print("~-generate-~")
     state_dict = state["keys"]
     question, documents = state_dict["question"], state_dict["documents"]
@@ -263,8 +263,8 @@ def generate(state):
             Context: {context}
             Question: {question}
             Answer:""", input_variables=["context", "question"])
-        llm = ChatAnthropic(model="claude-sonnet-4-5", api_key=st.session_state.anthropic_api_key,
-                           temperature=0, max_tokens=1000)
+        llm = ChatAnthropic(model="claude-sonnet-5-5", api_key=st.session_state.anthropic_api_key,
+                           max_tokens=1000, model_kwargs={"thinking": {"type": "between_tools"}})
         context = "\n\n".join(doc.page_content for doc in documents)
 
         # Create and run chain
@@ -299,8 +299,8 @@ def grade_documents(state):
     question = state_dict["question"]
     documents = state_dict["documents"]
 
-    llm = ChatAnthropic(model="claude-sonnet-4-5", api_key=st.session_state.anthropic_api_key,
-                       temperature=0, max_tokens=1000)
+    llm = ChatAnthropic(model="claude-sonnet-5-5", api_key=st.session_state.anthropic_api_key,
+                       max_tokens=1000, model_kwargs={"thinking": {"type": "between_tools"}})
 
     prompt = PromptTemplate(template="""You are grading the relevance of a retrieved document to a user question.
         Return ONLY a JSON object with a "score" field that is either "yes" or "no".
@@ -371,10 +371,10 @@ def transform_query(state):
 
     # Use Claude instead of Gemini
     llm = ChatAnthropic(
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-5-5",
         anthropic_api_key=st.session_state.anthropic_api_key,
-        temperature=0,
-        max_tokens=1000
+        max_tokens=1000,
+        model_kwargs={"thinking": {"type": "between_tools"}}
     )
 
     # Prompt
