@@ -16,9 +16,15 @@ def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
         Dictionary containing the result and operation details
     """
     try:
-        # Remove any potentially dangerous characters and keep only safe ones
+        # Reject unsupported syntax rather than silently changing its meaning.
         allowed_chars = "0123456789+-*/.() "
-        safe_expression = ''.join(c for c in expression if c in allowed_chars)
+        if any(c not in allowed_chars and not c.isspace() for c in expression):
+            return {
+                "error": "Unsupported character in mathematical expression",
+                "expression": expression,
+                "status": "error"
+            }
+        safe_expression = expression.strip()
         
         if not safe_expression.strip():
             return {
@@ -286,4 +292,4 @@ def round_number(number: float, decimal_places: int = 2) -> Dict[str, Union[floa
         return {
             "error": f"Error rounding number: {str(e)}",
             "status": "error"
-        } 
+        }
