@@ -64,6 +64,28 @@ def test_version_delta_distinguishes_release_sizes():
     assert version_delta(None, "1.4.3") == "unknown"
 
 
+def test_package_ecosystem_selects_the_correct_sdk_repository(tmp_path):
+    npm_manifest = tmp_path / "package.json"
+    npm_manifest.write_text(json.dumps({"dependencies": {
+        "openai": "^4.0.0", "@anthropic-ai/sdk": "^0.20.0", "langchain": "^0.3.0",
+    }}))
+    python_manifest = tmp_path / "requirements.txt"
+    python_manifest.write_text("openai==1.0.0\nanthropic==0.20.0\nlangchain==0.3.0\n")
+
+    assert [item.github_repo for item in parse_manifest(npm_manifest)] == [
+        "openai/openai-node", "anthropics/anthropic-sdk-typescript", "langchain-ai/langchainjs",
+    ]
+    assert [item.github_repo for item in parse_manifest(python_manifest)] == [
+        "openai/openai-python", "anthropics/anthropic-sdk-python", "langchain-ai/langchain",
+    ]
+
+
+def test_explicit_repository_overrides_ecosystem_defaults(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {"openai": "github:example/sdk#v1.2.3"}}))
+    assert parse_manifest(manifest)[0].github_repo == "example/sdk"
+
+
 def test_sample_candidates_include_version_context_and_skip_prereleases():
     candidates, errors = build_release_candidates(
         sample_dependencies(), sample_release_data()
