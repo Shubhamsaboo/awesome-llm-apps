@@ -150,6 +150,10 @@ def buyer_make_offer(
     """
     if negotiation_state.status != "negotiating":
         return {"error": "Negotiation not in progress"}
+    if type(offer_amount) is not int or offer_amount <= 0:
+        return {"error": "Offer amount must be a positive whole number"}
+    if negotiation_state.rounds and negotiation_state.rounds[-1]["type"] == "buyer_offer":
+        return {"error": "Wait for the seller to respond to the current offer"}
     
     scenario = get_scenario(negotiation_state.scenario_id)
     buyer_p = BUYER_PERSONALITIES[negotiation_state.buyer_personality]
@@ -197,6 +201,14 @@ def seller_respond(
     """
     if negotiation_state.status != "negotiating":
         return {"error": "Negotiation not in progress"}
+    if action not in ("accept", "counter", "reject", "walk"):
+        return {"error": "Action must be accept, counter, reject, or walk"}
+    if action == "counter" and (type(counter_amount) is not int or counter_amount <= 0):
+        return {"error": "Counter amount must be a positive whole number"}
+    pending = negotiation_state.rounds[-1] if negotiation_state.rounds else None
+    if (pending is None or pending["type"] != "buyer_offer"
+            or pending["round"] != negotiation_state.current_round):
+        return {"error": "The seller must respond to a buyer offer in the current round"}
     
     scenario = get_scenario(negotiation_state.scenario_id)
     seller_p = SELLER_PERSONALITIES[negotiation_state.seller_personality]
@@ -223,12 +235,7 @@ def seller_respond(
     }
     
     if action == "accept":
-        # Get the last buyer offer
-        last_offer = None
-        for r in reversed(negotiation_state.rounds):
-            if r["type"] == "buyer_offer":
-                last_offer = r["offer_amount"]
-                break
+        last_offer = pending["offer_amount"]
         
         negotiation_state.status = "deal"
         negotiation_state.final_price = last_offer
