@@ -112,6 +112,13 @@ ThinkPath AI revolutionizes how you interact with language models by introducing
    npm start
    ```
 
+### Offline regression tests
+
+From this directory, run `npm test` with Node.js 18 or newer. The tests execute
+both path-generation IPC handlers and the path renderer with Electron and Ollama
+boundaries replaced, so they do not need an Electron install or a running model.
+Malformed model output falls back to the existing usable three-step approaches.
+
 ## 💡 **How It Works**
 
 ### 1. **Ask Any Question**

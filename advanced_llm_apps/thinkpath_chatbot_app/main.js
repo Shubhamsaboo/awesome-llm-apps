@@ -71,6 +71,22 @@ ipcMain.handle('send-to-llm', async (event, message) => {
   }
 });
 
+function parseThinkingPaths(text) {
+  const jsonMatch = typeof text === 'string' && text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) throw new Error('No JSON found');
+
+  const { paths } = JSON.parse(jsonMatch[0]);
+  const hasText = value => typeof value === 'string' && value.trim().length > 0;
+  if (!Array.isArray(paths) || paths.length === 0 || !paths.every(approach =>
+    approach && hasText(approach.name) &&
+    Array.isArray(approach.steps) && approach.steps.length === 3 &&
+    approach.steps.every(hasText)
+  )) {
+    throw new Error('Thinking paths must have a name and three text steps');
+  }
+  return paths;
+}
+
 // Generate updated thinking paths based on the current conversation context
 ipcMain.handle('generate-updated-paths', async (event, { originalQuery, lastResponse, conversationContext, lastPathName, lastStepsExecuted }) => {
   try {
@@ -110,27 +126,22 @@ Focus on continuation and progression rather than starting over.`;
     });
     
     // Try to parse JSON from response
-    let parsedPaths;
+    let paths;
     try {
-      const jsonMatch = response.data.response.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        parsedPaths = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error('No JSON found');
-      }
+      paths = parseThinkingPaths(response.data.response);
     } catch (parseError) {
       // Fallback: generate contextual paths
-      parsedPaths = generateContinuationPaths(lastPathName, lastStepsExecuted);
+      paths = generateContinuationPaths(lastPathName, lastStepsExecuted).paths;
     }
     
     return {
       success: true,
-      paths: parsedPaths.paths || []
+      paths
     };
   } catch (error) {
     return {
       success: false,
-      paths: generateContinuationPaths(lastPathName, lastStepsExecuted),
+      paths: generateContinuationPaths(lastPathName, lastStepsExecuted).paths,
       error: error.message
     };
   }
@@ -187,28 +198,22 @@ Make the paths genuinely different approaches, not just variations. Think like a
     });
     
     // Try to parse JSON from response
-    let parsedPaths;
+    let paths;
     try {
-      // Extract JSON from the response (model might add extra text)
-      const jsonMatch = response.data.response.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        parsedPaths = JSON.parse(jsonMatch[0]);
-      } else {
-        throw new Error('No JSON found');
-      }
+      paths = parseThinkingPaths(response.data.response);
     } catch (parseError) {
       // Fallback: generate default paths
-      parsedPaths = generateFallbackPaths(query);
+      paths = generateFallbackPaths(query).paths;
     }
     
     return {
       success: true,
-      paths: parsedPaths.paths || []
+      paths
     };
   } catch (error) {
     return {
       success: false,
-      paths: generateFallbackPaths(query),
+      paths: generateFallbackPaths(query).paths,
       error: error.message
     };
   }
