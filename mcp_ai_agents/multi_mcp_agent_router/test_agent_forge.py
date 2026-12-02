@@ -12,6 +12,34 @@ import agent_forge as forge
 
 
 class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_no_mcp_servers_skips_thinking_block(self):
+        client = MagicMock()
+        client.messages.create.return_value = SimpleNamespace(content=[
+            SimpleNamespace(type="thinking", thinking="..."),
+            SimpleNamespace(type="text", text="hello"),
+        ])
+        agent = forge.Agent("Test", "Test agent", "Answer the query")
+
+        answer = await forge.run_agent_async(client, agent, "Hello", [])
+
+        self.assertEqual(answer, "hello")
+        self.assertEqual(client.messages.create.call_args.kwargs["model"], "claude-sonnet-5-5")
+        self.assertEqual(
+            client.messages.create.call_args.kwargs["thinking"],
+            {"type": "between_tools"},
+        )
+
+    async def test_no_mcp_servers_without_text_returns_fallback(self):
+        client = MagicMock()
+        client.messages.create.return_value = SimpleNamespace(content=[
+            SimpleNamespace(type="thinking", thinking="..."),
+        ])
+        agent = forge.Agent("Test", "Test agent", "Answer the query")
+
+        answer = await forge.run_agent_async(client, agent, "Hello", [])
+
+        self.assertEqual(answer, "No response generated.")
+
     async def connect(self, events, failure=None):
         @asynccontextmanager
         async def transport(params):
@@ -92,6 +120,9 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(block["tool_use_id"], "call-1")
                 self.assertEqual(block["content"], "Tool response")
                 self.assertEqual(answer, "Done")
+                for call in client.messages.create.call_args_list:
+                    self.assertEqual(call.kwargs["model"], "claude-sonnet-5-5")
+                    self.assertEqual(call.kwargs["thinking"], {"type": "between_tools"})
                 session.call_tool.assert_awaited_once_with("lookup", {})
                 stack.aclose.assert_awaited_once()
 
