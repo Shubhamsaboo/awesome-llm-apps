@@ -19,3 +19,26 @@ dist/
 
 # JetBrains IDEs
 .idea/
+
+# OS & editor artifacts
+.DS_Store
+
+# Python tooling caches
+.pytest_cache/
+.ruff_cache/
+
+# Local coding-agent workspace & skill lockfiles
+# Root-anchored so tracked app-level .claude/ configs remain trackable
+/.claude/
+.agents/
+skills-lock.json
+
+# Build, framework & runtime artifacts
+.build/
+.vinext/
+.wrangler/
+outputs/
+videos/
+*.log
+advanced_ai_agents/multi_agent_apps/ai_news_and_podcast_agents/web/build/
+

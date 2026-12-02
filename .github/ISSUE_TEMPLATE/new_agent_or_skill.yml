@@ -1,0 +1,57 @@
+name: New Agent App or Skill Proposal
+description: Propose a new AI agent app, MCP app, or Agent Skill for awesome-llm-apps.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please review [`CONTRIBUTING.md`](https://github.com/Shubhamsaboo/awesome-llm-apps/blob/main/CONTRIBUTING.md) before submitting. New additions should use current env-configurable models, clean packaging (`pyproject.toml` + `uv` preferred), and deterministic offline tests or evals.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Contribution Type
+      options:
+        - Agent Skill (agent_skills/)
+        - Starter AI Agent (starter_ai_agents/)
+        - Advanced AI Agent / Multi-Agent Team (advanced_ai_agents/)
+        - MCP Agent or MCP App (mcp_ai_agents/)
+        - RAG Tutorial (rag_tutorials/)
+        - Voice / Always-On / Generative UI Agent
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What does it solve?
+      description: Describe the real-world workflow, target user, and why this adds distinct value over existing templates.
+    validations:
+      required: true
+
+  - type: textarea
+    id: architecture
+    attributes:
+      label: Architecture, Frameworks & Tools
+      description: Key frameworks, MCP servers/tools, model providers (env-configurable), and any sandboxing or approval boundaries.
+    validations:
+      required: true
+
+  - type: textarea
+    id: testing
+    attributes:
+      label: Offline Tests & Evals Plan
+      description: How will deterministic behavior be verified without live API keys (unit tests, eval fixtures, trigger cases)?
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: quality_bar
+    attributes:
+      label: Quality & Hygiene Confirmation
+      options:
+        - label: Uses `.env.example` with env-configurable current model defaults (no hardcoded secrets or legacy models)
+          required: true
+        - label: Ships deterministic offline tests or skill evals and no build outputs or >2 MB media binaries
+          required: true

@@ -109,7 +109,7 @@ def main():
         # Model configuration
         model_choice = st.selectbox(
             "Model",
-            ["gpt-4o", "gpt-4o-mini", "gpt-5.6-terra"],
+            ["gpt-4o", "gpt-4o-mini", "gpt-6-luna"],
             index=0
         )
         

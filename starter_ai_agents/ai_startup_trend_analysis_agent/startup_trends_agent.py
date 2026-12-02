@@ -21,7 +21,7 @@ if st.button("Generate Analysis"):
                 # Initialize Gemini model
                 gemini_model = Gemini(id="gemini-2.5-flash", api_key=google_api_key)
 
-                # Define News Collector Agent - Duckduckgo_search tool enables an Agent to search the web for information.
+                # Define News Collector Agent - DuckDuckGoTools enables an Agent to search the web for information.
                 search_tool = DuckDuckGoTools()
                 news_collector = Agent(
                     name="News Collector",

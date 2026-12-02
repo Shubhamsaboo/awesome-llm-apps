@@ -1,0 +1,53 @@
+name: Bug Report
+description: Report a broken app, skill, dependency issue, or outdated model in awesome-llm-apps.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting an issue! For security vulnerabilities, please use [GitHub Security Advisories](https://github.com/Shubhamsaboo/awesome-llm-apps/security/advisories/new) instead of a public issue.
+
+  - type: input
+    id: path
+    attributes:
+      label: App or Skill Path
+      description: Relative path in the repository (e.g. `starter_ai_agents/ai_travel_agent` or `agent_skills/first-reader`).
+      placeholder: "category/app_or_skill_name"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug, broken import, or deprecated model error.
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      description: Commands you ran and inputs used.
+      placeholder: |
+        1. cd <app-dir>
+        2. uv sync (or pip install -r requirements.txt)
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Error Output
+      description: Paste traceback or CLI output (redact any API keys or secrets).
+      render: shell
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python/Node version, and package manager (`uv`, `pip`, `npm`, etc.).
+      placeholder: "macOS 15, Python 3.12, uv 0.x"
+    validations:
+      required: true

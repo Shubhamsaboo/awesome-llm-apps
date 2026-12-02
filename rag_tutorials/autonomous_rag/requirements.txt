@@ -6,5 +6,5 @@ pgvector
 requests
 sqlalchemy
 pypdf
-duckduckgo-search
+ddgs
 nest_asyncio
