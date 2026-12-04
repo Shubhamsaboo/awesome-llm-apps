@@ -3122,6 +3122,12 @@
         ctx.restore();
       }
 
+      // Plain lines (endArrowhead: null) stop here, without a cap
+      if (el.endArrowhead === null) {
+        ctx.restore();
+        return;
+      }
+
       // Excalidraw solid arrowhead cap (~25 degree spread)
       ctx.setLineDash([]);
       const endSample = samples[samples.length - 1] || { tx: 1, ty: 0 };
@@ -4789,7 +4795,7 @@
           }
 
           // Smoothly blooming arrowhead at the sweeping tip
-          if (t > 0.35) {
+          if (t > 0.35 && el.endArrowhead !== null) {
             const headT = Math.min(1, (t - 0.35) / 0.55);
             const headEase = 1 - Math.pow(1 - headT, 3);
             ctx.setLineDash([]);
@@ -5161,6 +5167,8 @@
         text: type === 'arrow' ? '' : (props.text ?? ''),
         // Arrows keep their text in a separate optional label, drawn on a pill at the curve's midpoint.
         label: type === 'arrow' ? String(props.label ?? '') : undefined,
+        // Excalidraw-compatible: null draws a plain line (lifelines, associations); anything else is an arrow.
+        endArrowhead: type === 'arrow' ? (props.endArrowhead === null || props.endArrowhead === 'none' ? null : 'arrow') : undefined,
         seed,
         versionNonce: 1,
         flowEnabled: props.flowEnabled !== false,
@@ -7092,16 +7100,18 @@
           }
         }
 
-        // Arrowhead
-        const endSample = geom.samples[geom.samples.length - 1] || { tx: 1, ty: 0 };
-        const tipAngle = typeof geom.tipAngle === 'number' ? geom.tipAngle : Math.atan2(endSample.ty, endSample.tx);
-        const headLen = Math.max(11, sw * 4.6);
-        const spread = 0.44;
-        const hRec = new SvgPathRecorder();
-        hRec.moveTo(geom.p1.x - headLen * Math.cos(tipAngle - spread), geom.p1.y - headLen * Math.sin(tipAngle - spread));
-        hRec.lineTo(geom.p1.x, geom.p1.y);
-        hRec.lineTo(geom.p1.x - headLen * Math.cos(tipAngle + spread), geom.p1.y - headLen * Math.sin(tipAngle + spread));
-        arrowsSvg.push(`<path d="${hRec.d}" fill="none" stroke="${strokeColor}" stroke-width="${finalSw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        // Arrowhead (skipped for plain lines)
+        if (el.endArrowhead !== null) {
+          const endSample = geom.samples[geom.samples.length - 1] || { tx: 1, ty: 0 };
+          const tipAngle = typeof geom.tipAngle === 'number' ? geom.tipAngle : Math.atan2(endSample.ty, endSample.tx);
+          const headLen = Math.max(11, sw * 4.6);
+          const spread = 0.44;
+          const hRec = new SvgPathRecorder();
+          hRec.moveTo(geom.p1.x - headLen * Math.cos(tipAngle - spread), geom.p1.y - headLen * Math.sin(tipAngle - spread));
+          hRec.lineTo(geom.p1.x, geom.p1.y);
+          hRec.lineTo(geom.p1.x - headLen * Math.cos(tipAngle + spread), geom.p1.y - headLen * Math.sin(tipAngle + spread));
+          arrowsSvg.push(`<path d="${hRec.d}" fill="none" stroke="${strokeColor}" stroke-width="${finalSw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        }
 
         // Declarative SMIL <animateMotion> particles synced to topological depth
         const arrowFlowActive = state.flowEnabled && (el.flowEnabled !== false);

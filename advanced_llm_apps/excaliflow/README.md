@@ -99,6 +99,8 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Excalidraw-grade hand-drawn look (100% offline):** Embedded `Excalifont` typography, crisp neutral ink labels, soft pastel fills, hachure textures, and smooth cubic S-curve connectors.
 - **Smart auto-layout & collision-free routing:** Automatically picks horizontal (`LR`) or vertical (`TB`) orientation to fit the viewport, prevents overlapping zones, and routes feedback/skip arrows cleanly around nodes.
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
+- **Sequence diagrams:** Pass `participants` and `messages` to `draw_diagram` for "who calls whom, in what order": headers in a row, dashed lifelines, messages top to bottom, self-call loops, and dashed replies.
+- **Black-and-white palette:** `palette: "mono"` inks every shape, line and zone in one color for black-and-white docs; export the PNG from the canvas.
 - **Optional arrow labels:** Name a branch or loop ("yes", "no", "on failure") with a short label on the arrow's midpoint. Double-click an arrow to add or edit it; agents pass `label` on an edge. The arrow stays one unbroken stroke underneath.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
 - **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
@@ -173,7 +175,7 @@ excaliflow/
 Run both verification suites after making changes:
 
 ```sh
-# From advanced_llm_apps/excaliflow/ — standalone studio checks (13 suites)
+# From advanced_llm_apps/excaliflow/ — standalone studio checks (14 suites)
 npm test
 
 # Rebuild MCP bundle + run MCP protocol, layout geometry & regression checks

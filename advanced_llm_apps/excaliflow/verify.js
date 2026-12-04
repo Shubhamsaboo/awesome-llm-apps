@@ -723,6 +723,24 @@ function runMockReq(method, url, body) {
   assert.strictEqual(app.state.elements.find(e => e.id === 'ex_ab').label, 'no', 'Labels survive a save and reload');
   console.log('[PASS] 13. Optional arrow labels: midpoint pill, unbroken shaft, SVG export, Excalidraw import, and round trip verified');
 
+  // 14. Plain lines: endArrowhead null draws no arrowhead (lifelines, associations); default stays an arrow
+  assert.strictEqual(app.createElement('arrow', { x: 0, y: 0, x2: 100, y2: 0 }).endArrowhead, 'arrow', 'Arrows keep their arrowhead by default');
+  const plain = app.createElement('arrow', { id: 'plain_1', x: 0, y: 0, x2: 200, y2: 0, endArrowhead: null, strokeStyle: 'dashed' });
+  assert.strictEqual(plain.endArrowhead, null, 'endArrowhead: null is kept');
+  assert.strictEqual(app.createElement('arrow', { x: 0, y: 0, x2: 1, y2: 0, endArrowhead: 'none' }).endArrowhead, null, "endArrowhead: 'none' is accepted");
+  const headed = app.createElement('arrow', { id: 'headed_1', x: 0, y: 0, x2: 200, y2: 0, strokeStyle: 'dashed' });
+  const strokes = el => {
+    const c = createMockCtx();
+    app.renderScenePasses(c, 0, { elements: [el], forExport: true });
+    return c.calls.filter(x => x.fn === 'stroke').length;
+  };
+  assert(strokes(plain) < strokes(headed), 'A plain line draws fewer strokes than the same arrow with a head');
+  const svgPaths = el => (app.buildAnimatedSvgString({ elements: [el] }).match(/<path /g) || []).length;
+  assert(svgPaths(plain) < svgPaths(headed), 'Animated SVG export omits the arrowhead of a plain line');
+  assert(app.importExcalidrawJson(JSON.stringify({ elements: [{ id: 'ex_line', type: 'line', x: 0, y: 0, points: [[0, 0], [100, 0]], endArrowhead: null }] })));
+  assert.strictEqual(app.state.elements.find(e => e.id === 'ex_line').endArrowhead, null, 'Imported Excalidraw lines stay plain lines');
+  console.log('[PASS] 14. Plain lines without arrowheads (canvas, SVG export, Excalidraw import) verified');
+
   console.log('\nALL EXCALIFLOW VERIFICATION CHECKS PASSED SUCCESSFULLY!');
 })().catch(err => {
   console.error(err);
