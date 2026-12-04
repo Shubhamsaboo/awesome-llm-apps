@@ -688,6 +688,41 @@ function runMockReq(method, url, body) {
   assert.strictEqual(app.state.elements.length, countBeforeOfflineTab + 2, 'Offline Tab must gracefully fall back to instant node chaining');
   console.log('[PASS] 12. Phase 4: server.js AI proxy guards & Ghost Tab state machine (cycle, accept, Esc, offline fallback) verified');
 
+  // 13. Optional arrow labels: drawn as a pill at the midpoint, editable, exported, and imported
+  const lblA = app.createElement('rectangle', { id: 'lbl_a', x: 0, y: 0, width: 140, height: 70, text: 'Confident?' });
+  const lblB = app.createElement('rectangle', { id: 'lbl_b', x: 400, y: 0, width: 140, height: 70, text: 'Auto' });
+  const lblArrow = app.createElement('arrow', { id: 'lbl_ab', x: 140, y: 35, x2: 400, y2: 35, label: 'yes',
+    startBinding: { elementId: 'lbl_a' }, endBinding: { elementId: 'lbl_b' } });
+  assert.strictEqual(lblArrow.label, 'yes', 'Arrows accept an optional label');
+  assert.strictEqual(lblArrow.text, '', 'Arrow text stays empty; the label is a separate field');
+  assert.strictEqual(app.createElement('arrow', { x: 0, y: 0, x2: 10, y2: 0 }).label, '', 'Arrows are unlabeled by default');
+  assert.strictEqual(lblA.label, undefined, 'Only arrows carry a label');
+  const lblTextCtx = createMockCtx();
+  app.drawElementText(lblTextCtx, lblArrow, { forExport: true });
+  assert.strictEqual(lblTextCtx.calls.filter(c => c.fn === 'fillText').length, 0, 'drawElementText still never writes on arrows');
+  const lblCtx = createMockCtx();
+  app.renderScenePasses(lblCtx, 0, { elements: [lblA, lblB, lblArrow], forExport: true });
+  const lblWrites = lblCtx.calls.filter(c => c.fn === 'fillText' && c.text === 'yes');
+  assert.strictEqual(lblWrites.length, 1, 'The scene renderer draws the arrow label once');
+  const lblGeom = app.getArrowGeometry(lblArrow);
+  assert(Math.abs(lblWrites[0].x - lblGeom.labelPt.x) < 1, 'The label sits on the arrow midpoint');
+  assert.strictEqual(lblGeom.gapStartDist, -1, 'Labels never cut a gap in the arrow shaft');
+  assert(app.buildAnimatedSvgString({ elements: [lblA, lblB, lblArrow] }).includes('>yes</text>'), 'Animated SVG export includes arrow labels');
+
+  // Excalidraw files bind arrow text as a separate text element; it becomes the arrow's label
+  const exScene = { type: 'excalidraw', elements: [
+    { id: 'ex_a', type: 'rectangle', x: 0, y: 0, width: 120, height: 60 },
+    { id: 'ex_b', type: 'rectangle', x: 300, y: 0, width: 120, height: 60 },
+    { id: 'ex_ab', type: 'arrow', x: 120, y: 30, points: [[0, 0], [180, 0]], boundElements: [{ type: 'text', id: 'ex_lbl' }] },
+    { id: 'ex_lbl', type: 'text', x: 200, y: 20, width: 20, height: 20, text: 'no', containerId: 'ex_ab' }
+  ] };
+  assert(app.importExcalidrawJson(JSON.stringify(exScene)), 'Excalidraw scene with a bound arrow label imports');
+  assert.strictEqual(app.state.elements.find(e => e.id === 'ex_ab').label, 'no', 'Bound arrow text imports as the arrow label');
+  assert(!app.state.elements.some(e => e.id === 'ex_lbl'), 'The bound text is not duplicated as a loose text element');
+  app.importExcalidrawJson(JSON.stringify({ elements: app.state.elements }));
+  assert.strictEqual(app.state.elements.find(e => e.id === 'ex_ab').label, 'no', 'Labels survive a save and reload');
+  console.log('[PASS] 13. Optional arrow labels: midpoint pill, unbroken shaft, SVG export, Excalidraw import, and round trip verified');
+
   console.log('\nALL EXCALIFLOW VERIFICATION CHECKS PASSED SUCCESSFULLY!');
 })().catch(err => {
   console.error(err);
