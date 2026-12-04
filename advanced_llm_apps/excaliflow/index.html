@@ -2729,7 +2729,7 @@
       const midDist = totalLen * 0.5;
       const labelPt = pointAtArcLength({ samples, cumLen, totalLen }, midDist);
 
-      // Arrows are always unbroken and clean — no text or gaps cut in between them
+      // Arrows are always unbroken — no gaps are cut in the shaft; an optional label is drawn on top as a pill
       return {
         p0,
         p1,
@@ -3122,6 +3122,12 @@
         ctx.restore();
       }
 
+      // Plain lines (endArrowhead: null) stop here, without a cap
+      if (el.endArrowhead === null) {
+        ctx.restore();
+        return;
+      }
+
       // Excalidraw solid arrowhead cap (~25 degree spread)
       ctx.setLineDash([]);
       const endSample = samples[samples.length - 1] || { tx: 1, ty: 0 };
@@ -3451,6 +3457,35 @@
       ctx.restore();
     }
 
+    function measureArrowLabel(ctx, el) {
+      const fontSize = Math.max(12, Math.round((Number(el.fontSize) || 16) * 0.85));
+      const lineHeight = Math.round(fontSize * EXCALIDRAW_LINE_HEIGHT);
+      const lines = String(el.label).split('\n');
+      const measure = line => (ctx && typeof ctx.measureText === 'function'
+        ? ctx.measureText(line || ' ').width
+        : (line || ' ').length * fontSize * 0.56);
+      if (ctx) ctx.font = getFontCss(el.fontFamily, fontSize);
+      return { fontSize, lineHeight, lines, w: Math.max(...lines.map(measure)) + 14, h: lines.length * lineHeight + 6 };
+    }
+
+    // Optional arrow label ("yes", "no", "on failure"): a small pill in the canvas color at the
+    // arc-length midpoint, so the arrow itself stays one unbroken stroke underneath.
+    function drawArrowLabel(ctx, el, geom, opts = {}) {
+      if (!el || el.type !== 'arrow' || !geom || !el.label || !String(el.label).trim()) return;
+      if (state.editingId === el.id && !opts.forExport) return;
+      const canvasBg = opts.canvasBg || state.canvasBg;
+      const p = geom.labelPt || { x: (geom.p0.x + geom.p1.x) / 2, y: (geom.p0.y + geom.p1.y) / 2 };
+      ctx.save();
+      const m = measureArrowLabel(ctx, el);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = canvasBg && canvasBg !== 'transparent' ? canvasBg : '#ffffff';
+      ctx.fillRect(p.x - m.w / 2, p.y - m.h / 2, m.w, m.h);
+      ctx.fillStyle = resolveStrokeColor(el.strokeColor, canvasBg);
+      m.lines.forEach((line, i) => ctx.fillText(line, p.x, p.y - m.h / 2 + 3 + m.lineHeight / 2 + i * m.lineHeight));
+      ctx.restore();
+    }
+
     function renderScenePasses(ctx, timeSec = 0, opts = {}) {
       const elements = opts.elements || state.elements;
       const elementsMap = getElementMap(elements);
@@ -3487,6 +3522,10 @@
           const depth = arrowDepths.get(el.id) || 0;
           drawArrowAndParticles(ctx, el, geom, depth, timeSec, opts);
         }
+      }
+
+      for (const el of elements) {
+        if (el.type === 'arrow') drawArrowLabel(ctx, el, arrowGeoms.get(el.id), opts);
       }
 
       for (const el of elements) {
@@ -4756,7 +4795,7 @@
           }
 
           // Smoothly blooming arrowhead at the sweeping tip
-          if (t > 0.35) {
+          if (t > 0.35 && el.endArrowhead !== null) {
             const headT = Math.min(1, (t - 0.35) / 0.55);
             const headEase = 1 - Math.pow(1 - headT, 3);
             ctx.setLineDash([]);
@@ -5126,6 +5165,10 @@
         curveType: props.curveType || d.curveType,
         curveOffset: Number(props.curveOffset) || 0,
         text: type === 'arrow' ? '' : (props.text ?? ''),
+        // Arrows keep their text in a separate optional label, drawn on a pill at the curve's midpoint.
+        label: type === 'arrow' ? String(props.label ?? '') : undefined,
+        // Excalidraw-compatible: null draws a plain line (lifelines, associations); anything else is an arrow.
+        endArrowhead: type === 'arrow' ? (props.endArrowhead === null || props.endArrowhead === 'none' ? null : 'arrow') : undefined,
         seed,
         versionNonce: 1,
         flowEnabled: props.flowEnabled !== false,
@@ -6461,23 +6504,26 @@
      * 13. Inline Text Editor & Keyboard Shortcuts
      * ------------------------------------------------------------------------- */
     function startInlineEditing(el) {
-      if (!el || el.type === 'arrow' || el.type === 'zone' || el.type === 'freedraw' || typeof document === 'undefined') return;
+      if (!el || el.type === 'zone' || el.type === 'freedraw' || typeof document === 'undefined') return;
+      const isArrow = el.type === 'arrow';
       state.editingId = el.id;
       state.editingPreSnap = snapshotScene();
-      state.editingOriginalText = el.text || '';
+      state.editingOriginalText = (isArrow ? el.label : el.text) || '';
       const wrap = document.getElementById('inlineEditorWrap');
       const ta = document.getElementById('inlineTextEditor');
       if (!wrap || !ta) return;
 
-      const cx = el.x + (el.width || 0) / 2;
-      const cy = el.y + (el.height || 0) / 2;
+      // Arrow labels are edited where they are drawn: at the arrow's midpoint.
+      const labelPt = isArrow ? (getArrowGeometry(el).labelPt || { x: el.x, y: el.y }) : null;
+      const cx = isArrow ? labelPt.x : el.x + (el.width || 0) / 2;
+      const cy = isArrow ? labelPt.y : el.y + (el.height || 0) / 2;
 
       const scr = worldToScreen(cx, cy);
-      const fontSize = (Number(el.fontSize) || 16) * state.zoom;
-      const w = Math.max(120, ((el.width || 120) - 12) * state.zoom);
-      const h = Math.max(36, ((el.height || 44) - 8) * state.zoom);
+      const fontSize = (Number(el.fontSize) || 16) * (isArrow ? 0.85 : 1) * state.zoom;
+      const w = isArrow ? Math.max(120, 150 * state.zoom) : Math.max(120, ((el.width || 120) - 12) * state.zoom);
+      const h = isArrow ? Math.max(32, 36 * state.zoom) : Math.max(36, ((el.height || 44) - 8) * state.zoom);
       const isDark = isDarkSurface(state.canvasBg);
-      const hasCardFill = el.type !== 'text' && (el.fillStyle || 'hachure') !== 'none';
+      const hasCardFill = !isArrow && el.type !== 'text' && (el.fillStyle || 'hachure') !== 'none';
       const inkColor = hasCardFill ? (isDark ? '#f1f5f9' : '#1e293b') : resolveStrokeColor(el.strokeColor, state.canvasBg);
 
       wrap.style.display = 'block';
@@ -6488,7 +6534,7 @@
       ta.style.fontFamily = FONT_MAP[normalizeFontFamily(el.fontFamily)];
       ta.style.fontSize = `${fontSize}px`;
       ta.style.color = inkColor;
-      ta.value = el.text || '';
+      ta.value = (isArrow ? el.label : el.text) || '';
       ta.focus?.();
       ta.select?.();
       updateQuickHudPosition();
@@ -6506,7 +6552,8 @@
         if (state.editingPreSnap && textChanged) {
           pushHistory(state.editingPreSnap);
         }
-        autoFitElementToText(el, ta.value);
+        if (el.type === 'arrow') el.label = ta.value.trim() ? ta.value : '';
+        else autoFitElementToText(el, ta.value);
       }
       state.editingId = null;
       state.editingPreSnap = null;
@@ -7053,16 +7100,18 @@
           }
         }
 
-        // Arrowhead
-        const endSample = geom.samples[geom.samples.length - 1] || { tx: 1, ty: 0 };
-        const tipAngle = typeof geom.tipAngle === 'number' ? geom.tipAngle : Math.atan2(endSample.ty, endSample.tx);
-        const headLen = Math.max(11, sw * 4.6);
-        const spread = 0.44;
-        const hRec = new SvgPathRecorder();
-        hRec.moveTo(geom.p1.x - headLen * Math.cos(tipAngle - spread), geom.p1.y - headLen * Math.sin(tipAngle - spread));
-        hRec.lineTo(geom.p1.x, geom.p1.y);
-        hRec.lineTo(geom.p1.x - headLen * Math.cos(tipAngle + spread), geom.p1.y - headLen * Math.sin(tipAngle + spread));
-        arrowsSvg.push(`<path d="${hRec.d}" fill="none" stroke="${strokeColor}" stroke-width="${finalSw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        // Arrowhead (skipped for plain lines)
+        if (el.endArrowhead !== null) {
+          const endSample = geom.samples[geom.samples.length - 1] || { tx: 1, ty: 0 };
+          const tipAngle = typeof geom.tipAngle === 'number' ? geom.tipAngle : Math.atan2(endSample.ty, endSample.tx);
+          const headLen = Math.max(11, sw * 4.6);
+          const spread = 0.44;
+          const hRec = new SvgPathRecorder();
+          hRec.moveTo(geom.p1.x - headLen * Math.cos(tipAngle - spread), geom.p1.y - headLen * Math.sin(tipAngle - spread));
+          hRec.lineTo(geom.p1.x, geom.p1.y);
+          hRec.lineTo(geom.p1.x - headLen * Math.cos(tipAngle + spread), geom.p1.y - headLen * Math.sin(tipAngle + spread));
+          arrowsSvg.push(`<path d="${hRec.d}" fill="none" stroke="${strokeColor}" stroke-width="${finalSw}" stroke-linecap="round" stroke-linejoin="round"/>`);
+        }
 
         // Declarative SMIL <animateMotion> particles synced to topological depth
         const arrowFlowActive = state.flowEnabled && (el.flowEnabled !== false);
@@ -7103,6 +7152,22 @@
             }
           }
         }
+      }
+
+      // Arrow labels: same pill as on the canvas, drawn above arrows and particles
+      for (const el of elements) {
+        if (el.type !== 'arrow' || !el.label || !String(el.label).trim()) continue;
+        const geom = getArrowGeometry(el, elementsMap);
+        const p = geom.labelPt || { x: (geom.p0.x + geom.p1.x) / 2, y: (geom.p0.y + geom.p1.y) / 2 };
+        const m = measureArrowLabel(null, el);
+        const fill = resolveStrokeColor(el.strokeColor, canvasBg);
+        const fontFam = escapeXml(FONT_MAP[normalizeFontFamily(el.fontFamily)]);
+        let svgLabel = `<rect x="${(p.x - m.w / 2).toFixed(1)}" y="${(p.y - m.h / 2).toFixed(1)}" width="${m.w.toFixed(1)}" height="${m.h.toFixed(1)}" fill="${canvasBg}"/>`;
+        m.lines.forEach((line, i) => {
+          const ly = p.y - m.h / 2 + 3 + m.lineHeight / 2 + i * m.lineHeight;
+          svgLabel += `<text x="${p.x.toFixed(2)}" y="${ly.toFixed(2)}" fill="${fill}" font-family="${fontFam}" font-size="${m.fontSize}" text-anchor="middle" dominant-baseline="central">${escapeXml(line)}</text>`;
+        });
+        textsSvg.push(svgLabel);
       }
 
       // Pass 3: Node text labels (matches canvas primaryInk/secondaryInk & 2-tier hierarchy)
@@ -7238,8 +7303,16 @@
 
     function sanitizeElementsArray(rawElements) {
       if (!Array.isArray(rawElements)) return [];
+      const arrowIds = new Set(rawElements.filter(el => el && (el.type === 'arrow' || el.type === 'line')).map(el => el.id));
+      const boundLabels = new Map();
+      for (const el of rawElements) {
+        if (el && !el.isDeleted && el.type === 'text' && el.containerId && arrowIds.has(el.containerId)) {
+          boundLabels.set(el.containerId, String(el.text ?? el.originalText ?? ''));
+        }
+      }
       const validRaw = rawElements.filter(
         el => el && !el.isDeleted && typeof el.type === 'string' && ALLOWED_ELEMENT_TYPES.has(el.type)
+          && !(el.type === 'text' && el.containerId && arrowIds.has(el.containerId))
       );
       return validRaw.map(el => {
         syncIdCounterWithId(el.id);
@@ -7257,7 +7330,8 @@
           ...el,
           x2: resolvedX2,
           y2: resolvedY2,
-          text: normType === 'arrow' ? '' : String(el.text ?? '')
+          text: normType === 'arrow' ? '' : String(el.text ?? ''),
+          label: normType === 'arrow' ? String(el.label ?? boundLabels.get(el.id) ?? '') : undefined
         });
       });
     }
@@ -8358,7 +8432,8 @@
         const pt = screenToWorld(e.clientX, e.clientY);
         const hit = hitTestElement(pt.x, pt.y);
         if (hit) {
-          if (hit.type === 'arrow') {
+          // Double-click an arrow to label it; Alt/Option + double-click straightens it.
+          if (hit.type === 'arrow' && e.altKey) {
             pushHistory();
             hit.curveOffset = 0;
             syncUIWithSelection();
@@ -8403,7 +8478,8 @@
       if (ta) {
         ta.addEventListener('input', () => {
           const el = state.elements.find(e => e.id === state.editingId);
-          if (el) {
+          // Arrow labels keep the editor where it opened; only nodes grow to fit their text.
+          if (el && el.type !== 'arrow') {
             autoFitElementToText(el, ta.value);
             const scr = worldToScreen(el.x + (el.width || 0) / 2, el.y + (el.height || 0) / 2);
             const w = Math.max(120, (el.width || 120) * state.zoom);
@@ -9001,6 +9077,13 @@
           }
           for (const el of state.elements) {
             if (drawInEntries && drawInEntries.has(el.id)) continue;
+            if (el.type === 'arrow' && el.label) {
+              const geom = arrowGeoms.get(el.id);
+              if (geom && isElementInView(el, vb, geom)) drawArrowLabel(sCtx, el, geom, staticOpts);
+            }
+          }
+          for (const el of state.elements) {
+            if (drawInEntries && drawInEntries.has(el.id)) continue;
             if (el.type === 'zone' && isElementInView(el, vb)) {
               drawZoneLabel(sCtx, el, { ...staticOpts, arrowGeoms });
             } else if (el.type !== 'arrow' && isElementInView(el, vb)) {
@@ -9044,6 +9127,12 @@
                 drawArrowParticlesOnly(iCtx, el, geom, depth, timeSec, dynOpts);
               }
             }
+          }
+          // Keep arrow labels readable above the moving particles
+          for (const el of state.elements) {
+            if (el.type !== 'arrow' || !el.label || (drawInEntries && drawInEntries.has(el.id))) continue;
+            const geom = arrowGeoms.get(el.id);
+            if (geom && isElementInView(el, vb, geom)) drawArrowLabel(iCtx, el, geom, dynOpts);
           }
 
           drawInteractiveOverlay(iCtx, arrowGeoms);

@@ -717,6 +717,7 @@ function routeEdgeList(nodes, rawEdges, opts = {}) {
       x2: tc.x,
       y2: tc.y,
       text: '',
+      label: typeof re.label === 'string' ? re.label.trim().slice(0, 60) : '',
       strokeColor: normalizeColor(re.color, fromEl.strokeColor),
       strokeWidth: Number(re.strokeWidth) || 2.0,
       strokeStyle,
@@ -1081,6 +1082,123 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
   return [...zones, ...nodes, ...arrows];
 }
 
+// Sequence diagram: participants in a row with dashed lifelines, messages top to bottom in order.
+// A message to itself draws a loop to the right; `reply: true` makes it dashed.
+function buildSequenceElements(rawParticipants = [], rawMessages = [], opts = {}) {
+  const warnings = Array.isArray(opts.warnings) ? opts.warnings : [];
+  const palette = ['#0070f3', '#7928ca', '#10b981', '#06b6d4', '#f59e0b', '#ef4444'];
+  const labelPx = text => Math.max(...String(text || '').split('\n').map(l => visualCharWidth(l))) * 7.8 + 28;
+  const parts = [];
+  const byId = new Map();
+  rawParticipants.forEach((rp, i) => {
+    if (!rp || typeof rp !== 'object') return;
+    let id = String(rp.id || `p_${i + 1}`);
+    if (byId.has(id)) {
+      let n = 2;
+      while (byId.has(`${id}_${n}`)) n++;
+      warnings.push(`Deduplicated duplicate participant id "${id}" -> "${id}_${n}".`);
+      id = `${id}_${n}`;
+    }
+    const rawType = normalizeNodeType(rp.type, 'rectangle');
+    const type = rawType === 'ellipse' ? 'ellipse' : 'rectangle';
+    const text = normalizeNodeText(rp.text || rp.label || rp.title, id, rp.subtitle);
+    const est = estimateNodeSize(type, text);
+    const p = { id, type, text, strokeColor: normalizeColor(rp.color, palette[i % palette.length]), width: est.width, height: est.height };
+    parts.push(p);
+    byId.set(id, p);
+  });
+  if (parts.length === 0) return [];
+
+  const index = new Map(parts.map((p, i) => [p.id, i]));
+  const messages = [];
+  (Array.isArray(rawMessages) ? rawMessages : []).forEach((rm, i) => {
+    if (!rm || typeof rm !== 'object') return;
+    const from = resolveNodeId(rm.from || rm.source, parts) || rm.from || rm.source;
+    const to = resolveNodeId(rm.to || rm.target, parts) || rm.to || rm.target;
+    if (!index.has(from) || !index.has(to)) {
+      warnings.push(`Skipped message ${i + 1} "${from} -> ${to}": unknown participant (${!index.has(from) ? from : to}).`);
+      return;
+    }
+    const label = typeof rm.label === 'string' ? rm.label.trim().slice(0, 60) : (typeof rm.text === 'string' ? rm.text.trim().slice(0, 60) : '');
+    const strokeStyle = rm.reply === true ? 'dashed' : normalizeStrokeStyle(rm.strokeStyle, 'solid');
+    messages.push({ a: index.get(from), b: index.get(to), label, strokeStyle, color: rm.color });
+  });
+
+  // Column gaps: room for both headers, and for every message label between its two lifelines.
+  const gaps = parts.slice(1).map((p, i) => parts[i].width / 2 + p.width / 2 + 56);
+  for (const m of messages) {
+    if (m.a === m.b) {
+      if (m.a < gaps.length && m.label) gaps[m.a] = Math.max(gaps[m.a], 78 + labelPx(m.label) / 2 + 24);
+      continue;
+    }
+    const lo = Math.min(m.a, m.b), hi = Math.max(m.a, m.b);
+    const need = (m.label ? labelPx(m.label) : 0) + 56;
+    for (let k = lo; k < hi; k++) gaps[k] = Math.max(gaps[k], need / (hi - lo));
+  }
+  const centers = [parts[0].width / 2];
+  gaps.forEach((g, k) => centers.push(centers[k] + g));
+  const headerH = Math.max(...parts.map(p => p.height));
+
+  const nodes = parts.map((p, i) => ({
+    id: p.id, type: p.type,
+    x: Math.round(centers[i] - p.width / 2), y: 0, width: p.width, height: headerH,
+    text: p.text, strokeColor: p.strokeColor, fillStyle: 'solid', fontFamily: 'hand', fontSize: 16,
+    roughness: 0.42, strokeWidth: 2.0, strokeStyle: 'solid', seed: makeSeed(p.id), versionNonce: 1, flowEnabled: true
+  }));
+
+  const arrowBase = (id, color) => ({
+    id, type: 'arrow', text: '', strokeColor: color, roughness: 0.42, curveType: 'straight', curveOffset: 0,
+    startBinding: null, endBinding: null, seed: makeSeed(id), versionNonce: 1
+  });
+  const msgEls = [];
+  let y = headerH + 56;
+  messages.forEach((m, i) => {
+    const color = normalizeColor(m.color, parts[m.a].strokeColor);
+    const lines = m.label ? m.label.split('\n').length : 1;
+    const el = { ...arrowBase(`msg_${i + 1}`, color), label: m.label, strokeStyle: m.strokeStyle, strokeWidth: 2.0, flowEnabled: true };
+    if (m.a === m.b) {
+      // Loop out to the right and back onto the same lifeline.
+      Object.assign(el, { x: centers[m.a], y, x2: centers[m.a], y2: y + 44, curveType: 'curved', curveOffset: -156 });
+      y += 44 + 52 + (lines - 1) * 18;
+    } else {
+      Object.assign(el, { x: centers[m.a], y, x2: centers[m.b], y2: y });
+      y += 56 + (lines - 1) * 18;
+    }
+    msgEls.push(el);
+  });
+  const lifelines = parts.map((p, i) => ({
+    ...arrowBase(`life_${p.id}`, p.strokeColor),
+    x: centers[i], y: headerH + 6, x2: centers[i], y2: Math.max(y, headerH + 120),
+    label: '', endArrowhead: null, strokeStyle: 'dashed', strokeWidth: 1.4, flowEnabled: false
+  }));
+  return [...nodes, ...lifelines, ...msgEls];
+}
+
+// Black and white for documents: one ink color for every shape, line, zone and label.
+// Shapes keep their meaning (ellipses, diamonds, dashed replies), and fills stay a light gray tint.
+const MONO_INK = '#171717';
+function applyPalette(elements, palette) {
+  if (String(palette || '').toLowerCase() !== 'mono') return elements;
+  return elements.map(el => ({ ...el, strokeColor: MONO_INK }));
+}
+
+function buildDiagramElements(args, warnings) {
+  const participants = Array.isArray(args.participants) ? args.participants : [];
+  const rawNodes = Array.isArray(args.nodes) ? args.nodes : [];
+  let elements = [];
+  if (participants.length > 0) {
+    if (rawNodes.length > 0) warnings.push('Drew a sequence diagram from participants/messages; nodes/edges were ignored.');
+    elements = buildSequenceElements(participants, args.messages || [], { warnings });
+  } else if (rawNodes.length > 0) {
+    elements = buildElementsFromSpec(rawNodes, args.edges || [], {
+      direction: normalizeDirection(args.direction),
+      zones: args.zones || [],
+      warnings
+    });
+  }
+  return applyPalette(elements, args.palette);
+}
+
 function getDefaultStarterRecord() {
   return saveDiagramRecord({
     diagramId: 'canvas_1',
@@ -1309,7 +1427,8 @@ const NodeInputSchema = z.object({
 const EdgeInputSchema = z.object({
   id: z.string().optional().describe('Optional unique edge ID'),
   from: z.string().optional().describe('Source node id (or source alias)'),
-  to: z.string().optional().describe('Target node id (or target alias; edges do not render text labels)'),
+  to: z.string().optional().describe('Target node id (or target alias)'),
+  label: z.string().optional().describe('Optional short text on the connector (1-3 words), e.g. "yes", "no", "on failure". Use for decision branches and loops; leave unlabeled otherwise'),
   source: z.string().optional().describe('Alias for from'),
   target: z.string().optional().describe('Alias for to'),
   curveType: z.string().optional().describe('Connector geometry: curved (default smooth S-curve), elbow (orthogonal), or straight'),
@@ -1325,6 +1444,29 @@ const ZoneInputSchema = z.object({
   nodeIds: z.array(z.string()).optional().describe('IDs of adjacent nodes in the same stage/layer enclosed inside this zone backdrop (never combine start and end nodes from opposite ends of a flow)'),
   color: z.string().optional().describe('Optional zone accent color')
 }).passthrough();
+
+const ParticipantInputSchema = z.object({
+  id: z.string().min(1).describe('Unique short identifier used by messages'),
+  text: z.string().optional().describe('Participant name, e.g. "Client", "API Gateway", "LLM Agent"'),
+  label: z.string().optional().describe('Alias for text'),
+  type: z.string().optional().describe('rectangle (services, default) or ellipse (people/actors)'),
+  color: z.string().optional().describe('Optional semantic color, as for nodes')
+}).passthrough();
+
+const MessageInputSchema = z.object({
+  from: z.string().optional().describe('Sender participant id'),
+  to: z.string().optional().describe('Receiver participant id (same as from for a self-call loop)'),
+  label: z.string().optional().describe('Short message text, e.g. "POST /appeal", "check evidence", "200 OK"'),
+  reply: z.boolean().optional().describe('true for a response; drawn dashed'),
+  strokeStyle: z.string().optional().describe('Optional solid, dashed or dotted'),
+  color: z.string().optional().describe('Optional color (defaults to the sender color)')
+}).passthrough();
+
+const SEQUENCE_AND_PALETTE_ARGS = {
+  participants: z.array(ParticipantInputSchema).optional().describe('Sequence diagram mode: participants left to right. When set, nodes/edges/zones are ignored and messages are drawn top to bottom in order. Use for "who calls whom, in what order" (API calls, agent handoffs)'),
+  messages: z.array(MessageInputSchema).optional().describe('Sequence diagram messages in time order'),
+  palette: z.string().optional().describe('color (default) or mono: black-and-white ink for diagrams pasted into black-and-white documents (export the PNG from the canvas)')
+};
 
 const RESOURCE_UI_META = {
   ui: {
@@ -1380,7 +1522,7 @@ const APP_ONLY_META = {
 };
 
 const DIAGRAM_DESIGN_GUIDE =
-  'IMPORTANT — call AT MOST ONE ExcaliFlow UI tool per turn (each call opens its own diagram card). If the user asks to draw/patch AND pulse in the same prompt, pass `pulseNodeIds` directly here instead of chaining a second `pulse_flow` call. Design tips: use 4-9 nodes with concise 2-line "Title\\nSubtitle" labels, pick semantic shapes (ellipse for entry/stores, diamond for routers/decisions, rectangle for services), group adjacent layer nodes with `zones`, keep default soft pastel `solid` fills (optionally `hachure` on 1 hero node), and omit `surface` so the canvas adapts automatically to the user\'s light/dark theme.';
+  'IMPORTANT — call AT MOST ONE ExcaliFlow UI tool per turn (each call opens its own diagram card). If the user asks to draw/patch AND pulse in the same prompt, pass `pulseNodeIds` directly here instead of chaining a second `pulse_flow` call. Design tips: use 4-9 nodes with concise 2-line "Title\\nSubtitle" labels, pick semantic shapes (ellipse for entry/stores, diamond for routers/decisions, rectangle for services), group adjacent layer nodes with `zones`, keep default soft pastel `solid` fills (optionally `hachure` on 1 hero node), and omit `surface` so the canvas adapts automatically to the user\'s light/dark theme. Label decision branches on their edges ("yes"/"no"). For "who calls whom, in what order" (API calls, agent handoffs), pass `participants` + `messages` instead of nodes/edges to draw a sequence diagram. For diagrams going into black-and-white documents, pass `palette: "mono"`.';
 
 server.registerTool(
   'open_excaliflow',
@@ -1398,7 +1540,8 @@ server.registerTool(
       flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
       surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
       pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from immediately after opening/drawing'),
-      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
+      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing'),
+      ...SEQUENCE_AND_PALETTE_ARGS
     },
     _meta: PANE_META
   },
@@ -1407,12 +1550,12 @@ server.registerTool(
     let animateDrawIn = false;
     const warnings = [];
     const normSurface = normalizeSurface(args.surface);
-    const normDir = normalizeDirection(args.direction);
     const normFlowMode = normalizeFlowMode(args.flowMode, 'comets');
     const normFlowSpeed = normalizeFlowSpeed(args.flowSpeed, 1.0);
 
-    if (Array.isArray(args.nodes)) {
-      if (args.nodes.length === 0) {
+    const hasSequence = Array.isArray(args.participants) && args.participants.length > 0;
+    if (Array.isArray(args.nodes) || hasSequence) {
+      if (!hasSequence && args.nodes.length === 0) {
         rec = saveDiagramRecord({
           diagramId: args.diagramId,
           title: args.title || 'Blank Canvas',
@@ -1426,11 +1569,7 @@ server.registerTool(
           }
         });
       } else {
-        const elements = buildElementsFromSpec(args.nodes, args.edges || [], {
-          direction: normDir,
-          zones: args.zones || [],
-          warnings
-        });
+        const elements = buildDiagramElements(args, warnings);
         rec = saveDiagramRecord({
           diagramId: args.diagramId,
           title: args.title || 'ExcaliFlow Diagram',
@@ -1488,27 +1627,20 @@ server.registerTool(
       flowSpeed: z.number().optional().describe('Flow particle speed multiplier from 0.2 to 5.0 (default: 1.0)'),
       surface: z.string().optional().describe('Optional fixed surface (#faf8f4 warm white or #000000 dark black); omit to follow the user\'s light/dark theme'),
       pulseNodeIds: z.array(z.string()).optional().describe('Optional node IDs (or titles) to fire a causal energy pulse from right after draw-in — use this instead of a separate pulse_flow call'),
-      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing')
+      pulseMessage: z.string().optional().describe('Optional short toast caption when pulsing'),
+      ...SEQUENCE_AND_PALETTE_ARGS
     },
     _meta: INLINE_META
   },
   async (args = {}) => {
     const warnings = [];
     const normSurface = normalizeSurface(args.surface);
-    const normDir = normalizeDirection(args.direction);
     const normFlowMode = normalizeFlowMode(args.flowMode, 'comets');
     const normFlowSpeed = normalizeFlowSpeed(args.flowSpeed, 1.0);
-    const rawNodes = Array.isArray(args.nodes) ? args.nodes : [];
-    const elements = rawNodes.length > 0
-      ? buildElementsFromSpec(rawNodes, args.edges || [], {
-          direction: normDir,
-          zones: args.zones || [],
-          warnings
-        })
-      : [];
+    const elements = buildDiagramElements(args, warnings);
     const rec = saveDiagramRecord({
       diagramId: args.diagramId,
-      title: args.title || (rawNodes.length > 0 ? 'ExcaliFlow Diagram' : 'Blank Canvas'),
+      title: args.title || (elements.length > 0 ? 'ExcaliFlow Diagram' : 'Blank Canvas'),
       explicitSurface: Boolean(normSurface),
       diagram: {
         elements,
