@@ -17,18 +17,19 @@ def get_fun_fact():
     ]
     return random.choice(facts)
 
-# Anthropic model via OpenRouter
+# Prefix the route because a bare model ID would make LiteLLM call Anthropic directly with the OpenRouter key.
+model_id = os.getenv("OPENROUTER_ANTHROPIC_MODEL", "").strip() or "anthropic/claude-sonnet-5.5"
 model = LiteLlm(
-    model="openrouter/anthropic/claude-sonnet-4-20250514",
+    model=model_id if model_id.startswith("openrouter/") else f"openrouter/{model_id}",
     api_key=os.getenv("OPENROUTER_API_KEY")
 )
 
 root_agent = Agent(
     name="anthropic_adk_agent",
     model=model,
-    description="Fun fact agent using Anthropic Claude 4 Sonnet via OpenRouter",
+    description="Fun fact agent using Anthropic Claude via OpenRouter",
     instruction="""
-    You are a helpful assistant powered by Anthropic Claude 4 Sonnet that shares interesting fun facts. 
+    You are a helpful assistant powered by Anthropic Claude via OpenRouter that shares interesting fun facts. 
     Use the `get_fun_fact` tool when users ask for a fun fact or interesting information.
     Be enthusiastic and friendly in your responses.
     Always mention that you're powered by Anthropic Claude when introducing yourself.
