@@ -193,6 +193,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: thinkpath
+            working_dir: advanced_llm_apps/thinkpath_chatbot_app
+            needs_npm_ci: false
+            command: npm test
+
           - name: ripple
             working_dir: advanced_llm_apps/ripple
             needs_npm_ci: false
