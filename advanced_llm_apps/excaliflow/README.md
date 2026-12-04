@@ -99,6 +99,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Excalidraw-grade hand-drawn look (100% offline):** Embedded `Excalifont` typography, crisp neutral ink labels, soft pastel fills, hachure textures, and smooth cubic S-curve connectors.
 - **Smart auto-layout & collision-free routing:** Automatically picks horizontal (`LR`) or vertical (`TB`) orientation to fit the viewport, prevents overlapping zones, and routes feedback/skip arrows cleanly around nodes.
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
+- **Optional arrow labels:** Name a branch or loop ("yes", "no", "on failure") with a short label on the arrow's midpoint. Double-click an arrow to add or edit it; agents pass `label` on an edge. The arrow stays one unbroken stroke underneath.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
 - **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
 - **Warm white & dark black canvas + rich export:** Switch between warm white and dark black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
@@ -122,7 +123,8 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 | `E` or `0` | Eraser |
 | `Q` | Keep selected tool active (Tool Lock) |
 | `Tab` | Add and connect the next shape |
-| `Double-click` | Add a node on empty canvas, edit text, or straighten an arrow |
+| `Double-click` | Add a node on empty canvas, edit text, or label an arrow |
+| `Alt/Option + Double-click` | Straighten an arrow |
 | `Alt / Option + Drag` | Duplicate selection while dragging |
 | `⌥T` (`Alt + T`) | Create a new blank canvas tab (standalone) |
 | `⌥[` / `⌥]` (`Alt + [` / `]`) | Step to previous / next canvas tab (standalone) |
@@ -171,7 +173,7 @@ excaliflow/
 Run both verification suites after making changes:
 
 ```sh
-# From advanced_llm_apps/excaliflow/ — standalone studio checks (12 suites)
+# From advanced_llm_apps/excaliflow/ — standalone studio checks (13 suites)
 npm test
 
 # Rebuild MCP bundle + run MCP protocol, layout geometry & regression checks

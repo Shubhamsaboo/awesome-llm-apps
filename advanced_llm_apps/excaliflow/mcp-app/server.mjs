@@ -717,6 +717,7 @@ function routeEdgeList(nodes, rawEdges, opts = {}) {
       x2: tc.x,
       y2: tc.y,
       text: '',
+      label: typeof re.label === 'string' ? re.label.trim().slice(0, 60) : '',
       strokeColor: normalizeColor(re.color, fromEl.strokeColor),
       strokeWidth: Number(re.strokeWidth) || 2.0,
       strokeStyle,
@@ -1309,7 +1310,8 @@ const NodeInputSchema = z.object({
 const EdgeInputSchema = z.object({
   id: z.string().optional().describe('Optional unique edge ID'),
   from: z.string().optional().describe('Source node id (or source alias)'),
-  to: z.string().optional().describe('Target node id (or target alias; edges do not render text labels)'),
+  to: z.string().optional().describe('Target node id (or target alias)'),
+  label: z.string().optional().describe('Optional short text on the connector (1-3 words), e.g. "yes", "no", "on failure". Use for decision branches and loops; leave unlabeled otherwise'),
   source: z.string().optional().describe('Alias for from'),
   target: z.string().optional().describe('Alias for to'),
   curveType: z.string().optional().describe('Connector geometry: curved (default smooth S-curve), elbow (orthogonal), or straight'),
