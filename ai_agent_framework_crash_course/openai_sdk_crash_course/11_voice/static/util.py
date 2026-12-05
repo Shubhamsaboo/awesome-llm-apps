@@ -66,6 +66,7 @@ def record_audio(
     print(f"🎤 Recording audio for {duration} seconds... Press Ctrl+C to stop early.")
     print("Say something now!")
     
+    recording_started = time.monotonic()
     try:
         # Record audio
         recording = sd.rec(
@@ -90,7 +91,12 @@ def record_audio(
         print("\n⏹️ Recording stopped by user.")
         sd.stop()
         if 'recording' in locals():
-            return recording[:int(time.time() * sample_rate)].astype(dtype)
+            elapsed = time.monotonic() - recording_started
+            captured_frames = max(0, int(elapsed * sample_rate))
+            partial = recording[:captured_frames]
+            if channels == 1:
+                partial = partial.flatten()
+            return partial.astype(dtype)
         else:
             # Return empty array if no recording was captured
             return np.zeros(sample_rate, dtype=dtype)
