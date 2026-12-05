@@ -34,7 +34,9 @@ in the browser"* and writes a ready-to-play `index.html`.
    export OPENAI_API_KEY=<your-openai-api-key>
    export ANTHROPIC_API_KEY=<your-anthropic-api-key>
    ```
-   (Or place them in a `.env` file in this folder.)
+   (Or place them in a `.env` file in this folder; see `.env.example`.) Optional: `OPENAI_MODEL`
+   (default `gpt-4o-mini`) and `ANTHROPIC_MODEL` (default `anthropic/claude-sonnet-5-5`; a bare
+   Anthropic model ID gets the `anthropic/` prefix).
 
 4. **Run the agent**
    ```bash
