@@ -35,6 +35,9 @@ def fetch_medium_blogs(limit: int = 5) -> List[Dict[str, Any]]:
             feed = feedparser.parse(feed_url)
             
             for entry in feed.entries[:limit]:
+                link = entry.get("link")
+                if not link:
+                    continue
                 # Get summary or description
                 summary = getattr(entry, "summary", "") or getattr(entry, "description", "")
                 
@@ -44,11 +47,11 @@ def fetch_medium_blogs(limit: int = 5) -> List[Dict[str, Any]]:
                     summary = re.sub(r'<[^>]+>', '', summary)[:500]
                 
                 signal = {
-                    "id": entry.get("id", entry.link),
+                    "id": entry.get("id") or link,
                     "source": "medium",
-                    "title": entry.title,
+                    "title": entry.get("title") or "Untitled",
                     "description": summary,
-                    "url": entry.link,
+                    "url": link,
                     "metadata": {
                         "published": getattr(entry, "published", ""),
                         "author": getattr(entry, "author", "Unknown"),
