@@ -24,6 +24,8 @@ st.set_page_config(
     layout="wide",
 )
 
+CLAUDE_MODEL = "claude-sonnet-5-5"
+
 
 @dataclass
 class Agent:
@@ -193,22 +195,25 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
 
     if not agent.mcp_servers:
         response = client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
             messages=messages,
+            thinking={"type": "between_tools"},
         )
-        return response.content[0].text
+        text_blocks = [b.text for b in response.content if b.type == "text"]
+        return "\n".join(text_blocks) if text_blocks else "No response generated."
 
     stack, tools, session_map = await connect_mcp_servers(agent)
 
     try:
         response = client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
             messages=messages,
             tools=tools,
+            thinking={"type": "between_tools"},
         )
 
         # Agentic loop: handle tool calls until we get a final text response
@@ -253,11 +258,12 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
             messages.append({"role": "user", "content": tool_results})
 
             response = client.messages.create(
-                model="claude-sonnet-4-20250514",
+                model=CLAUDE_MODEL,
                 max_tokens=4096,
                 system=agent.system_prompt,
                 messages=messages,
                 tools=tools,
+                thinking={"type": "between_tools"},
             )
 
         # Extract final text
