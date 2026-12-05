@@ -9,8 +9,8 @@ from datetime import datetime
 from dotenv import load_dotenv
 import json
 import logging
+import math
 from pydantic import BaseModel, Field
-import csv
 from io import StringIO
 
 from google.adk.agents import LlmAgent, SequentialAgent
@@ -513,7 +513,7 @@ def display_debt_reduction(plan: Dict[str, Any]):
             if "impact" in rec:
                 st.markdown(f"_Impact: {rec['impact']}_")
 
-def parse_csv_transactions(file_content) -> List[Dict[str, Any]]:
+def parse_csv_transactions(file_content) -> Dict[str, Any]:
     """Parse CSV file content into a list of transactions"""
     try:
         # Read CSV content
@@ -525,12 +525,25 @@ def parse_csv_transactions(file_content) -> List[Dict[str, Any]]:
         
         if missing_columns:
             raise ValueError(f"Missing required columns: {', '.join(missing_columns)}")
+
+        if df.empty:
+            raise ValueError("CSV file must contain at least one transaction")
+        if df[required_columns].isna().any().any():
+            raise ValueError("Date, Category, and Amount must be present for every transaction")
+        df['Category'] = df['Category'].astype(str).str.strip()
+        if df['Category'].eq('').any():
+            raise ValueError("Category must not be blank")
         
         # Convert date strings to datetime and then to string format YYYY-MM-DD
-        df['Date'] = pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d')
+        dates = pd.to_datetime(df['Date'])
+        if dates.isna().any():
+            raise ValueError("Date must be valid for every transaction")
+        df['Date'] = dates.dt.strftime('%Y-%m-%d')
         
         # Convert amount strings to float, handling currency symbols and commas
         df['Amount'] = df['Amount'].replace(r'[$,]', '', regex=True).astype(float)
+        if not df['Amount'].map(math.isfinite).all():
+            raise ValueError("Amount must be finite for every transaction")
         
         # Group by category and calculate totals
         category_totals = df.groupby('Category')['Amount'].sum().reset_index()
@@ -545,39 +558,15 @@ def parse_csv_transactions(file_content) -> List[Dict[str, Any]]:
     except Exception as e:
         raise ValueError(f"Error parsing CSV file: {str(e)}")
 
-def validate_csv_format(file) -> bool:
+def validate_csv_format(file) -> tuple[bool, str]:
     """Validate CSV file format and content"""
     try:
-        content = file.read().decode('utf-8')
-        dialect = csv.Sniffer().sniff(content)
-        has_header = csv.Sniffer().has_header(content)
-        file.seek(0)  # Reset file pointer
-        
-        if not has_header:
-            return False, "CSV file must have headers"
-            
-        df = pd.read_csv(StringIO(content))
-        required_columns = ['Date', 'Category', 'Amount']
-        missing_columns = [col for col in required_columns if col not in df.columns]
-        
-        if missing_columns:
-            return False, f"Missing required columns: {', '.join(missing_columns)}"
-            
-        # Validate date format
-        try:
-            pd.to_datetime(df['Date'])
-        except Exception:
-            return False, "Invalid date format in Date column"
-            
-        # Validate amount format (should be numeric after removing currency symbols)
-        try:
-            df['Amount'].replace(r'[$,]', '', regex=True).astype(float)
-        except Exception:
-            return False, "Invalid amount format in Amount column"
-            
+        parse_csv_transactions(file.read())
         return True, "CSV format is valid"
     except Exception as e:
         return False, f"Invalid CSV format: {str(e)}"
+    finally:
+        file.seek(0)
 
 def display_csv_preview(df: pd.DataFrame):
     """Display a preview of the CSV data with basic statistics"""
