@@ -208,6 +208,7 @@ streamlit run travel_agent.py
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling directly to a remote MCP server
 *   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - See what an upgrade breaks, from library docs and GitHub repos over MCP
 *   [✏️ ExcaliFlow MCP App](advanced_llm_apps/excaliflow/) - Interactive hand-drawn animated architecture diagrams rendered directly inside any MCP Apps–compatible client (Claude, ChatGPT, Antigravity, VS Code, etc.)
+*   [🗄️ SaveSlot Shared Memory MCP Agent](mcp_ai_agents/saveslot_mcp_agent/) - Give AI agents a shared local SQL database with provenance and version history over MCP
 
 ### 📀 RAG (Retrieval Augmented Generation)
 
