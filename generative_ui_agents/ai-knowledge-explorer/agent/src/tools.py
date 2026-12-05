@@ -68,6 +68,26 @@ def _weight(value: Any, default: int) -> int:
     return min(3, max(1, weight))
 
 
+def _additional_edges(records, label_to_id, existing_edges, default_label, default_weight):
+    """Keep one stable edge per directed, labelled relationship."""
+    identities = {(edge["source"], edge["target"], _label(edge, "label") or default_label)
+                  for edge in existing_edges}
+    additions = []
+    for record in records:
+        source_label, target_label = _edge_labels(record)
+        source = label_to_id.get(source_label.lower())
+        target = label_to_id.get(target_label.lower())
+        label = _label(record, "label") or default_label
+        identity = (source, target, label)
+        if source and target and identity not in identities:
+            additions.append({
+                "id": str(uuid.uuid4())[:8], "source": source, "target": target,
+                "label": label, "weight": _weight(record.get("weight"), default_weight),
+            })
+            identities.add(identity)
+    return additions
+
+
 def _upload_name(path: str) -> str:
     """Drop only the generated ``<timestamp>-`` prefix from an upload filename."""
     return re.sub(r"^\d+-", "", os.path.basename(path))
@@ -240,19 +260,8 @@ RULES:
             "sourceDocuments": doc_names,
         })
 
-    new_edges = []
-    for edge_data in _items(data, "edges"):
-        source_label, target_label = _edge_labels(edge_data)
-        src_id = label_to_id.get(source_label.lower())
-        tgt_id = label_to_id.get(target_label.lower())
-        if src_id and tgt_id:
-            new_edges.append({
-                "id": str(uuid.uuid4())[:8],
-                "source": src_id,
-                "target": tgt_id,
-                "label": edge_data.get("label", "related_to"),
-                "weight": _weight(edge_data.get("weight"), 1),
-            })
+    new_edges = _additional_edges(
+        _items(data, "edges"), label_to_id, existing_edges, "related_to", 1)
 
     existing_docs = runtime.state.get("documents", [])
     existing_doc_names = {d["name"] for d in existing_docs}
@@ -304,7 +313,6 @@ def find_connections(runtime: ToolRuntime[Any]) -> Command:
             )]
         })
 
-    existing_pairs = {(e["source"], e["target"]) for e in existing_edges}
     node_descriptions = "\n".join(
         f"- {n['label']} ({n['type']}): {n['description']}" for n in nodes
     )
@@ -349,20 +357,8 @@ Focus on non-obvious connections. Prefer "contradicts", "extends", "causes" over
         })
 
     label_to_id = {n["label"].lower(): n["id"] for n in nodes}
-    new_edges = []
-    for edge_data in _items(data, "edges"):
-        source_label, target_label = _edge_labels(edge_data)
-        src_id = label_to_id.get(source_label.lower())
-        tgt_id = label_to_id.get(target_label.lower())
-        if src_id and tgt_id and (src_id, tgt_id) not in existing_pairs:
-            new_edges.append({
-                "id": str(uuid.uuid4())[:8],
-                "source": src_id,
-                "target": tgt_id,
-                "label": edge_data.get("label", "related_to"),
-                "weight": _weight(edge_data.get("weight"), 1),
-            })
-            existing_pairs.add((src_id, tgt_id))
+    new_edges = _additional_edges(
+        _items(data, "edges"), label_to_id, existing_edges, "related_to", 1)
 
     return Command(update={
         "edges": existing_edges + new_edges,
@@ -502,19 +498,8 @@ Existing node labels: {json.dumps([n['label'] for n in nodes])}"""
                 "sourceDocuments": target.get("sourceDocuments", []),
             })
 
-    new_edges = []
-    for edge_data in _items(data, "sub_edges"):
-        source_label, target_label = _edge_labels(edge_data)
-        src_id = label_to_id.get(source_label.lower())
-        tgt_id = label_to_id.get(target_label.lower())
-        if src_id and tgt_id:
-            new_edges.append({
-                "id": str(uuid.uuid4())[:8],
-                "source": src_id,
-                "target": tgt_id,
-                "label": edge_data.get("label", "part_of"),
-                "weight": _weight(edge_data.get("weight"), 2),
-            })
+    new_edges = _additional_edges(
+        _items(data, "sub_edges"), label_to_id, edges, "part_of", 2)
 
     return Command(update={
         "nodes": updated_nodes + new_nodes,
