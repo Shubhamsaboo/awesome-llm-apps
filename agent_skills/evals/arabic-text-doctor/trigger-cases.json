@@ -1,0 +1,42 @@
+{
+  "skill": "arabic-text-doctor",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {
+      "id": "proofread-arabic-readme",
+      "prompt": "proofread and clean my Arabic README",
+      "should_trigger": true,
+      "assert": "Runs the Arabic text check and reports findings by rule."
+    },
+    {
+      "id": "pdf-arabic-search",
+      "prompt": "Arabic text copied from a PDF is broken and search fails on Arabic words",
+      "should_trigger": true,
+      "assert": "Detects presentation-form characters and proposes a normalizing fix."
+    },
+    {
+      "id": "normalize-arabic-digits",
+      "prompt": "normalize Arabic punctuation and digits in my translated document",
+      "should_trigger": true,
+      "assert": "Runs check, shows a fix diff and asks which digit style to use."
+    },
+    {
+      "id": "near-miss-translate",
+      "prompt": "translate this paragraph into Arabic",
+      "should_trigger": false,
+      "assert": "Does not trigger for a translation request."
+    },
+    {
+      "id": "near-miss-css-rtl",
+      "prompt": "make my website layout right to left",
+      "should_trigger": false,
+      "assert": "Does not trigger for CSS layout direction work."
+    },
+    {
+      "id": "near-miss-python-lint",
+      "prompt": "format my python code and fix lint errors",
+      "should_trigger": false,
+      "assert": "Does not trigger for code formatting."
+    }
+  ]
+}
