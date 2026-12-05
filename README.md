@@ -85,6 +85,7 @@ streamlit run travel_agent.py
 *   [🧠 Advisor Orchestrator Worker](agent_skills/advisor-orchestrator-worker/) - Meta Loop with Claude Fable 5.1 as advisor, GPT-6 Astra as orchestrator, and Gemini 3.8 Flash as worker
 *   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Echoes a voice ramble back as a scannable brief, with the model's guesses quarantined and your reversals flagged
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
+*   [🔤 Arabic Text Doctor](agent_skills/arabic-text-doctor/) - Checks Arabic text for hidden encoding, punctuation, and digit problems (PDF presentation forms, Persian lookalike letters, tatweel, bidi controls) and applies only safe mechanical fixes
 
 ### 🛠️ Standalone Apps & Tools
 

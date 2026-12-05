@@ -15,6 +15,19 @@
       "evals_dir": "agent_skills/evals/advisor-orchestrator-worker"
     },
     {
+      "name": "arabic-text-doctor",
+      "path": "agent_skills/arabic-text-doctor",
+      "description": "Checks and cleans Arabic text in Markdown, plain text, README and HTML files. Finds presentation-form characters copied from PDFs, Persian letters that look like Arabic ones, tatweel, zero-width and bidi control characters, mixed Western and Arabic-Indic digits, Latin commas and question marks inside Arabic sentences, misplaced spacing around Arabic punctuation, orphan diacritics, and Arabic glued to Latin words. Use when the user asks to proofread, clean, normalize, or fix Arabic text, a translated README, Arabic LLM output, RTL document encoding, or search that fails on Arabic words. Runs locally and offline; it does not translate or judge style.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Moamen Abdulraouf Mansour",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/arabic-text-doctor",
+      "evals_dir": "agent_skills/evals/arabic-text-doctor"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",
