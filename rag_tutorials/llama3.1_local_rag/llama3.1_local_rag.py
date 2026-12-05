@@ -7,23 +7,39 @@ from langchain_chroma import Chroma
 from langchain_ollama import OllamaEmbeddings
 from langchain_ollama import ChatOllama
 
+from verified_quote import load_verified_quote
+
 st.title("Chat with Webpage 🌐")
 st.caption("This app allows you to chat with a webpage using local llama3 and RAG")
 
 # Get the webpage URL from the user
 webpage_url = st.text_input("Enter Webpage URL", type="default")
+quote_mode = st.checkbox("Index a verified quotation with WebRouter")
+quote = None
+if quote_mode:
+    quote = st.text_area("Quotation from a W3C or Python documentation page", max_chars=500)
+    if not quote.strip():
+        st.stop()
+
 # Connect to Ollama
 ollama_endpoint = "http://127.0.0.1:11434"
 ollama_model = "llama3.1"
 ollama = ChatOllama(model=ollama_model, base_url=ollama_endpoint)
 
 if webpage_url:
-    # Streamlit reruns the script for each question. Rebuild only when the page changes.
-    indexed_url, vectorstore = st.session_state.get("indexed_page", (None, None))
-    if indexed_url != webpage_url:
+    # A different quotation on the same page is a different retrieval corpus.
+    index_key = (webpage_url, quote) if quote_mode else webpage_url
+    indexed_key, vectorstore = st.session_state.get("indexed_page", (None, None))
+    if indexed_key != index_key:
         # 1. Load the data
-        loader = WebBaseLoader(webpage_url)
-        docs = loader.load()
+        if quote_mode:
+            try:
+                docs = [load_verified_quote(webpage_url, quote)]
+            except ValueError as exc:
+                st.error(str(exc))
+                st.stop()
+        else:
+            docs = WebBaseLoader(webpage_url).load()
         text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=10)
         splits = text_splitter.split_documents(docs)
 
@@ -38,7 +54,7 @@ if webpage_url:
         except Exception:
             new_index.delete_collection()
             raise
-        st.session_state.indexed_page = (webpage_url, new_index)
+        st.session_state.indexed_page = (index_key, new_index)
         if vectorstore is not None:
             vectorstore.delete_collection()
         vectorstore = new_index

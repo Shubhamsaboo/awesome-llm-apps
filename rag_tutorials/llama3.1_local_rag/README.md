@@ -1,5 +1,5 @@
 ## 💻 Local Lllama-3.1 with RAG
-Streamlit app that allows you to chat with any webpage using local Llama-3.1 and Retrieval Augmented Generation (RAG). This app runs entirely on your computer, making it 100% free and without the need for an internet connection.
+Streamlit app that allows you to chat with any webpage using local Llama-3.1 and Retrieval Augmented Generation (RAG). Page retrieval requires internet access. Embeddings, the vector index and the Llama model run locally.
 
 
 ### Features
@@ -33,3 +33,16 @@ streamlit run llama3.1_local_rag.py
 - The Llama-3.1 model is called to generate an answer using the retrieved context.
 - The app displays the answer to the user's question.
 
+
+
+### Index a verified quotation
+
+To ask about one passage from a public W3C or Python reference page, install the optional extractor in the same environment:
+
+```bash
+pip install 'webrouter>=0.17'
+```
+
+Select **Index a verified quotation with WebRouter**, enter the reference page URL and paste 20–500 characters from the page. The app sends the URL to an extraction service and checks the quotation against the returned text locally. It indexes the verified passage with its source URL. Case and punctuation must match; line breaks and repeated spaces may differ. A failed match stops indexing. Verification establishes that the words appear on the page.
+
+WebRouter uses keyless extraction in this mode and ignores configured provider credentials. The usual Ollama embedding and chat steps still run locally.
