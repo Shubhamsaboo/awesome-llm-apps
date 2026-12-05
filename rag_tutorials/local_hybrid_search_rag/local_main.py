@@ -101,10 +101,9 @@ def handle_fallback(query: str) -> str:
         response_stream = rag(
             prompt=query,
             system_prompt=system_prompt,
-            search=None,
+            search=[],
+            context_neighbors=None,
             messages=[],
-            max_tokens=1024,
-            temperature=0.7,
             config=st.session_state.my_config
         )
         
