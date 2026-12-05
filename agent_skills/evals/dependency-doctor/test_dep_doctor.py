@@ -271,6 +271,28 @@ def check_package_json_peer_dependencies(root):
     )
 
 
+def check_package_name_punctuation(root):
+    manifest = root / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {
+        "example-name": "1.0.0", "example.name": "2.0.0", "example_name": "3.0.0",
+        "@scope/another.name": "*",
+    }}), encoding="utf-8")
+    report = run_json(manifest)
+    check(
+        "distinct npm punctuation does not produce duplicate or conflicting constraints",
+        not any(item["kind"] in {"duplicate-constraint", "conflicting-constraints"}
+                for item in report["findings"]),
+        str(report["findings"]),
+    )
+    check("npm findings preserve the published name",
+          finding(report, "unpinned", "@scope/another.name") is not None)
+
+    requirements = root / "normalized-requirements.txt"
+    requirements.write_text("example.name==1.0.0\nexample_name==2.0.0\n", encoding="utf-8")
+    check("Python package aliases still share a normalized name",
+          finding(run_json(requirements), "conflicting-constraints", "example-name") is not None)
+
+
 def main():
     print("dependency-doctor eval:")
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
@@ -282,6 +304,7 @@ def main():
         check_url_requirements(root)
         check_package_json(root)
         check_package_json_peer_dependencies(root)
+        check_package_name_punctuation(root)
 
     print()
     passed = sum(CHECKS)
