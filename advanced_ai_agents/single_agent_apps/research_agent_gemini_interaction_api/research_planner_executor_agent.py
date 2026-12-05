@@ -1,6 +1,7 @@
 """Research Planner using Gemini Interactions API - demonstrates stateful conversations, model mixing, and background execution."""
 
 import streamlit as st, time, re
+import math
 from google import genai
 
 def get_text(outputs): return "\n".join(o.text for o in (outputs or []) if hasattr(o, 'text') and o.text) or ""
@@ -10,12 +11,26 @@ def parse_tasks(text):
             for m in re.finditer(r'^(\d+)[\.\)\-]\s*(.+?)(?=\n\d+[\.\)\-]|\n\n|\Z)', text, re.MULTILINE | re.DOTALL)]
 
 def wait_for_completion(client, iid, timeout=300):
-    progress, status, elapsed = st.progress(0), st.empty(), 0
-    while elapsed < timeout:
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise ValueError("Research timeout must be finite and positive")
+    progress, status = st.progress(0), st.empty()
+    started = time.monotonic()
+    deadline = started + timeout
+    while time.monotonic() < deadline:
         interaction = client.interactions.get(iid)
-        if interaction.status != "in_progress": progress.progress(100); return interaction
-        elapsed += 3; progress.progress(min(90, int(elapsed/timeout*100))); status.text(f"⏳ {elapsed}s..."); time.sleep(3)
-    return client.interactions.get(iid)
+        if interaction.status == "completed":
+            progress.progress(100)
+            return interaction
+        if interaction.status != "in_progress":
+            raise RuntimeError(f"Research {iid} stopped with status: {interaction.status}")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        elapsed = timeout - remaining
+        progress.progress(min(90, int(elapsed / timeout * 100)))
+        status.text(f"⏳ {elapsed:.0f}s...")
+        time.sleep(min(3, remaining))
+    raise TimeoutError(f"Research {iid} did not complete within {timeout} seconds")
 
 # Setup
 st.set_page_config(page_title="Research Planner", page_icon="🔬", layout="wide")
