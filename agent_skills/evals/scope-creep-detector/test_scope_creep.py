@@ -134,6 +134,7 @@ def build_repo(root):
         "[project]\n"
         "dependencies = [\n"
         "  \"click==8.1.7\",\n"
+        "  \"httpx[http2]==0.27.0\",\n"
         "  \"rich==13.7.1\",\n"
         "]\n",
     )
@@ -222,6 +223,11 @@ def main():
         check(
             "package.json dependency is detected",
             any(item.get("name") == "ora" and item.get("path") == "package.json" for item in deps),
+            deps,
+        )
+        check(
+            "pyproject dependency with extras is detected",
+            any(item.get("name") == "httpx" and item.get("path") == "pyproject.toml" for item in deps),
             deps,
         )
         check(
