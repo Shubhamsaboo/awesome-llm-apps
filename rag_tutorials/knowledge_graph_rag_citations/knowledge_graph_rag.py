@@ -273,11 +273,17 @@ def generate_answer_with_citations(
     
     # Step 2: Multi-hop expansion
     all_context = []
+    seen_context = set()
     for entity in initial_results[:3]:
         reasoning_trace.append(f"🔗 Expanding from entity: {entity['name']}")
         related = graph.find_related_entities(entity['name'], hops=2)
         
-        for rel in related:
+        # An exact retrieval hit is evidence even when it has no graph edges.
+        for rel in [entity, *related]:
+            identity = (rel['name'], rel['source'], rel['chunk'])
+            if identity in seen_context:
+                continue
+            seen_context.add(identity)
             all_context.append({
                 "entity": rel['name'],
                 "description": rel['description'],
