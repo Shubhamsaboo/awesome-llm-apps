@@ -4,6 +4,8 @@ from openai import OpenAI
 import os
 from litellm import completion
 
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-5-5")
+
 st.title("Multi-LLM App with Shared Memory 🧠")
 st.caption("LLM App with a personalized memory layer that remembers each user's choices and interests across multiple users and LLMs")
 
@@ -27,17 +29,16 @@ if openai_api_key and anthropic_api_key:
     memory = Memory.from_config(config)
 
     user_id = st.sidebar.text_input("Enter your Username")
-    llm_choice = st.sidebar.radio("Select LLM", ('OpenAI GPT-4o', 'Claude Sonnet 3.5'))
+    llm_choice = st.sidebar.radio("Select LLM", ('OpenAI GPT-4o', 'Anthropic Claude'))
 
     if llm_choice == 'OpenAI GPT-4o':
         client = OpenAI(api_key=openai_api_key)
-    elif llm_choice == 'Claude Sonnet 3.5':
+    elif llm_choice == 'Anthropic Claude':
         config = {
             "llm": {
                 "provider": "litellm",
                 "config": {
-                    "model": "claude-3-5-sonnet-20240620",
-                    "temperature": 0.5,
+                    "model": ANTHROPIC_MODEL,
                     "max_tokens": 2000,
                 }
             }
@@ -68,12 +69,12 @@ if openai_api_key and anthropic_api_key:
                 if not response.choices or response.choices[0].message.content is None:
                     raise ValueError("Received empty or null response from OpenAI API")
                 answer = response.choices[0].message.content
-            elif llm_choice == 'Claude Sonnet 3.5':
+            elif llm_choice == 'Anthropic Claude':
                 messages=[
                         {"role": "system", "content": "You are a helpful assistant with access to past conversations."},
                         {"role": "user", "content": full_prompt}
                     ]
-                response = completion(model="claude-3-5-sonnet-20240620", messages=messages)
+                response = completion(model=ANTHROPIC_MODEL, messages=messages)
                 if not response.choices or response.choices[0].message.content is None:
                     raise ValueError("Received empty or null response from Claude API")
                 answer = response.choices[0].message.content
