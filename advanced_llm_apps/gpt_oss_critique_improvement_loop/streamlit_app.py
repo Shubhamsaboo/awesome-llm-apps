@@ -55,6 +55,7 @@ def generate_initial_answer(client: Groq, prompt: str) -> str:
     """Generate initial answer using parallel candidates + synthesis (Pro Mode)."""
     # Generate 3 candidates in parallel
     candidates = []
+    failures = []
     with cf.ThreadPoolExecutor(max_workers=3) as ex:
         futures = [
             ex.submit(_one_completion, client, 
@@ -62,7 +63,20 @@ def generate_initial_answer(client: Groq, prompt: str) -> str:
             for _ in range(3)
         ]
         for fut in cf.as_completed(futures):
-            candidates.append(fut.result())
+            try:
+                candidate = fut.result()
+                if not isinstance(candidate, str) or not candidate.strip():
+                    raise ValueError("Candidate response contained no text")
+                candidates.append(candidate)
+            except (GroqError, ValueError) as error:
+                failures.append(error)
+
+    if not candidates:
+        raise RuntimeError("All initial answer candidates failed") from failures[0]
+    if failures:
+        st.warning(f"{len(failures)} candidate(s) failed; continuing with {len(candidates)} successful answer(s).")
+    if len(candidates) == 1:
+        return candidates[0]
     
     # Synthesize candidates
     candidate_texts = []
@@ -70,7 +84,7 @@ def generate_initial_answer(client: Groq, prompt: str) -> str:
         candidate_texts.append(f"--- Candidate {i+1} ---\n{c}")
     
     synthesis_prompt = (
-        f"You are given 3 candidate answers. Synthesize them into ONE best answer, "
+        f"You are given {len(candidates)} candidate answers. Synthesize them into ONE best answer, "
         f"eliminating repetition and ensuring coherence:\n\n"
         f"{chr(10).join(candidate_texts)}\n\n"
         f"Return the single best final answer."
@@ -225,4 +239,4 @@ if generate_clicked:
     with col2:
         st.metric("Improvement Rounds", max_iterations)
     with col3:
-        st.metric("Final Answer Length", len(results["final_answer"])) 
+        st.metric("Final Answer Length", len(results["final_answer"]))
