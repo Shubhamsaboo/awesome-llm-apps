@@ -135,7 +135,16 @@ def ask(client: OpenAI, model: str, prompt: str, timeout: float) -> Answer:
         return Answer(model, "error", msg, time.time() - t0)
 
 
+def validate_models(models) -> None:
+    """Model IDs are identities in both the result map and rebuttal packets."""
+    if not models or any(not isinstance(m, str) or not m.strip() for m in models):
+        raise ValueError("provide at least one non-empty model ID")
+    if len(set(models)) != len(models):
+        raise ValueError("model IDs must be unique; duplicate models would overwrite paid answers")
+
+
 def round_one(client, models, prompt, timeout) -> list[Answer]:
+    validate_models(models)
     print(f"round 1: asking {len(models)} models in parallel\n", flush=True)
     answers = {}
     with ThreadPoolExecutor(len(models)) as ex:
@@ -237,6 +246,12 @@ def main():
     ap.add_argument("--out", default="panel.md", help="where the full panel is written")
     a = ap.parse_args()
 
+    models = [m.strip() for m in a.models.split(",") if m.strip()]
+    try:
+        validate_models(models)
+    except ValueError as error:
+        ap.error(str(error))
+
     key = os.environ.get("OPENROUTER_API_KEY")
     if not key:
         sys.exit("set OPENROUTER_API_KEY (https://openrouter.ai/keys)")
@@ -250,7 +265,6 @@ def main():
     else:
         prompt = question = a.question
 
-    models = [m.strip() for m in a.models.split(",") if m.strip()]
     answers = round_one(client, models, prompt, a.timeout)
     if a.rebut:
         round_two(client, answers, prompt, a.timeout)
