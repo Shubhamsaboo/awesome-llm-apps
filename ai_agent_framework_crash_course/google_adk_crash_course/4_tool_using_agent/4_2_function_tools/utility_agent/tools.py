@@ -6,6 +6,7 @@ from typing import Dict, Union, List
 from urllib.parse import urlparse
 import hashlib
 import base64
+from collections import Counter
 
 def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
     """
@@ -14,6 +15,8 @@ def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
     Use this function when users need text processing, formatting, or analysis.
     Available operations: count_words, count_chars, uppercase, lowercase, title_case, 
     reverse, remove_spaces, extract_emails, extract_urls, word_frequency.
+    Word frequencies use lowercase, whitespace-separated tokens, ordered by
+    descending count and then first appearance for ties.
     
     Args:
         text: Input text to process
@@ -36,7 +39,7 @@ def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
             "remove_spaces": lambda t: {"result": re.sub(r'\s+', '', t), "original": t},
             "extract_emails": lambda t: {"emails": re.findall(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', t), "original": t},
             "extract_urls": lambda t: {"urls": re.findall(r'http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\\(\\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+', t), "original": t},
-            "word_frequency": lambda t: {"word_frequency": dict(sorted([(word.lower(), t.lower().split().count(word.lower())) for word in set(t.split())], key=lambda x: x[1], reverse=True)), "original": t}
+            "word_frequency": lambda t: {"word_frequency": dict(Counter(t.lower().split()).most_common()), "original": t}
         }
         
         if operation not in operations:
@@ -420,4 +423,4 @@ def format_json(json_string: str, indent: int = 2) -> Dict[str, Union[str, Dict]
         return {
             "error": f"Error formatting JSON: {str(e)}",
             "status": "error"
-        } 
+        }
