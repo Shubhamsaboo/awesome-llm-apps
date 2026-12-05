@@ -121,6 +121,15 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
+          - name: grounded-semantic-api-router
+            working_dir: rag_tutorials/grounded_semantic_api_router
+            python_version: "3.12"
+            installer: pip
+            cache_file: rag_tutorials/grounded_semantic_api_router/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v
+
           - name: self-improving-agent-skills
             working_dir: agent_skills/self-improving-agent-skills/backend
             python_version: "3.11"

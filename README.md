@@ -233,6 +233,7 @@ streamlit run travel_agent.py
 *   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Routes each question to the right database automatically
 *   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Ask questions about images and PDF pages with Embed-4
 *   [🩺 RAG Failure Diagnostics Clinic](rag_tutorials/rag_failure_diagnostics_clinic/) - Find out why your RAG pipeline is wrong, systematically
+*   [🧭 Grounded Semantic API Router](rag_tutorials/grounded_semantic_api_router/) - Route plain-English requests to schema-validated REST endpoints with max-pool retrieval and hallucination grounding
 *   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Multi-hop answers with verifiable source attribution
 
 ### 💾 LLM Apps with Memory

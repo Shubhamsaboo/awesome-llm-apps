@@ -1,0 +1,17 @@
+[project]
+name = "grounded-semantic-api-router"
+version = "0.1.0"
+description = "Route plain-English requests to schema-validated REST API calls with max-pool retrieval and hallucination grounding."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.50.0",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.0",
+    "streamlit>=1.38.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
