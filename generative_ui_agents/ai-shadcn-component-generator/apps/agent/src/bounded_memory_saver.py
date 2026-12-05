@@ -5,8 +5,8 @@ The default MemorySaver stores all conversation thread checkpoints in memory
 indefinitely. On memory-constrained hosts (e.g. Render's 512MB starter plan),
 this causes unbounded growth that eventually triggers an OOM kill.
 
-BoundedMemorySaver caps the number of stored threads and evicts the oldest
-(FIFO) when the limit is exceeded. Eviction is tracked with an OrderedDict
+BoundedMemorySaver caps the number of stored threads and evicts the least
+recently written thread when the limit is exceeded. Eviction is tracked with an OrderedDict
 rather than sorting keys, so eviction order is correct even when thread IDs
 are UUIDs or other non-chronological strings.
 
@@ -37,11 +37,11 @@ class BoundedMemorySaver(MemorySaver):
 
     def put(self, config, checkpoint, metadata, new_versions):
         thread_id = config["configurable"]["thread_id"]
+        result = super().put(config, checkpoint, metadata, new_versions)
+
         # Move to end if already tracked, otherwise insert
         self._insertion_order[thread_id] = None
         self._insertion_order.move_to_end(thread_id)
-
-        result = super().put(config, checkpoint, metadata, new_versions)
 
         while len(self.storage) > self.max_threads:
             oldest_thread, _ = self._insertion_order.popitem(last=False)
@@ -51,5 +51,9 @@ class BoundedMemorySaver(MemorySaver):
                     oldest_thread,
                     len(self.storage),
                 )
-                del self.storage[oldest_thread]
+                self.delete_thread(oldest_thread)
         return result
+
+    def delete_thread(self, thread_id: str) -> None:
+        super().delete_thread(thread_id)
+        self._insertion_order.pop(thread_id, None)
