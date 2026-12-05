@@ -133,9 +133,13 @@ def store_embeddings(
     documents: List,
     collection_name: str
 ) -> None:
-    """Store document embeddings in Qdrant."""
-    for doc in documents:
-        embedding = list(embedding_model.embed([doc.page_content]))[0]
+    """Embed and upload bounded batches while keeping vectors aligned to chunks."""
+    batch_size = 64
+    for start in range(0, len(documents), batch_size):
+        batch = documents[start:start + batch_size]
+        embeddings = list(embedding_model.embed([doc.page_content for doc in batch]))
+        if len(embeddings) != len(batch):
+            raise ValueError("The embedding model did not return one vector per document chunk")
         client.upsert(
             collection_name=collection_name,
             points=[
@@ -147,6 +151,7 @@ def store_embeddings(
                         **doc.metadata
                     }
                 )
+                for doc, embedding in zip(batch, embeddings)
             ]
         )
 
