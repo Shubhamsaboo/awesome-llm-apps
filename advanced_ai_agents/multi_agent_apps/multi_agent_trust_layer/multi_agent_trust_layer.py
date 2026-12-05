@@ -307,6 +307,9 @@ class DelegationManager:
             if not parent_del or not self._chain_is_valid(parent_del):
                 logger.error(f"Invalid parent delegation: {parent_delegation_id}")
                 return None
+            if parent_del.child_agent != parent_agent:
+                logger.error(f"Agent {parent_agent} does not hold delegation {parent_delegation_id}")
+                return None
             if parent_del.scope.max_sub_delegations <= 0:
                 logger.error(f"No sub-delegations allowed under: {parent_delegation_id}")
                 return None
