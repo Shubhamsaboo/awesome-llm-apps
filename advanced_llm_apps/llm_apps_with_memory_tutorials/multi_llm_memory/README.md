@@ -5,7 +5,7 @@ This Streamlit application demonstrates a multi-LLM system with a shared memory 
 
 - Support for multiple LLMs:
     - OpenAI's GPT-4o
-    - Anthropic's Claude 3.5 Sonnet
+    - Anthropic's Claude (`claude-sonnet-5-5` by default; set `ANTHROPIC_MODEL` to use another model)
 
 - Persistent memory using Qdrant vector store
 - User-specific conversation history
