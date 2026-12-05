@@ -21,13 +21,20 @@ def manage_todos(todos: list[Todo], runtime: ToolRuntime) -> Command:
     Manage the current todos.
     """
     # Ensure all todos have IDs that are unique
-    for todo in todos:
-        if "id" not in todo or not todo["id"]:
+    updated_todos = []
+    seen_ids = set()
+    for original in todos:
+        todo = original.copy()
+        if not todo.get("id") or todo["id"] in seen_ids:
             todo["id"] = str(uuid.uuid4())
+            while todo["id"] in seen_ids:
+                todo["id"] = str(uuid.uuid4())
+        seen_ids.add(todo["id"])
+        updated_todos.append(todo)
 
     # Update the state
     return Command(update={
-        "todos": todos,
+        "todos": updated_todos,
         "messages": [
             ToolMessage(
                 content="Successfully updated todos",
