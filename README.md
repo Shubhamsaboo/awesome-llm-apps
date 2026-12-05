@@ -174,6 +174,7 @@ streamlit run travel_agent.py
 *   [📞 Customer Support Voice Agent](voice_ai_agents/customer_support_voice_agent/) - Voice answers grounded in your own docs
 *   [🛡️ Insurance Claim Live Agent Team](voice_ai_agents/insurance_claim_live_agent_team/) - Voice claim intake on Gemini 3.8 Live that writes a field notebook, looks at damage through the webcam, and sketches the incident
 *   [🔊 Voice RAG Agent (OpenAI SDK)](voice_ai_agents/voice_rag_openaisdk/) - Ask your PDFs questions, hear the answers
+*   [🎙️ Gladys Whisper - Free Voice Dictation Agent for Mac, Windows and Linux](https://github.com/mjesbar/gladys) <sub>↗ external</sub> - Open Source dictation tool.
 *   [🎙️ OpenSource Voice Dictation Agent (Wispr Flow clone)](https://github.com/akshayaggarwal99/jarvis-ai-assistant) <sub>↗ external</sub> - Open-source dictation that types where you talk
 
 ### 🖼️ Generative UI and Agentic Frontends
