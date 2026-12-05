@@ -50,6 +50,18 @@ def main():
     check("skim surfaces fixation numbers", "4,100" in out)
     check("skim states read time and screens", "phone screens" in out)
 
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "cjk.md"
+        for lang, first, second in [
+            ("ja", "これは最初の文です。", "次の文は見せません。"),
+            ("zh", "这是第一句话！", "后面的内容不该出现。"),
+            ("cjk", "これが問題です？", "これは後続の文です。"),
+        ]:
+            draft.write_text(first + second, encoding="utf-8")
+            skimmed = run("skim.py", draft, "--lang", lang).stdout
+            check(f"skim stops at the first {lang} sentence without spaces",
+                  first in skimmed and second not in skimmed)
+
     # --- signals.py: fixtures must separate on the costly/portable axes ---
     sig = lambda f: json.loads(run("signals.py", f, "--json").stdout)
     h, d = sig(human), sig(hollow)
@@ -64,6 +76,14 @@ def main():
           and h["costly"]["admissions_against_interest"]["count"] >= 1)
     check("unit-bearing specifics counted (v2.3, 48MB class)",
           sig(FIXTURES / "tiny.md")["costly"]["numbers"]["count"] >= 3)
+
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "numbers.txt"
+        draft.write_text("We used 4 workers, paid $3M and tested v2.3 with 48MB in 2:47am runs.", encoding="utf-8")
+        measured = sig(draft)["costly"]["numbers"]
+        check("single-digit and currency specifics retain complete tokens",
+              measured["count"] == 5 and measured["sample"] == ["4", "$3M", "v2.3", "48MB", "2:47am"],
+              str(measured))
 
     # --- feed.py: the arrow of time is actually enforced -------------------
     with tempfile.TemporaryDirectory() as td:

@@ -83,7 +83,7 @@ def main():
         rate_key = "per100w"
         # any token carrying a digit counts as a checkable specific: 4,100, $3M,
         # 90-second, v2.3, 48MB, 2:47am all expose the writer to being wrong
-        numbers = re.findall(r"\b[\w$][\w.,:%$-]*\d[\w.,:%$-]*", clean(text))
+        numbers = re.findall(r"(?<![\w$])[\w$]*\d[\w.,:%$-]*", clean(text))
         quotes = re.findall(r"[\"“]([^\"”]{10,200})[\"”]", text)
         tokens = re.findall(r"[a-zA-Z']+", text.lower())
 
