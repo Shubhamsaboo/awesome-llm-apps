@@ -27,6 +27,15 @@ KNOWN_GITHUB_REPOS = {
     "zod": "colinhacks/zod",
 }
 
+KNOWN_NPM_GITHUB_REPOS = {
+    "@anthropic-ai/sdk": "anthropics/anthropic-sdk-typescript",
+    "langchain": "langchain-ai/langchainjs",
+    "openai": "openai/openai-node",
+    "react": "facebook/react",
+    "vite": "vitejs/vite",
+    "zod": "colinhacks/zod",
+}
+
 VERSION_PATTERN = re.compile(r"(?<!\d)(\d+(?:\.\d+){1,3})(?:[-+][0-9A-Za-z.-]+)?")
 # Monorepos tag each package's release with its name, e.g. "langchain-core==1.8.5"
 # in langchain-ai/langchain or "create-vite@9.4.0" in vitejs/vite.
@@ -86,10 +95,10 @@ def _tag_package(tag_name: str) -> str | None:
 
 
 def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
-    normalized_name = _normalize_name(name)
-    github_repo = _github_repo_from_spec(specifier) or KNOWN_GITHUB_REPOS.get(
-        normalized_name
-    )
+    is_npm = Path(manifest).name == "package.json"
+    normalized_name = name.strip().lower() if is_npm else _normalize_name(name)
+    known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
+    github_repo = _github_repo_from_spec(specifier) or known_repos.get(normalized_name)
     version_specifier = specifier.split(";", 1)[0]
     return Dependency(
         name=normalized_name,
