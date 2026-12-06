@@ -66,7 +66,7 @@ if st.button("🔍 Match Resume with Job Description"):
                 response = requests.post(
                     "http://localhost:11434/api/generate",
                     json={"model": "llama3", "prompt": prompt, "stream": False},
-                    timeout=(10, 120),
+                    timeout=(10, 600),
                 )
                 response.raise_for_status()
                 data = response.json()

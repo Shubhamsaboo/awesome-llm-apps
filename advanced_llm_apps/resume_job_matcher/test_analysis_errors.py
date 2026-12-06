@@ -53,7 +53,7 @@ def test_success_uses_a_bounded_request_and_keeps_report_text():
     assert not app.error
     assert app.session_state["resume_match"] == "## Fit analysis\nUseful result"
     connect, read = post.call_args.kwargs["timeout"]
-    assert 0 < connect <= read <= 120
+    assert (connect, read) == (10, 600)
     response.raise_for_status.assert_called_once()
 
 
