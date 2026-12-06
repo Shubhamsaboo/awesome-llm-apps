@@ -120,3 +120,9 @@ VITE_API_URL=http://localhost:8897 npm run dev -- --port 5177
 - Media files uploaded through the Gemini File API are cleaned up after embedding.
 - Blocking media processing runs in a threadpool so the FastAPI event loop is not held.
 - For production, replace the in-memory store with durable storage and add authentication, background ingestion, evals, observability, and a managed vector database.
+
+## Backend Tests
+
+From `backend/`, run `python -m unittest discover -p 'test_*.py'`. The projection tests cover degenerate inputs, geometric invariants, and ingestion/space/retrieval through FastAPI and the real embedding SDK with an offline HTTP transport. They require no API key or network access.
+
+The PCA view retains its deterministic 24-step power iteration. NumPy performs the repeated covariance-vector products without building a dimensions-by-dimensions covariance matrix; cosine retrieval continues to use the original embeddings.

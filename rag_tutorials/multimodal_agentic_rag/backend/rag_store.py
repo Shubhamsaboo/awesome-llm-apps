@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from google import genai
 from google.genai import types
 
@@ -221,6 +222,7 @@ class MultimodalRagStore:
 
         means = [sum(row[index] for row in rows) / len(rows) for index in range(self.dimensions)]
         centered = [[row[index] - means[index] for index in range(self.dimensions)] for row in rows]
+        centered_matrix = np.asarray(centered, dtype=np.float64)
         components: list[list[float]] = []
 
         for component_index in range(3):
@@ -232,11 +234,10 @@ class MultimodalRagStore:
             candidate = _normalize(_orthogonalize(candidate, components))
 
             for _ in range(24):
-                scores = [_dot(row, candidate) for row in centered]
-                next_candidate = [0.0] * self.dimensions
-                for score, row in zip(scores, centered):
-                    for index, value in enumerate(row):
-                        next_candidate[index] += score * value
+                # Apply the covariance matrix without materializing a dimensions-
+                # squared matrix or repeating the work in Python for every value.
+                scores = np.einsum("ij,j->i", centered_matrix, candidate)
+                next_candidate = np.einsum("ij,i->j", centered_matrix, scores).tolist()
                 next_candidate = _normalize(_orthogonalize(next_candidate, components))
                 if not any(next_candidate):
                     break
