@@ -135,20 +135,18 @@ class VideoStore:
         if not frames:
             return {"error": "No frames extracted", "video_id": video_id}
 
-        # Read all frame images
-        frame_data = []
-        for f in frames:
-            with open(f["path"], "rb") as fh:
-                frame_data.append((fh.read(), "image/jpeg"))
-
         # Embed in batches
-        total = len(frame_data)
+        total = len(frames)
         embeddings = []
         batch_size = 6
 
         for i in range(0, total, batch_size):
-            batch = frame_data[i:i + batch_size]
+            batch = []
+            for frame in frames[i:i + batch_size]:
+                with open(frame["path"], "rb") as fh:
+                    batch.append((fh.read(), "image/jpeg"))
             embeddings.extend(self._embed_images_batch(batch))
+            del batch
             if on_progress:
                 on_progress(min(i + batch_size, total), total)
 
