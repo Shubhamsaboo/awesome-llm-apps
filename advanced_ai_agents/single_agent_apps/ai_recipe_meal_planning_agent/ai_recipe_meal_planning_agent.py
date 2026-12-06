@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 
 from agno.agent import Agent
 from agno.run.agent import RunOutput
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.tools import tool
 import requests
 from dotenv import load_dotenv
@@ -287,7 +287,7 @@ def create_meal_plan(dietary_preference: str = "balanced", people: int = 2, days
 async def create_agent():
     agent = Agent(
         name="MealPlanningExpert",
-        model=OpenAIChat(id="gpt-5-mini"),
+        model=OpenAIResponses(id="gpt-6.1-terra"),
         tools=[search_recipes, analyze_nutrition, estimate_costs, create_meal_plan, DuckDuckGoTools()],
         instructions=dedent("""\
             You are an expert meal planning assistant. Provide detailed, helpful responses:
