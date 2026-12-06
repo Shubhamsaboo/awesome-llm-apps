@@ -111,7 +111,7 @@ Create a detailed feature inventory for comparison.
 
 positioning_analyzer_agent = LlmAgent(
     name="PositioningAnalyzer",
-    model="gemini-3-pro-preview",
+    model="gemini-3.1-pro-preview",
     description="Analyzes competitor positioning and messaging",
     instruction="""
 You are a marketing strategist analyzing competitor positioning.
@@ -164,7 +164,7 @@ Identify messaging we can counter or leverage.
 
 swot_agent = LlmAgent(
     name="StrengthsWeaknessesAgent",
-    model="gemini-3-pro-preview",
+    model="gemini-3.1-pro-preview",
     description="Synthesizes SWOT analysis from research",
     instruction="""
 You are a competitive strategist creating a SWOT analysis.
@@ -212,7 +212,7 @@ Be strategic but honest. Sales reps lose credibility if we overstate our advanta
 
 objection_handler_agent = LlmAgent(
     name="ObjectionHandlerAgent",
-    model="gemini-3-pro-preview",
+    model="gemini-3.1-pro-preview",
     description="Creates objection handling scripts",
     instruction="""
 You are a sales enablement expert creating objection handling scripts.

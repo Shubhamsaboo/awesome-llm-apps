@@ -143,7 +143,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | `google_search` |
 | Output Key | `positioning_intel` |
 
@@ -162,7 +162,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (synthesis) |
 | Output Key | `swot_analysis` |
 
@@ -180,7 +180,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (synthesis) |
 | Output Key | `objection_scripts` |
 
@@ -221,7 +221,7 @@ Artifacts: battle_card.html, comparison_chart.png
 | Property | Value |
 |----------|-------|
 | Model | `gemini-3-flash-preview` |
-| Tools | `generate_comparison_chart` (uses `gemini-2.0-flash-exp`) |
+| Tools | `generate_comparison_chart` (uses `gemini-3-pro-image`) |
 | Output Key | `chart_result` |
 
 **Infographic Features:**
@@ -298,12 +298,12 @@ The generated HTML battle card includes:
 |-------|-------|-----|
 | CompetitorResearch | `gemini-3-flash-preview` | Fast web search |
 | ProductFeature | `gemini-3-flash-preview` | Fast web search |
-| PositioningAnalyzer | `gemini-3-pro-preview` | Strategic analysis |
-| SWOT | `gemini-3-pro-preview` | Deep synthesis |
-| ObjectionHandler | `gemini-3-pro-preview` | Script quality |
+| PositioningAnalyzer | `gemini-3.1-pro-preview` | Strategic analysis |
+| SWOT | `gemini-3.1-pro-preview` | Deep synthesis |
+| ObjectionHandler | `gemini-3.1-pro-preview` | Script quality |
 | BattleCardGenerator | `gemini-3-flash-preview` | HTML generation |
 | ComparisonChart Agent | `gemini-3-flash-preview` | Orchestration |
-| Comparison Tool | `gemini-3-pro-image-preview` | Image generation |
+| Comparison Tool | `gemini-3-pro-image` | Image generation |
 
 ---
 

@@ -212,13 +212,13 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
         
         # Get enhanced prompt
         rewritten_prompt_response = client.models.generate_content(
-            model="gemini-3-pro-preview", 
+            model="gemini-3.1-pro-preview", 
             contents=base_rewrite_prompt
         )
         rewritten_prompt = rewritten_prompt_response.text
         logger.info(f"Enhanced prompt: {rewritten_prompt}")
 
-        model = "gemini-3-pro-image-preview"
+        model = "gemini-3-pro-image"
         
         # Build content parts
         content_parts = [types.Part.from_text(text=rewritten_prompt)]
@@ -393,7 +393,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
                 if reference_image_part:
                     logger.info(f"Using reference image for editing: {ref_filename}")
 
-        model = "gemini-3-pro-image-preview"
+        model = "gemini-3-pro-image"
 
         # Build content parts
         content_parts = [loaded_image_part, types.Part.from_text(text=inputs.prompt)]

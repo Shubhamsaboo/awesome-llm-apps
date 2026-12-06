@@ -236,7 +236,7 @@ Make it look like a Goldman Sachs one-pager. Professional, data-rich."""
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-pro-image-preview",
+            model="gemini-3-pro-image",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_modalities=["TEXT", "IMAGE"]
