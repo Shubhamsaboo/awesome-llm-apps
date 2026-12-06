@@ -198,9 +198,9 @@ class Feed:
     def quit(self, r, entry):
         if r["started"] is None:
             return {"error": "Call feed.py start first."}
-        finished = r["done"] or r["cursor"] >= len(self.chunks) - 1
-        # a final reaction after END belongs to the last chunk, not cursor+1
-        last_chunk = len(self.chunks) if r["done"] else None
+        finished = r["quit_at"] is None if r["done"] else r["cursor"] >= len(self.chunks) - 1
+        # Later reactions belong to the last passage the reader actually saw.
+        last_chunk = (r["quit_at"] or len(self.chunks)) if r["done"] else None
         bad = self._record(r, entry, not finished, check_dwell=False, chunk=last_chunk)
         if bad:
             return bad
@@ -410,7 +410,7 @@ def record(d, state, entry, quit_=False):
         sys.exit(f"REFUSED: log entry under {MIN_LOG_CHARS} chars. What happened "
                  "in you during that chunk? needle=?, expected what, got what?")
     with (d / "log.jsonl").open("a") as f:
-        f.write(json.dumps({"chunk": state["cursor"] + 1, "quit": quit_,
+        f.write(json.dumps({"chunk": min(state["cursor"] + 1, len(state["chunks"])), "quit": quit_,
                             "entry": entry.strip(), "t": time.time()}) + "\n")
 
 
@@ -444,7 +444,7 @@ def cmd_quit(args):
         return _print_served(_call(base, "quit", {"log": args.log}))
     _session_or_die(args)
     d, state = load(args.session)
-    finished = state["done"] or state["cursor"] >= len(state["chunks"]) - 1
+    finished = not state.get("quit_at") if state["done"] else state["cursor"] >= len(state["chunks"]) - 1
     record(d, state, args.log, quit_=not finished)
     state["done"] = True
     state["quit_at"] = None if finished else state["cursor"] + 1
