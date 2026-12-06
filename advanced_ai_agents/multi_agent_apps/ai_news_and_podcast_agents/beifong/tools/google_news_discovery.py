@@ -19,16 +19,13 @@ def google_news_discovery_run(
     max_results: int = 5,
     top_news: bool = False,
 ) -> str:
-    from gnews import GNews
-    import json
-    
     """
     This is a wrapper function for the google news.
 
     Args:
         keyword: The search query for specific news
         top_news: Whether to get top news instead of keyword search (default: False)
-        max_results: The maximum number of results to return (default: 20)
+        max_results: The maximum number of results to return (default: 5)
 
     Returns:
         List of news results
@@ -37,6 +34,10 @@ def google_news_discovery_run(
         Either set top_news=True for top headlines or provide a keyword for search.
         If both are provided, top_news takes precedence.
     """
+    import json
+
+    from gnews import GNews
+
     print("Google News Discovery:", keyword)
     google_news = GNews(
         language=None,
