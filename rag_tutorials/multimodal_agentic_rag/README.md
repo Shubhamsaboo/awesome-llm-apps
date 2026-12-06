@@ -119,10 +119,13 @@ VITE_API_URL=http://localhost:8897 npm run dev -- --port 5177
 - URL ingestion blocks localhost and private IP ranges unless `ALLOW_PRIVATE_URLS=true` is set.
 - Media files uploaded through the Gemini File API are cleaned up after embedding.
 - Blocking media processing runs in a threadpool so the FastAPI event loop is not held.
+- Embedding requests run outside the index lock. Existing sources remain available while ingestion or a query waits for the provider; completed sources and all their chunks are published together.
 - For production, replace the in-memory store with durable storage and add authentication, background ingestion, evals, observability, and a managed vector database.
 
 ## Backend Tests
 
 From `backend/`, run `python -m unittest discover -p 'test_*.py'`. The projection tests cover degenerate inputs, geometric invariants, and ingestion/space/retrieval through FastAPI and the real embedding SDK with an offline HTTP transport. They require no API key or network access.
+
+The concurrent request tests hold an embedding response in the transport while checking health, snapshots, deletion, and another ingestion. They also verify atomic publication on success or failure and coherent retrieval after a source is deleted during query embedding.
 
 The PCA view retains its deterministic 24-step power iteration. NumPy performs the repeated covariance-vector products without building a dimensions-by-dimensions covariance matrix; cosine retrieval continues to use the original embeddings.
