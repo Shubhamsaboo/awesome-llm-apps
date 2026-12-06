@@ -97,7 +97,7 @@ streamlit run ai_recipe_meal_planning_agent.py
 ## Application Architecture
 
 ### Built with Agno Framework
-- **Agent**: OpenAI GPT-5 mini powered meal planning agent
+- **Agent**: OpenAI `gpt-6.1-terra` (through the Responses API) powered meal planning agent
 - **Memory**: Conversation memory for personalized recommendations
 - **Tools**: Custom tools for recipe search and analysis + DuckDuckGo web search
 - **Interface**: Streamlit web application
@@ -113,7 +113,7 @@ streamlit run ai_recipe_meal_planning_agent.py
 - **Agno**: AI agent framework
 - **Streamlit**: Web interface and user interaction
 - **Spoonacular API**: Recipe and nutrition data
-- **OpenAI GPT-5 mini**: Natural language understanding and generation
+- **OpenAI `gpt-6.1-terra`**: Natural language understanding, generation and tool calls (Responses API)
 
 ## Customization
 
