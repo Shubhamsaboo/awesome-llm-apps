@@ -1,0 +1,21 @@
+[project]
+name = "battle-training-mcp-agent"
+version = "0.1.0"
+description = "Streamable HTTP MCP client, deterministic arena analytics, JS controller linter, and bounded LLM coach for battle.training"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.60.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+battle-training-mcp-agent = "battle_training_mcp_agent:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
