@@ -53,7 +53,7 @@ The hooked row uses two hooks: PostToolUse logs real tool output, and Stop sends
 ```
 
 What installing them means:
-- **The Stop hook checks every reply** in every project where these settings apply (all projects if you put them in `~/.claude/settings.json`). Any reply with a checked number and no passing receipt is sent back once, whatever the task.
+- **The Stop hook checks every reply** in every project where these settings apply (all projects if you put them in your user-level settings rather than a project's `.claude/settings.json`). Any reply with a checked number and no passing receipt is sent back once, whatever the task.
 - Both hooks fail open and never loop. Turn them off with `NOTARY=off`, or for one project with an empty `.notary/off` file.
 
 ## Limits

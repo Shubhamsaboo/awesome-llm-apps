@@ -9,11 +9,12 @@ description: >
   experiment results, benchmarks, metrics, data analysis, test counts, costs or
   any summary full of numbers, and when the user says "notary", "receipts", "show your
   sources", "where does this number come from", "don't make up numbers".
-license: MIT
+license: Apache-2.0
 metadata:
   author: ruijiezh67
-  version: "0.2.1"
+  version: "0.2.2"
   source: https://github.com/Shubhamsaboo/awesome-llm-apps
+compatibility: Python 3 stdlib only, offline, no network access. Reads the files and session transcript a receipt cites and keeps a tool-output log in .notary/ under the project. `notary.py run -- <command>` runs the given command through the shell and logs its output.
 ---
 
 # Notary
