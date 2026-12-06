@@ -6,6 +6,7 @@ real-time negotiation between AI buyer and seller agents.
 """
 
 import os
+from copy import deepcopy
 from typing import Optional
 from dotenv import load_dotenv
 
@@ -27,7 +28,7 @@ load_dotenv()
 
 
 # ============================================================================
-# NEGOTIATION STATE (shared between tools)
+# NEGOTIATION STATE (shared between tools within one ADK session)
 # ============================================================================
 
 class NegotiationState:
@@ -47,8 +48,19 @@ class NegotiationState:
         self.seller_minimum = 12500
         self.asking_price = 15500
 
-# Global state
-negotiation_state = NegotiationState()
+def _load_negotiation_state(tool_context: Optional[ToolContext]) -> NegotiationState:
+    if tool_context is None:
+        raise ValueError("Negotiation tools require an ADK ToolContext")
+    state = NegotiationState()
+    saved = tool_context.state.get("negotiation")
+    if saved is not None:
+        state.__dict__.update(deepcopy(saved))
+    return state
+
+
+def _save_negotiation_state(tool_context: ToolContext, state: NegotiationState):
+    # Assign a JSON-compatible snapshot so ADK persists the entire update.
+    tool_context.state["negotiation"] = deepcopy(vars(state))
 
 
 # ============================================================================
@@ -73,6 +85,9 @@ def configure_negotiation(
         Configuration summary
     """
     scenario = get_scenario(scenario_id)
+    buyer_p = BUYER_PERSONALITIES[buyer_personality]
+    seller_p = SELLER_PERSONALITIES[seller_personality]
+    negotiation_state = _load_negotiation_state(tool_context)
     
     negotiation_state.reset()
     negotiation_state.scenario_id = scenario_id
@@ -83,8 +98,7 @@ def configure_negotiation(
     negotiation_state.seller_minimum = scenario["seller_minimum"]
     negotiation_state.status = "ready"
     
-    buyer_p = BUYER_PERSONALITIES[buyer_personality]
-    seller_p = SELLER_PERSONALITIES[seller_personality]
+    _save_negotiation_state(tool_context, negotiation_state)
     
     return {
         "status": "configured",
@@ -114,12 +128,14 @@ def start_negotiation(tool_context: Optional[ToolContext] = None) -> dict:
     Returns:
         Initial negotiation state and instructions
     """
+    negotiation_state = _load_negotiation_state(tool_context)
     if negotiation_state.status != "ready":
         return {"error": "Please configure the negotiation first using configure_negotiation"}
     
     scenario = get_scenario(negotiation_state.scenario_id)
     negotiation_state.status = "negotiating"
     negotiation_state.current_round = 1
+    _save_negotiation_state(tool_context, negotiation_state)
     
     return {
         "status": "started",
@@ -148,6 +164,7 @@ def buyer_make_offer(
     Returns:
         Offer details and status
     """
+    negotiation_state = _load_negotiation_state(tool_context)
     if negotiation_state.status != "negotiating":
         return {"error": "Negotiation not in progress"}
     if type(offer_amount) is not int or offer_amount <= 0:
@@ -169,6 +186,7 @@ def buyer_make_offer(
     }
     
     negotiation_state.rounds.append(round_data)
+    _save_negotiation_state(tool_context, negotiation_state)
     
     return {
         "status": "offer_made",
@@ -199,6 +217,7 @@ def seller_respond(
     Returns:
         Response details and updated negotiation status
     """
+    negotiation_state = _load_negotiation_state(tool_context)
     if negotiation_state.status != "negotiating":
         return {"error": "Negotiation not in progress"}
     if action not in ("accept", "counter", "reject", "walk"):
@@ -256,6 +275,7 @@ def seller_respond(
     else:  # reject
         negotiation_state.current_round += 1
     
+    _save_negotiation_state(tool_context, negotiation_state)
     return result
 
 
@@ -266,6 +286,7 @@ def get_negotiation_state(tool_context: Optional[ToolContext] = None) -> dict:
     Returns:
         Full negotiation state including history
     """
+    negotiation_state = _load_negotiation_state(tool_context)
     scenario = get_scenario(negotiation_state.scenario_id)
     buyer_p = BUYER_PERSONALITIES[negotiation_state.buyer_personality]
     seller_p = SELLER_PERSONALITIES[negotiation_state.seller_personality]
