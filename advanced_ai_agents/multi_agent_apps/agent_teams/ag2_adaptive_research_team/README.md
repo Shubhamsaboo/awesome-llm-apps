@@ -48,5 +48,5 @@ These are optional and not required to run this example.
 
 ## Notes
 
-- Default model used is `gpt-5-nano`. You can change it in the sidebar before running a query.
+- Default model used is `gpt-6-luna` (OpenAI's replacement for `gpt-5-nano`, which shuts down on December 11, 2026). You can change it in the sidebar before running a query.
 - Web fallback uses the SearxNG public instance at `https://searxng.site/search`. This instance may be rate-limited.
