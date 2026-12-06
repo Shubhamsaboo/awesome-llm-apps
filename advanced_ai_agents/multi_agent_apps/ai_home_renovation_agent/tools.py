@@ -132,6 +132,7 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
         raise ValueError("GEMINI_API_KEY or GOOGLE_API_KEY environment variable not set.")
 
     logger.info("Starting renovation rendering generation")
+    client = None
     try:
         client = genai.Client()
         
@@ -211,7 +212,7 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
             base_rewrite_prompt += "\n\n**Reference Image Layout:** The reference image shows the EXACT layout that must be preserved. Match the camera angle, room structure, window/door positions, and furniture/appliance placement EXACTLY. Only change the surface finishes and colors. Analyze the lighting in the reference image and replicate it."
         
         # Get enhanced prompt
-        rewritten_prompt_response = client.models.generate_content(
+        rewritten_prompt_response = await client.aio.models.generate_content(
             model="gemini-3-pro-preview", 
             contents=base_rewrite_prompt
         )
@@ -244,7 +245,7 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
         logger.info(f"Generating rendering with artifact filename: {artifact_filename} (version {version})")
 
         # Generate the image
-        for chunk in client.models.generate_content_stream(
+        async for chunk in await client.aio.models.generate_content_stream(
             model=model,
             contents=contents,
             config=generate_content_config,
@@ -296,6 +297,10 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
     except Exception as e:
         logger.error(f"Error in generate_renovation_rendering: {e}")
         return f"An error occurred while generating the rendering: {e}"
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()
 
 
 # ============================================================================
@@ -314,6 +319,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
 
     logger.info("Starting renovation rendering edit")
 
+    client = None
     try:
         client = genai.Client()
         
@@ -431,7 +437,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
         logger.info(f"Editing rendering with artifact filename: {edited_artifact_filename} (version {version})")
 
         # Edit the image
-        for chunk in client.models.generate_content_stream(
+        async for chunk in await client.aio.models.generate_content_stream(
             model=model,
             contents=contents,
             config=generate_content_config,
@@ -483,6 +489,10 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
     except Exception as e:
         logger.error(f"Error in edit_renovation_rendering: {e}")
         return f"An error occurred while editing the rendering: {e}"
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()
 
 
 # ============================================================================
