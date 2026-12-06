@@ -1,5 +1,6 @@
 """Offline regressions using the real Gemini request serializer and Chroma store."""
 import base64
+import builtins
 import io
 import json
 import os
@@ -74,6 +75,30 @@ class VideoStoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "one vector per frame"):
                 self.store.ingest_video("unused.mp4", "clip.mp4")
         self.assertEqual(self.store.collection.count(), 0)
+
+    def test_ingestion_reads_only_the_batch_being_embedded(self):
+        extracted = self.frames(13)
+        frame_paths = {frame["path"] for frame in extracted[0]}
+        opened = []
+        reads_at_progress = []
+        real_open = builtins.open
+
+        def open_frame(path, *args, **kwargs):
+            if str(path) in frame_paths:
+                opened.append(str(path))
+            return real_open(path, *args, **kwargs)
+
+        with patch.object(self.store, "extract_frames", return_value=extracted):
+            with patch("builtins.open", side_effect=open_frame):
+                self.store.ingest_video(
+                    "unused.mp4", "clip.mp4",
+                    on_progress=lambda *_: reads_at_progress.append(len(opened)),
+                )
+
+        self.assertEqual(reads_at_progress, [6, 12, 13])
+        self.assertEqual(opened, [frame["path"] for frame in extracted[0]])
+        self.assertEqual(self.batches, [6, 6, 1])
+        self.assertEqual(self.store.collection.count(), 13)
 
     def test_empty_batch_makes_no_model_request(self):
         self.assertEqual(self.store._embed_images_batch([]), [])
