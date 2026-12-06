@@ -224,12 +224,20 @@ def _realign_event_times(
         for segment in chunk.segments
         if segment.text.strip()
     ]
-    if not segments:
+    if not segments or not events:
         return events
 
+    # Every insight searches the same captions. Prepare their text once for
+    # this analysis; keeping it local also avoids stale text on later calls.
+    segment_features = [
+        (_normalize_text(segment.text), _token_set(segment.text))
+        for segment in segments
+    ]
     realigned: list[InsightEvent] = []
     for event in events:
-        segment = _best_quote_segment(event.quote, event.start_time, segments)
+        segment = _best_quote_segment(
+            event.quote, event.start_time, segments, segment_features
+        )
         if not segment:
             realigned.append(event)
             continue
@@ -245,7 +253,10 @@ def _realign_event_times(
 
 
 def _best_quote_segment(
-    quote: str, fallback_time: float, segments: list[TranscriptSegment]
+    quote: str,
+    fallback_time: float,
+    segments: list[TranscriptSegment],
+    segment_features: list[tuple[str, set[str]]] | None = None,
 ) -> TranscriptSegment | None:
     quote_tokens = _token_set(quote)
     if not quote_tokens:
@@ -261,9 +272,12 @@ def _best_quote_segment(
     prefix_tokens = set(ordered_quote_tokens[: min(6, len(ordered_quote_tokens))])
     first_token = ordered_quote_tokens[0] if ordered_quote_tokens else ""
     second_token = ordered_quote_tokens[1] if len(ordered_quote_tokens) > 1 else ""
-    for segment in segments:
-        normalized_segment = _normalize_text(segment.text)
-        segment_tokens = _token_set(segment.text)
+    if segment_features is None:
+        segment_features = [
+            (_normalize_text(segment.text), _token_set(segment.text))
+            for segment in segments
+        ]
+    for segment, (normalized_segment, segment_tokens) in zip(segments, segment_features):
         overlap = len(quote_tokens & segment_tokens) / max(1, len(quote_tokens))
         prefix_overlap = len(prefix_tokens & segment_tokens) / max(1, len(prefix_tokens))
         substring_bonus = 0.75 if normalized_quote and normalized_quote in normalized_segment else 0

@@ -89,3 +89,16 @@ http://127.0.0.1:4188
 ```
 
 Paste a YouTube earnings call URL. The app builds the research pack first, then reveals analyst cards as the video reaches each quote.
+
+## Offline verification
+
+From the repository root, run the tests and optional caption-alignment benchmark:
+
+```bash
+PYTHONPATH=advanced_ai_agents/single_agent_apps python -m pytest -q advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent/tests
+PYTHONPATH=advanced_ai_agents/single_agent_apps python advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent/benchmarks/benchmark_alignment.py
+```
+
+The benchmark runs the actual ADK runner with a deterministic model response and
+prints complete `generate_insights` timings and output hashes. It makes no network
+requests and does not measure provider latency or the quality of generated insights.
