@@ -61,12 +61,12 @@ class RankedRelease:
 
 
 def _why_you_care(dependency: str, reasons: tuple[str, ...]) -> str:
+    if "yanked release" in reasons:
+        return f"Avoid the affected {dependency} release and check whether your lockfile selected it."
     if "security fix" in reasons:
         return f"{dependency} fixes a security risk; review exposure and patch promptly."
     if "breaking change" in reasons:
         return f"{dependency} may break existing integrations; read its migration notes before upgrading."
-    if "yanked release" in reasons:
-        return f"Avoid the affected {dependency} release and check whether your lockfile selected it."
     if "major version" in reasons:
         return f"{dependency} crossed a major version, so expect migration work before upgrading."
     return f"{dependency} is retiring an API; plan its replacement before removal."
@@ -81,6 +81,8 @@ def classify_release(candidate: ReleaseCandidate) -> RankedRelease | None:
         for reason, terms in SIGNAL_TERMS.items()
         if any(term in searchable for term in terms)
     }
+    if candidate.version_delta == "same" and "yanked release" not in reasons:
+        return None
     if candidate.version_delta == "major":
         reasons.add("major version")
     ordered_reasons = tuple(reason for reason in REASON_ORDER if reason in reasons)

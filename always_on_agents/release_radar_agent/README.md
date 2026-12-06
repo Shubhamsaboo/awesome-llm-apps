@@ -9,6 +9,7 @@ The app runs interactively in ADK Web or as a scheduled FastAPI service. Sample 
 - **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies.
 - **GitHub release scanning**: Uses the GitHub REST API with an optional token.
 - **Impact ranking**: Scores security, breaking, yanked, major-version, and deprecation signals.
+- **Withdrawal alerts**: Reports a yanked release even when it matches the manifest's current version. Withdrawal guidance takes precedence over upgrading, including when the same notes mention security fixes.
 - **Patch-noise filtering**: Drops routine patch and minor releases without an impact signal.
 - **Text and HTML briefs**: Groups changes by dependency with version delta, reason, impact, and release link.
 - **Google ADK agent**: Exposes `root_agent` for interactive dependency questions.
