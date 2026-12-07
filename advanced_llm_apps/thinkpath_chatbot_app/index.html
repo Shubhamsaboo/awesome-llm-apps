@@ -489,6 +489,7 @@
         let currentPaths = [];
         let conversationContext = [];
         let lastBotResponse = '';
+        let thinkingPathsVersion = 0;
 
         // Window control functions
         async function closeWindow() {
@@ -510,6 +511,9 @@
             const message = input.value.trim();
             
             if (!message) return;
+
+            // A new question supersedes pending automatic continuations.
+            thinkingPathsVersion += 1;
             
             // Store current query
             currentQuery = message;
@@ -617,6 +621,7 @@
         }
 
         async function autoUpdateThinkingPaths(pathName, stepsExecuted) {
+            const version = thinkingPathsVersion;
             try {
                 const pathsResult = await ipcRenderer.invoke('generate-updated-paths', {
                     originalQuery: currentQuery,
@@ -625,6 +630,8 @@
                     lastPathName: pathName,
                     lastStepsExecuted: stepsExecuted
                 });
+
+                if (version !== thinkingPathsVersion) return;
                 
                 if (pathsResult.success && pathsResult.paths.length > 0) {
                     currentPaths = pathsResult.paths;
@@ -640,6 +647,8 @@
             
             const path = currentPaths[pathIndex];
             if (!path) return;
+
+            const version = ++thinkingPathsVersion;
             
             // Show loading
             isLoading = true;
@@ -676,7 +685,9 @@
                     
                     // Auto-generate new thinking paths based on the response
                     setTimeout(() => {
-                        autoUpdateThinkingPaths(result.pathName, result.stepsExecuted);
+                        if (version === thinkingPathsVersion) {
+                            autoUpdateThinkingPaths(result.pathName, result.stepsExecuted);
+                        }
                     }, 1000); // Small delay for better UX
                     
                     isConnected = true;
@@ -789,6 +800,8 @@
 
         async function updateThinkingPaths() {
             if (isLoading) return;
+
+            thinkingPathsVersion += 1;
             
             isLoading = true;
             document.getElementById('updatePathsBtn').disabled = true;
