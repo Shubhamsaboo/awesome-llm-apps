@@ -1,0 +1,11 @@
+[project]
+name = "ai-sandboxed-code-agent"
+version = "0.1.0"
+description = "An agent that answers questions by writing Python and running it in a disposable microVM sandbox, never on your machine."
+requires-python = ">=3.10"
+dependencies = [
+    "openai>=1.40",
+]
+
+[tool.uv]
+package = false
