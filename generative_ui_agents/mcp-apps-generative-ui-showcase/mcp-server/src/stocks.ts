@@ -339,7 +339,6 @@ export function createPortfolio(options: {
         : 0.8;
 
   const investmentAmount = initialBalance * stockAllocation;
-  const cashAmount = initialBalance - investmentAmount;
 
   // Select stocks based on focus
   let selectedStocks: Stock[];
@@ -401,6 +400,8 @@ export function createPortfolio(options: {
 
   // Calculate totals
   const totalStockValue = holdings.reduce((sum, h) => sum + h.value, 0);
+  // Whole-share rounding leaves some of the investment allocation unspent.
+  const cashAmount = initialBalance - totalStockValue;
   const totalValue = totalStockValue + cashAmount;
   const totalProfitLoss = holdings.reduce((sum, h) => sum + h.profitLoss, 0);
 
