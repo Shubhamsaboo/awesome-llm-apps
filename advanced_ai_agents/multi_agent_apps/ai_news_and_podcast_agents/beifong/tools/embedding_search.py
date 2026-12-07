@@ -13,13 +13,13 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 
 
 def l2_distance_to_cosine_similarity(distance: float) -> float:
-    """Convert FAISS L2 distance to cosine similarity for unit-normalized embeddings.
+    """Convert FAISS squared L2 distance to cosine similarity for unit vectors.
 
     OpenAI text-embedding-3 vectors are length-1, so:
         ||a - b||^2 = 2 - 2 * cos(a, b)
         cos(a, b) = 1 - ||a - b||^2 / 2
     """
-    similarity = 1.0 - (float(distance) ** 2) / 2.0
+    similarity = 1.0 - float(distance) / 2.0
     return float(max(0.0, min(1.0, similarity)))
 
 
