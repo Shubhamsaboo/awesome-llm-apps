@@ -8,7 +8,7 @@ attempts. **Nothing the model writes runs on your machine.**
 
 Running LLM-written code with `exec()` or `subprocess` on your laptop gives the model your files, your
 environment variables and your network. Here every script runs in a fresh microVM with its own kernel and disk.
-The sandbox is deleted when the agent finishes, and a `ttl_s` deletes it anyway if the agent crashes.
+The sandbox is deleted when the agent finishes, and `ttl_s` with `on_timeout: "delete"` removes it anyway if the agent crashes.
 
 ### Features
 

@@ -81,6 +81,7 @@ class SandboxTests(unittest.TestCase):
             self.assertEqual(s.run_python("print(6)"), (0, "6\n", ""))
         self.assertEqual([c[0] for c in calls], ["POST", "POST", "DELETE"])
         self.assertEqual(calls[0][2]["ttl_s"], 900)
+        self.assertEqual(calls[0][2]["on_timeout"], "delete")
         self.assertEqual(calls[1][2]["cmd"], ["python3", "-c", "print(6)"])
         self.assertTrue(calls[2][1].endswith("/v1/sandboxes/sbx_1"))
 

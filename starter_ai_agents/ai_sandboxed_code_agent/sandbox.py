@@ -20,7 +20,7 @@ class Sandbox:
             raise SandboxError("KOSA8_API_KEY is not set (see .env.example)")
         self.base_url = (base_url or os.environ.get("KOSA8_API_URL", "https://api.kosa8.com")).rstrip("/")
         self.template = template or os.environ.get("KOSA8_TEMPLATE", "python")
-        self.ttl_s = ttl_s  # deleted by kosa8 after this even if we crash
+        self.ttl_s = ttl_s  # with on_timeout "delete", kosa8 removes it after this even if we crash
         self._open = opener or urllib.request.urlopen
         self.id = None
 
@@ -40,7 +40,7 @@ class Sandbox:
         return json.loads(raw) if raw else {}
 
     def __enter__(self):
-        j = self._call("POST", "/v1/sandboxes", {"template": self.template, "ttl_s": self.ttl_s})
+        j = self._call("POST", "/v1/sandboxes", {"template": self.template, "ttl_s": self.ttl_s, "on_timeout": "delete"})
         self.id = j["sandbox"]["id"]
         return self
 
@@ -60,5 +60,5 @@ class Sandbox:
             try:
                 self._call("DELETE", "/v1/sandboxes/" + self.id)
             except SandboxError:
-                pass  # ttl_s removes it anyway
+                pass  # ttl_s + on_timeout "delete" removes it anyway
         return False
