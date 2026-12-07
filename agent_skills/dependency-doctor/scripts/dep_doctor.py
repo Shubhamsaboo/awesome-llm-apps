@@ -433,9 +433,9 @@ def online_findings(entries):
         files = payload.get("releases", {}).get(version, [])
         if files and all(file_info.get("yanked", False) for file_info in files):
             reasons = sorted({
-                file_info.get("yanked_reason", "").strip()
+                (file_info.get("yanked_reason") or "").strip()
                 for file_info in files
-                if file_info.get("yanked_reason", "").strip()
+                if (file_info.get("yanked_reason") or "").strip()
             })
             reason = (" PyPI reason: " + "; ".join(reasons)) if reasons else ""
             findings.append(make_finding(
