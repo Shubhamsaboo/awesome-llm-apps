@@ -110,7 +110,8 @@ def history_hashes(repo, path, line_range):
     else:
         output = git(
             repo,
-            ["log", "--format=%H", "--no-patch", "--follow", "--", path],
+            ["log", "--format=%H", "--no-patch", "--follow",
+             "--diff-merges=first-parent", "--", path],
         )
     newest_first = [line.strip() for line in output.splitlines() if line.strip()]
     hashes = []
@@ -147,7 +148,7 @@ def changed_file_details(repo, commit_hash):
         repo,
         [
             "diff-tree", "--root", "--no-commit-id", "--name-status", "-z", "-r",
-            "-M", commit_hash, "--",
+            "-M", "--diff-merges=first-parent", commit_hash, "--",
         ],
     )
     paths = set()

@@ -10,6 +10,10 @@ mode uses git line-log and asks which commits shaped the current selected lines.
 A line-mode timeline can start long after the file was created. Call its oldest
 entry the region's introducing commit, not automatically the file's creator.
 
+File mode includes merge changes, including conflict resolutions. A merge's
+changed files are compared with its first parent; the timeline still follows
+both parent histories rather than restricting traversal to the first parent.
+
 Line-log follows patches backward. Large rewrites, copied code, and some renames
 can break the chain. When an origin looks too recent, compare it with file mode
 and say that the earlier ancestry is uncertain.
