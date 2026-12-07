@@ -111,6 +111,7 @@ streamlit run travel_agent.py
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Multiple LLMs answer, one aggregates the best response
 *   [📊 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Real-time stock analysis powered by Grok
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Multi-agent topic research with the OpenAI Agents SDK
+*   [🛡️ Inference.net Coding & Security Review Agent](starter_ai_agents/inference_net_coding_agent/) - Open-weight code and security review CLI supporting OpenAI-compatible and Anthropic Messages endpoints with automatic prompt caching and ZDR
 *   [🕸️ Web Scraping AI Agent](starter_ai_agents/web_scraping_ai_agent/) - Describe what to extract and the agent scrapes it
 
 ### 🚀 Advanced AI Agents

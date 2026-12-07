@@ -1,0 +1,14 @@
+[project]
+name = "inference-net-coding-agent"
+version = "0.1.0"
+description = "Starter coding and security review agent using Inference.net OpenAI-compatible and Anthropic Messages endpoints."
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+inference-coding-agent = "agent:main"
