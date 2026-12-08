@@ -1,3 +1,5 @@
+from functools import partial
+
 import streamlit as st
 from mem0 import Memory
 from openai import OpenAI
@@ -11,10 +13,18 @@ openai_api_key = st.text_input("Enter OpenAI API Key", type="password")
 anthropic_api_key = st.text_input("Enter Anthropic API Key", type="password")
 
 if openai_api_key and anthropic_api_key:
-    os.environ["ANTHROPIC_API_KEY"] = anthropic_api_key
+    completion = partial(completion, api_key=anthropic_api_key)
 
     # Initialize Mem0 with Qdrant
     config = {
+        "llm": {
+            "provider": "openai",
+            "config": {"api_key": openai_api_key},
+        },
+        "embedder": {
+            "provider": "openai",
+            "config": {"api_key": openai_api_key},
+        },
         "vector_store": {
             "provider": "qdrant",
             "config": {
@@ -33,6 +43,10 @@ if openai_api_key and anthropic_api_key:
         client = OpenAI(api_key=openai_api_key)
     elif llm_choice == 'Claude Sonnet 3.5':
         config = {
+            "embedder": {
+                "provider": "openai",
+                "config": {"api_key": openai_api_key},
+            },
             "llm": {
                 "provider": "litellm",
                 "config": {
