@@ -1,0 +1,17 @@
+{
+  "name": "awesome-llm-apps",
+  "owner": {
+    "name": "Shubham Saboo",
+    "url": "https://www.theunwindai.com"
+  },
+  "plugins": [
+    {
+      "name": "open-capture",
+      "source": "./plugins/open-capture",
+      "description": "Turn UI changes into review-ready PR demos. Record your desktop or browser, zoom into key interactions, speed past waits, redact sensitive data, and stitch Before/After comparisons — 100% local.",
+      "homepage": "https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/plugins/open-capture",
+      "repository": "https://github.com/Shubhamsaboo/awesome-llm-apps",
+      "license": "MIT"
+    }
+  ]
+}

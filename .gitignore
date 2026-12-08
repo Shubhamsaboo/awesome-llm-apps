@@ -30,7 +30,10 @@ dist/
 # Local coding-agent workspace & skill lockfiles
 # Root-anchored so tracked app-level .claude/ configs remain trackable
 /.claude/
-.agents/
+.agents/*
+!.agents/plugins/
+.agents/plugins/*
+!.agents/plugins/marketplace.json
 skills-lock.json
 
 # Build, framework & runtime artifacts
