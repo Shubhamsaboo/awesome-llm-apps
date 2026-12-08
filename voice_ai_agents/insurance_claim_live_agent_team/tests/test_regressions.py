@@ -141,6 +141,13 @@ class DomainTests(unittest.TestCase):
         ui=s._state_from_workflow(s.IntakeSession('test'),workflow(claim()))
         self.assertEqual(ui['progress'],60)
 
+    def test_report_tow_and_driver_rows_show_only_matching_items(self):
+        c=claim(loss_description='The other driver rear-ended me, the car was towed, and police came.',evidence_available=['photos','tow receipt'],documents_mentioned=['police report PDX-24-8811','tow receipt'],parties_involved=['other driver'])
+        f=s._state_from_workflow(s.IntakeSession('test'),workflow(c,'auto_collision'))['fields']
+        self.assertEqual(f['police']['value'],'police report PDX-24-8811')
+        self.assertEqual(f['tow']['value'],'tow receipt')
+        self.assertEqual(f['otherDriver']['value'],'other driver')
+
 
 class AsyncTests(unittest.IsolatedAsyncioTestCase):
     async def test_exact_frozen_frame_reverified_despite_new_arrival(self):
