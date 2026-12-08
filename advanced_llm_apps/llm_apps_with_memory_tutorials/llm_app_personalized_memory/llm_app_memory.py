@@ -15,6 +15,7 @@ if openai_api_key:
 
     # Initialize Mem0 with Qdrant
     config = {
+        "version": "v1.1",
         "vector_store": {
             "provider": "qdrant",
             "config": {
@@ -37,8 +38,8 @@ if openai_api_key:
             # Prepare context with relevant memories
             context = "Relevant past information:\n"
 
-            for mem in relevant_memories:
-                context += f"- {mem['text']}\n"
+            for mem in relevant_memories["results"]:
+                context += f"- {mem['memory']}\n"
                 
             # Prepare the full prompt
             full_prompt = f"{context}\nHuman: {prompt}\nAI:"
