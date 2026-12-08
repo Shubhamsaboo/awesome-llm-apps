@@ -45,7 +45,7 @@ load_dotenv()
 
 # Defaults target the OpenAI API. Any OpenAI-compatible endpoint works by setting
 # LLM_BASE_URL plus MODEL_FAST / MODEL_PRO (e.g. DeepSeek, Groq, Together, Ollama).
-DEFAULT_MODEL_FAST = "gpt-5-mini"  # validation, planning, per-file refactor workers
+DEFAULT_MODEL_FAST = "gpt-6.1-terra"  # validation, planning, per-file refactor workers
 DEFAULT_MODEL_PRO = "gpt-5.5"  # final report synthesis + chart generation
 LLM_TIMEOUT = 300  # seconds for each provider request
 

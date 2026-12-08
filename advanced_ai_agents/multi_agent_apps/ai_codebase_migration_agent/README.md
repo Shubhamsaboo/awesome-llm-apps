@@ -38,7 +38,7 @@ An AI-powered multi-agent codebase migration assistant built with **LangGraph** 
 > OPENAI_API_KEY=sk-your-key-here
 > ```
 >
-> Defaults to `gpt-5-mini` for planning and the per-file workers, and `gpt-5.5` for the final report synthesis. Override with `MODEL_FAST` / `MODEL_PRO`, or point at any OpenAI-compatible provider by also setting `LLM_BASE_URL`.
+> Defaults to `gpt-6.1-terra` for planning and the per-file workers, and `gpt-5.5` for the final report synthesis. Override with `MODEL_FAST` / `MODEL_PRO`, or point at any OpenAI-compatible provider by also setting `LLM_BASE_URL`.
 
 ## How It Works
 
@@ -66,7 +66,7 @@ Session state is persisted using LangGraph's in-memory `MemorySaver`, allowing e
 | Layer | Technology |
 |---|---|
 | Agent Graph | LangGraph (`Send()` fan-out, `interrupt()` HITL, `MemorySaver` checkpointer) |
-| LLMs | Configurable (defaults: `gpt-5-mini` for fast steps, `gpt-5.5` for synthesis) |
+| LLMs | Configurable (defaults: `gpt-6.1-terra` for fast steps, `gpt-5.5` for synthesis) |
 | Charts | Validated data rendered by trusted Matplotlib templates (embedded base64 PNG data URIs) |
 | UI | Streamlit |
 
