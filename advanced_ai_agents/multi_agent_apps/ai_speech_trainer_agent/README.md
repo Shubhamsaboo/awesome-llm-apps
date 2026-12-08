@@ -107,6 +107,15 @@ Navigate to the **frontend** folder and run the following command:
 streamlit run Home.py
 ```
 
+## Offline Voice Analysis Tests
+
+From the `backend` directory, run `python -m pytest -q test_voice_analysis.py`
+after installing the app dependencies and `pytest`. The tests replace Whisper
+inference and video decoding, so they require no model download or API key.
+They cover failed transcription, silent input, duration validation, temporary
+audio cleanup, and speech-rate calculation from a generated WAV file. A failed
+transcription is reported as an error instead of being counted as spoken words.
+
 ## Team Information
 - **Team Lead**: https://github.com/aminajavaid30 - Agentic System Designer and Developer
 - **Team Members**: https://github.com/aminajavaid30 - Individual Project
