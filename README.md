@@ -86,6 +86,12 @@ streamlit run travel_agent.py
 *   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Echoes a voice ramble back as a scannable brief, with the model's guesses quarantined and your reversals flagged
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
 
+### 🔌 Coding Agent Plugins
+
+*Full-featured plugins bundling MCP servers, Agent Skills, and CLIs for Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and Windsurf.*
+
+*   [🎬 Open Capture](plugins/open-capture/) - Zero-dependency screen & browser capture, declarative screenplay demo renderer (smooth zooms, captions, click ripples, two-pass privacy redactions), and Before/After PR stitcher
+
 ### 🛠️ Standalone Apps & Tools
 
 *Standalone web apps, creative tools, browser extensions, and agent playbooks for everyday workflows.*
