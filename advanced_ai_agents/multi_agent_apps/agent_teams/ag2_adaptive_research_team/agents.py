@@ -5,11 +5,11 @@ from typing import Any, Dict, Optional
 from autogen import AssistantAgent
 
 
-DEFAULT_MODEL = "gpt-5-nano"
+DEFAULT_MODEL = "gpt-6-luna"
 
 
-def make_llm_config(api_key: str, model: str = DEFAULT_MODEL, temperature: float = 0.2) -> Dict[str, Any]:
-    return {
+def make_llm_config(api_key: str, model: str = DEFAULT_MODEL, temperature: Optional[float] = None) -> Dict[str, Any]:
+    config: Dict[str, Any] = {
         "config_list": [
             {
                 "api_type": "openai",
@@ -17,8 +17,12 @@ def make_llm_config(api_key: str, model: str = DEFAULT_MODEL, temperature: float
                 "api_key": api_key,
             }
         ],
-        "temperature": temperature,
     }
+    # Reasoning models such as gpt-6-luna may reject a non-default temperature,
+    # so only send one when the caller asks for it.
+    if temperature is not None:
+        config["temperature"] = temperature
+    return config
 
 
 def build_agents(api_key: str, model: str = DEFAULT_MODEL) -> Dict[str, AssistantAgent]:
