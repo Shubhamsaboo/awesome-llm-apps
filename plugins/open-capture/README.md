@@ -18,9 +18,9 @@ Recorded live on **ExcaliFlow** for [PR #1441 (`feat(excaliflow): optional arrow
 
 [![Watch ExcaliFlow PR #1441 demo video rendered by open-capture](./assets/demo-preview.png)](./assets/demo.mp4)
 
-▶ **[Watch full demo video (`assets/demo.mp4`)](./assets/demo.mp4)** · **[See it posted on PR #1441 →](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441#issuecomment-7521812718)**
+▶ **[Watch full demo video (`assets/demo.mp4`)](./assets/demo.mp4)**
 
-### Before (`main`) vs. After (`PR #1441`)
+### Before (`main`) vs. After ([PR #1441](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441#issuecomment-7521812718))
 
 ![ExcaliFlow Before and After comparison stitched by open-capture](./assets/before-after.png)
 
