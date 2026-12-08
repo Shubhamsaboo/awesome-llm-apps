@@ -7,6 +7,7 @@ from urllib.parse import urlparse
 import hashlib
 import base64
 from collections import Counter
+from calendar import monthrange
 
 def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
     """
@@ -115,6 +116,10 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
     
     Use this function when users need to find the time difference between dates,
     calculate age, or determine duration between events.
+
+    The breakdown counts whole calendar months from the earlier date, clipping
+    an anniversary to the last day of a shorter month, then remaining days.
+    Reversed inputs negate every component. Elapsed-time totals remain signed.
     
     Args:
         date1: First date string
@@ -138,11 +143,26 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
         hours = total_seconds // 3600
         minutes = total_seconds // 60
         
-        # Calculate years, months, days breakdown
-        years = days // 365
-        remaining_days = days % 365
-        months = remaining_days // 30
-        remaining_days = remaining_days % 30
+        # Count calendar anniversaries instead of assuming 365-day years and
+        # 30-day months. Compare aware inputs in the earlier date's timezone.
+        sign = -1 if parsed_date2 < parsed_date1 else 1
+        start, end = (parsed_date2, parsed_date1) if sign < 0 else (parsed_date1, parsed_date2)
+        if start.tzinfo is not None:
+            end = end.astimezone(start.tzinfo)
+        elapsed_months = (end.year - start.year) * 12 + end.month - start.month
+
+        def anniversary(months):
+            year, month = divmod(start.year * 12 + start.month - 1 + months, 12)
+            month += 1
+            return start.replace(year=year, month=month,
+                                 day=min(start.day, monthrange(year, month)[1]))
+
+        anchor = anniversary(elapsed_months)
+        if anchor > end:
+            elapsed_months -= 1
+            anchor = anniversary(elapsed_months)
+        years, months = divmod(elapsed_months, 12)
+        remaining_days = (end - anchor).days
         
         return {
             "difference": {
@@ -151,9 +171,9 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
                 "total_minutes": minutes,
                 "total_seconds": total_seconds,
                 "breakdown": {
-                    "years": years,
-                    "months": months,
-                    "days": remaining_days
+                    "years": sign * years,
+                    "months": sign * months,
+                    "days": sign * remaining_days
                 }
             },
             "date1": date1,
