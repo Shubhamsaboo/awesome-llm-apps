@@ -4,12 +4,12 @@
 
 # Open Capture
 
-**Show, don't just tell.**  
-Record apps or browsers, add smooth zooms, captions, click ripples, and two-pass privacy masks, then share demos or Before/After shots in your PRs — 100% local by default.
+**Turn UI changes into review-ready PR demos.**  
+Let your coding agent record what you built, edit it into a crisp demo video or Before/After comparison, and get it ready for your pull request — so reviewers see the change without pulling your branch.
 
 </div>
 
-`open-capture` is an MIT-licensed universal coding-agent plugin, stdio MCP server, Agent Skills pack, and CLI for **Antigravity, Claude Code, Codex, Cursor, Gemini CLI, Windsurf**, or any MCP-capable agent. Zero npm dependencies, zero telemetry.
+`open-capture` is an open-source plugin for **Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and Windsurf**. It records your desktop or browser, zooms into key interactions, speeds past waits, redacts sensitive data, and hands you a local draft to review before anything is posted to a PR.
 
 ## See It in Action
 

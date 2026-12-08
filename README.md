@@ -90,7 +90,7 @@ streamlit run travel_agent.py
 
 *Full-featured plugins bundling MCP servers, Agent Skills, and CLIs for Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and Windsurf.*
 
-*   [🎬 Open Capture](plugins/open-capture/) - Zero-dependency screen & browser capture, declarative screenplay demo renderer (smooth zooms, captions, click ripples, two-pass privacy redactions), and Before/After PR stitcher
+*   [🎬 Open Capture](plugins/open-capture/) - Let your coding agent record UI changes, edit them into crisp demo videos or Before/After comparisons with privacy redactions, and get them ready for your PR
 
 ### 🛠️ Standalone Apps & Tools
 
