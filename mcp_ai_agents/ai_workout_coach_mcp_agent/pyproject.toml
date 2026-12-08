@@ -1,0 +1,20 @@
+[project]
+name = "ai-workout-coach-mcp-agent"
+version = "0.1.0"
+description = "AI workout coach backed by MoveKit's keyless remote MCP exercise catalog with deterministic muscle-balance analysis."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.26.0,<2",
+    "openai>=1.60.0",
+    "python-dotenv>=1.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
