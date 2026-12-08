@@ -106,6 +106,22 @@ def main():
         check("recall bundle contains quiz and log", "SAYBACK" in q and "needle=+1" in q)
         check("recall bundle withholds unread draft text", "Cheap question" not in q)
 
+        run("feed.py", "quit", s, "--log", "needle=-2 final: still stopped at the same passage")
+        state = json.loads((s / "state.json").read_text())
+        check("a later file-mode reaction preserves the original quit point",
+              state["quit_at"] == 2 and "quit at chunk 2" in run("recall.py", s).stdout)
+
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "short.md"
+        draft.write_text("A short piece that fits in one passage.")
+        session = Path(td) / "session"
+        run("feed.py", "start", draft, "--session", session)
+        run("feed.py", "next", session, "--log", "needle=1 the short piece reached its ending here")
+        run("feed.py", "quit", session, "--log", "needle=1 final: the ending was clear and complete")
+        entries = [json.loads(line) for line in (session / "log.jsonl").read_text().splitlines()]
+        check("file-mode final reaction after END belongs to the last passage",
+              entries[-1]["chunk"] == 1 and not entries[-1]["quit"])
+
     # --- feed.py served mode: no-lookahead as mechanism ---------------------
     with tempfile.TemporaryDirectory() as td:
         draft = Path(td) / "d.md"
@@ -143,6 +159,13 @@ def main():
             bad = rd("start", env=dict(os.environ, READER_FEED=addr["base"] + "/notatoken"))
             check("served: an unknown token gets nothing", bad.returncode != 0 and "zebra" not in bad.stdout)
             rd("quit", "--log", "needle=0 final: the end, nothing more to say here")
+            env_b = dict(os.environ, READER_FEED=addr["readers"]["b"])
+            rd("start", env=env_b)
+            rd("quit", "--log", "needle=-2 I am stopping before the second passage", env=env_b)
+            rd("quit", "--log", "needle=-2 final: my reading stopped in passage one", env=env_b)
+            progress = json.loads(rd("progress", "--admin", addr["admin"]).stdout)
+            check("served: later reactions preserve an early stop",
+                  progress["b"]["quit_at"] == 1)
             rd("close", "--admin", addr["admin"])
             time.sleep(0.5)
             check("served: close writes state.json in the layout room.py expects",
@@ -150,6 +173,11 @@ def main():
                   and len(json.loads((run_dir / "a" / "state.json").read_text())["chunks"]) == 2)
             t = rd("transcript", str(run_dir / "a")).stdout
             check("served: transcript reads back from the closed run", "FINAL" in t and "the end" in t)
+            b_state = json.loads((run_dir / "b" / "state.json").read_text())
+            b_entries = [json.loads(line) for line in (run_dir / "b" / "log.jsonl").read_text().splitlines()]
+            check("served: saved stop and reaction retain the observed passage",
+                  b_state["quit_at"] == 1 and b_entries[-1]["chunk"] == 1
+                  and b_entries[-1]["quit"])
         finally:
             srv.kill()
 
