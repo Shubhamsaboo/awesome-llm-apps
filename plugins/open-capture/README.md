@@ -14,11 +14,11 @@ Let your coding agent record what you built, edit it into a crisp demo video or 
 
 ## See It in Action
 
-Below is a real PR demo recorded on **ExcaliFlow** for [`Shubhamsaboo/awesome-llm-apps#1441`](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441) (*optional `yes`/`no` arrow labels on decision branches*) and rendered by `open-capture`:
+Recorded live on **ExcaliFlow** for [PR #1441 (`feat(excaliflow): optional arrow labels`)](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441) and posted as a [live PR demo comment](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441#issuecomment-7521812718):
 
-<video src="./assets/demo.mp4" controls muted playsinline width="100%">
-  <a href="./assets/demo.mp4">Watch ExcaliFlow PR #1441 demo (MP4)</a>
-</video>
+[![Watch ExcaliFlow PR #1441 demo video rendered by open-capture](./assets/demo-preview.png)](./assets/demo.mp4)
+
+▶ **[Watch full demo video (`assets/demo.mp4`)](./assets/demo.mp4)** · **[See it posted on PR #1441 →](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441#issuecomment-7521812718)**
 
 ### Before (`main`) vs. After (`PR #1441`)
 
