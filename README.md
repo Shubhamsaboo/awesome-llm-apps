@@ -206,6 +206,7 @@ streamlit run travel_agent.py
 *   [🌍 AI Travel Planner MCP Agent](mcp_ai_agents/ai_travel_planner_mcp_agent_team) - Itineraries built on live Airbnb and Google Maps data
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Specialist agents, each wired to its own MCP server
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling directly to a remote MCP server
+*   [💼 Tivrin Career & Job Market MCP Agent](mcp_ai_agents/tivrin_career_mcp_agent/) - Zero-auth MCP + OpenAI agent for live job search, visa sponsorship, and salary benchmarks across 21 global markets
 *   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - See what an upgrade breaks, from library docs and GitHub repos over MCP
 *   [✏️ ExcaliFlow MCP App](advanced_llm_apps/excaliflow/) - Interactive hand-drawn animated architecture diagrams rendered directly inside any MCP Apps–compatible client (Claude, ChatGPT, Antigravity, VS Code, etc.)
 

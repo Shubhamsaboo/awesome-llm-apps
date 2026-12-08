@@ -1,0 +1,15 @@
+[project]
+name = "tivrin-career-mcp-agent"
+version = "0.1.0"
+description = "Zero-key career & global job market intelligence agent powered by Tivrin's remote Streamable HTTP MCP server and OpenAI function calling."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=1.28.1,<2",
+    "openai>=1.40.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
