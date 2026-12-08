@@ -13,7 +13,6 @@ from agno.agent import Agent
 from agno.models.openai import OpenAIChat
 from langchain_core.messages import HumanMessage
 from langchain.chains.combine_documents import create_stuff_documents_chain
-from langchain.chains import create_retrieval_chain
 from langchain import hub
 from langgraph.prebuilt import create_react_agent
 from langchain_community.tools import DuckDuckGoSearchRun
@@ -248,10 +247,11 @@ def query_database(db: Qdrant, question: str) -> tuple[str, list]:
                 ("human", "Please provide your answer:"),
             ])
             combine_docs_chain = create_stuff_documents_chain(st.session_state.llm, retrieval_qa_prompt)
-            retrieval_chain = create_retrieval_chain(retriever, combine_docs_chain)
-            
-            response = retrieval_chain.invoke({"input": question})
-            return response['answer'], relevant_docs
+            answer = combine_docs_chain.invoke({
+                "input": question,
+                "context": relevant_docs,
+            })
+            return answer, relevant_docs
         
         raise ValueError("No relevant documents found in database")
 
