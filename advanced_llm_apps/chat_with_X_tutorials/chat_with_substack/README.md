@@ -6,6 +6,10 @@ Streamlit app that allows you to chat with a Substack newsletter using OpenAI's 
 - Ask questions about the content of the Substack newsletter
 - Get accurate answers using OpenAI's API and Embedchain
 
+The newsletter index is reused for questions within the current session. Select
+**Reload newsletter** to fetch updated content. Changing the newsletter URL or
+OpenAI API key creates a separate index.
+
 ### How to get Started?
 
 1. Clone the GitHub repository
