@@ -1,0 +1,19 @@
+{
+  "name": "open-capture",
+  "version": "0.1.0",
+  "description": "Show, don't just tell. Record apps or browsers, add smooth zooms, crisp captions, click ripples, and two-pass privacy masks, then drop polished demos or Before/After shots straight into your PRs — 100% local.",
+  "author": {
+    "name": "Open Capture Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "capture",
+    "demo",
+    "video",
+    "screenshot",
+    "before-after",
+    "code-review",
+    "redaction",
+    "mcp"
+  ]
+}
