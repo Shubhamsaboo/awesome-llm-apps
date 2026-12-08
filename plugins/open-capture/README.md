@@ -56,10 +56,17 @@ ln -s /path/to/open-capture ~/.gemini/config/plugins/open-capture
 
 ### Claude Code
 
+Install straight from GitHub:
+
+```bash
+claude plugin marketplace add Shubhamsaboo/awesome-llm-apps
+claude plugin install open-capture@awesome-llm-apps
+```
+
+Or add the local MCP server directly:
+
 ```bash
 claude mcp add open-capture -- open-capture mcp
-# or load as a plugin (includes skills/):
-claude --plugin-dir /path/to/open-capture
 ```
 
 ### Codex
