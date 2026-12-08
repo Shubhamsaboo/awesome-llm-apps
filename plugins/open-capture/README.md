@@ -4,16 +4,15 @@
 
 # Open Capture
 
-**Turn UI changes into review-ready PR demos.**  
-Let your coding agent record what you built, edit it into a crisp demo video or Before/After comparison, and get it ready for your pull request — so reviewers see the change without pulling your branch.
+**Turn UI changes into review-ready PR demos.**
 
 </div>
+
+Let your coding agent record what you built, edit it into a crisp demo video or Before/After comparison, and get it ready for your pull request — so reviewers see the change without pulling your branch.
 
 `open-capture` is an open-source plugin for **Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and Windsurf**. It records your desktop or browser, zooms into key interactions, speeds past waits, redacts sensitive data, and hands you a local draft to review before anything is posted to a PR.
 
 ## See It in Action
-
-Record the app or UI feature you built and drop a polished demo or Before/After comparison straight into your PR — so reviewers see the change without checking out your branch.
 
 Below is a real PR demo recorded on **ExcaliFlow** for [`Shubhamsaboo/awesome-llm-apps#1441`](https://github.com/Shubhamsaboo/awesome-llm-apps/pull/1441) (*optional `yes`/`no` arrow labels on decision branches*) and rendered by `open-capture`:
 
