@@ -135,6 +135,13 @@ test("splitting preserves punctuation, URLs and numbers in original passages", (
     text.replace(/\s+/g, " ").trim(),
   );
 });
+test("splitting preserves supplementary characters at passage boundaries", () => {
+  const text = "x".repeat(1799) + "🧭" + "y".repeat(1900);
+  const result = splitDocument(text);
+  assert.ok(result.every((block) => block.text.isWellFormed()));
+  assert.equal(result.map((block) => block.text).join(""), text);
+  assert.doesNotThrow(() => validate({ query: "compass", blocks: result }));
+});
 test("asks Jev to select a sentence, and maps it to exact source offsets", () => {
   const blocks = [
     {

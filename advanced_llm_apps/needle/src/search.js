@@ -9,6 +9,11 @@ export function splitDocument(text) {
     while (group.length > 1800) {
       let boundary = group.lastIndexOf(" ", 1800);
       if (boundary < 900) boundary = 1800;
+      if (
+        /[\uD800-\uDBFF]/.test(group[boundary - 1]) &&
+        /[\uDC00-\uDFFF]/.test(group[boundary])
+      )
+        boundary--;
       passages.push(group.slice(0, boundary));
       group = group.slice(boundary).trimStart();
     }
