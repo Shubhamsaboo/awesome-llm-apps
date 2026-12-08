@@ -246,6 +246,13 @@ We welcome contributions! Here's how you can help:
 - **Features**: New thinking methodologies and tools
 - **Documentation**: Tutorials, guides, and examples
 
+### Renderer security
+Model output is untrusted. The window runs with `contextIsolation`, `sandbox` and no
+`nodeIntegration`, and `index.html` has no Node access. It reaches the main process
+only through `window.thinkpathApi.invoke`, which `preload.js` limits to a fixed list
+of IPC channels: add a new channel there when the page needs one. Any model text
+placed in an HTML string must go through `escapeHtml()`. `npm test` checks both.
+
 ## 🙏 **Acknowledgments**
 
 - **Ollama**: For making local LLM deployment accessible

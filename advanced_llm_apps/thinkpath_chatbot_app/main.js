@@ -9,8 +9,12 @@ function createWindow() {
     width: 1200,
     height: 800,
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
+      // The renderer shows model output, so it gets no Node access. preload.js
+      // exposes only the IPC channels index.html calls.
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true
     },
     titleBarStyle: 'hidden',
     frame: false,
