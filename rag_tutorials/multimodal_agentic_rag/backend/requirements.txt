@@ -5,3 +5,4 @@ google-adk>=1.0.0
 python-multipart>=0.0.7
 beautifulsoup4>=4.12.0
 httpx>=0.27.0
+numpy>=1.26.0

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from google import genai
 from google.genai import types
 
@@ -132,8 +133,9 @@ class MultimodalRagStore:
         return self.client
 
     def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
-        self.events.append({"type": event_type, "at": time.time(), **payload})
-        self.events = self.events[-80:]
+        with self._lock:
+            self.events.append({"type": event_type, "at": time.time(), **payload})
+            self.events = self.events[-80:]
 
     def _embed_text(self, text: str, task_prefix: str) -> list[float]:
         content = f"{task_prefix}: {text}"
@@ -221,6 +223,7 @@ class MultimodalRagStore:
 
         means = [sum(row[index] for row in rows) / len(rows) for index in range(self.dimensions)]
         centered = [[row[index] - means[index] for index in range(self.dimensions)] for row in rows]
+        centered_matrix = np.asarray(centered, dtype=np.float64)
         components: list[list[float]] = []
 
         for component_index in range(3):
@@ -232,11 +235,10 @@ class MultimodalRagStore:
             candidate = _normalize(_orthogonalize(candidate, components))
 
             for _ in range(24):
-                scores = [_dot(row, candidate) for row in centered]
-                next_candidate = [0.0] * self.dimensions
-                for score, row in zip(scores, centered):
-                    for index, value in enumerate(row):
-                        next_candidate[index] += score * value
+                # Apply the covariance matrix without materializing a dimensions-
+                # squared matrix or repeating the work in Python for every value.
+                scores = np.einsum("ij,j->i", centered_matrix, candidate)
+                next_candidate = np.einsum("ij,i->j", centered_matrix, scores).tolist()
                 next_candidate = _normalize(_orthogonalize(next_candidate, components))
                 if not any(next_candidate):
                     break
@@ -295,33 +297,33 @@ class MultimodalRagStore:
         }
 
     def add_text_source(self, title: str, text: str, modality: str = "text", seed: bool = False) -> RackSource:
-        with self._lock:
-            source_id = uuid.uuid4().hex[:10]
-            chunks = _chunk_text(text)
-            if not chunks:
-                raise ValueError("Source text is empty.")
+        source_id = uuid.uuid4().hex[:10]
+        chunks = _chunk_text(text)
+        if not chunks:
+            raise ValueError("Source text is empty.")
 
-            source = RackSource(
-                id=source_id,
-                title=title.strip() or f"{modality.title()} source",
+        source = RackSource(
+            id=source_id,
+            title=title.strip() or f"{modality.title()} source",
+            modality=modality,
+            summary=_clean_text(text)[:220],
+            chunks=len(chunks),
+        )
+        pending_chunks = []
+        for index, chunk_text in enumerate(chunks):
+            vector = self._embed_text(chunk_text, "task: retrieval document")
+            chunk = RackChunk(
+                id=f"{source_id}-{index + 1}",
+                source_id=source_id,
+                title=source.title,
                 modality=modality,
-                summary=_clean_text(text)[:220],
-                chunks=len(chunks),
+                text=chunk_text,
+                vector=vector,
+                metadata={"chunk_index": index + 1},
             )
-            pending_chunks = []
-            for index, chunk_text in enumerate(chunks):
-                vector = self._embed_text(chunk_text, "task: retrieval document")
-                chunk = RackChunk(
-                    id=f"{source_id}-{index + 1}",
-                    source_id=source_id,
-                    title=source.title,
-                    modality=modality,
-                    text=chunk_text,
-                    vector=vector,
-                    metadata={"chunk_index": index + 1},
-                )
-                pending_chunks.append(chunk)
+            pending_chunks.append(chunk)
 
+        with self._lock:
             # Publish only after every embedding succeeds, so failed requests
             # cannot leave partial evidence in the retrieval store.
             self.sources.append(source)
@@ -332,42 +334,42 @@ class MultimodalRagStore:
             return source
 
     def add_file_source(self, title: str, data: bytes, mime_type: str, notes: str = "") -> RackSource:
+        modality = self._modality_from_mime(mime_type)
+        source_id = uuid.uuid4().hex[:10]
+        display_text = _clean_text(notes) or f"{title} ({mime_type}) embedded natively in Gemini Embedding 2."
+        media_vector, embedding_path = self._embed_file(data, mime_type, title, display_text)
+        annotation_text = _clean_text(f"{title}. {display_text}")
+        annotation_vector = self._embed_text(annotation_text, "task: retrieval document")
+        vector = _blend_vectors(media_vector, annotation_vector)
+        source = RackSource(
+            id=source_id,
+            title=title.strip() or "Uploaded source",
+            modality=modality,
+            summary=display_text[:220],
+            chunks=1,
+            metadata={
+                "mime_type": mime_type,
+                "bytes": len(data),
+                "embedding_path": embedding_path,
+                "annotation_blended": True,
+            },
+        )
+        chunk = RackChunk(
+            id=f"{source_id}-1",
+            source_id=source_id,
+            title=source.title,
+            modality=modality,
+            text=display_text,
+            vector=vector,
+            metadata={
+                "mime_type": mime_type,
+                "bytes": len(data),
+                "native_multimodal": bool(self.client),
+                "embedding_path": embedding_path,
+                "annotation_blended": True,
+            },
+        )
         with self._lock:
-            modality = self._modality_from_mime(mime_type)
-            source_id = uuid.uuid4().hex[:10]
-            display_text = _clean_text(notes) or f"{title} ({mime_type}) embedded natively in Gemini Embedding 2."
-            media_vector, embedding_path = self._embed_file(data, mime_type, title, display_text)
-            annotation_text = _clean_text(f"{title}. {display_text}")
-            annotation_vector = self._embed_text(annotation_text, "task: retrieval document")
-            vector = _blend_vectors(media_vector, annotation_vector)
-            source = RackSource(
-                id=source_id,
-                title=title.strip() or "Uploaded source",
-                modality=modality,
-                summary=display_text[:220],
-                chunks=1,
-                metadata={
-                    "mime_type": mime_type,
-                    "bytes": len(data),
-                    "embedding_path": embedding_path,
-                    "annotation_blended": True,
-                },
-            )
-            chunk = RackChunk(
-                id=f"{source_id}-1",
-                source_id=source_id,
-                title=source.title,
-                modality=modality,
-                text=display_text,
-                vector=vector,
-                metadata={
-                    "mime_type": mime_type,
-                    "bytes": len(data),
-                    "native_multimodal": bool(self.client),
-                    "embedding_path": embedding_path,
-                    "annotation_blended": True,
-                },
-            )
             self.sources.append(source)
             self.chunks.append(chunk)
             self._emit("source_added", {"source_id": source_id, "title": source.title, "chunks": 1})
@@ -385,8 +387,8 @@ class MultimodalRagStore:
             return True
 
     def search(self, query: str, top_k: int = 6) -> dict[str, Any]:
+        query_vector = self._embed_text(query, "task: question answering | query")
         with self._lock:
-            query_vector = self._embed_text(query, "task: question answering | query")
             query_id = f"query-{uuid.uuid4().hex[:8]}"
             source_vectors = self._source_vectors()
             projections = self._pca_projection({**source_vectors, query_id: query_vector})
