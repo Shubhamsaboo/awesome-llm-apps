@@ -6,7 +6,7 @@ from textwrap import dedent
 from typing import Dict, Iterator, List, Optional, Literal
 
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.db.sqlite import SqliteDb
 from agno.tools.exa import ExaTools
 from agno.utils.log import logger
@@ -23,6 +23,17 @@ if 'OPENAI_API_KEY' not in st.session_state:
 # Set environment variables
 os.environ["EXA_API_KEY"] = st.session_state.EXA_API_KEY
 os.environ["OPENAI_API_KEY"] = st.session_state.OPENAI_API_KEY
+
+# gpt-5 shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.2-sol, only calls
+# tools through the Responses API, and three of the four agents call Exa tools,
+# so every agent uses OpenAIResponses. Set OPENAI_MODEL to use another model.
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+
+
+def get_openai_model_id() -> str:
+    """Model id from OPENAI_MODEL, falling back to the default when unset or blank."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
 
 # Demo mode
 # - set to True to print email to console
@@ -343,7 +354,7 @@ class PersonalisedEmailGenerator(Workflow):
     """)
 
     company_finder: Agent = Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[ExaTools(api_key=os.environ["EXA_API_KEY"])],
         description="Expert at finding companies that match specific criteria using web search",
         instructions=dedent("""\
@@ -371,7 +382,7 @@ class PersonalisedEmailGenerator(Workflow):
     )
 
     contact_finder: Agent = Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[ExaTools(api_key=os.environ["EXA_API_KEY"])],
         description="Expert at finding contact information for decision makers at companies",
         instructions=dedent("""\
@@ -395,7 +406,7 @@ class PersonalisedEmailGenerator(Workflow):
     )
 
     company_researcher: Agent = Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[ExaTools(api_key=os.environ["EXA_API_KEY"])],
         description="Expert at researching company details for personalization",
         instructions=dedent("""\
@@ -421,7 +432,7 @@ class PersonalisedEmailGenerator(Workflow):
     )
 
     email_creator: Agent = Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         description=dedent("""\
             You are writing for a friendly, empathetic 20-year-old sales rep whose
             style is cool, concise, and respectful. Tone is casual yet professional.

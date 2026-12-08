@@ -5,10 +5,89 @@ from agno.team import Team
 from agno.knowledge.knowledge import Knowledge
 from agno.vectordb.qdrant import Qdrant
 from agno.tools.duckduckgo import DuckDuckGoTools
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.knowledge.embedder.openai import OpenAIEmbedder
 import tempfile
 import os
+from typing import Optional
+
+# gpt-5 shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.2-sol, only calls
+# tools through the Responses API, and every agent here uses tools (knowledge
+# search, web search, member delegation), so the models use OpenAIResponses.
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+
+
+def get_openai_model_id() -> str:
+    """Model id from OPENAI_MODEL, falling back to the default when unset or blank."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def build_legal_team(knowledge_base: Knowledge, model_id: Optional[str] = None) -> Team:
+    """Create the three specialist agents and the team lead that coordinates them."""
+    model_id = model_id or get_openai_model_id()
+
+    legal_researcher = Agent(
+        name="Legal Researcher",
+        role="Legal research specialist",
+        model=OpenAIResponses(id=model_id),
+        tools=[DuckDuckGoTools()],
+        knowledge=knowledge_base,
+        search_knowledge=True,
+        instructions=[
+            "Find and cite relevant legal cases and precedents",
+            "Provide detailed research summaries with sources",
+            "Reference specific sections from the uploaded document",
+            "Always search the knowledge base for relevant information"
+        ],
+        debug_mode=True,
+        markdown=True
+    )
+
+    contract_analyst = Agent(
+        name="Contract Analyst",
+        role="Contract analysis specialist",
+        model=OpenAIResponses(id=model_id),
+        knowledge=knowledge_base,
+        search_knowledge=True,
+        instructions=[
+            "Review contracts thoroughly",
+            "Identify key terms and potential issues",
+            "Reference specific clauses from the document"
+        ],
+        markdown=True
+    )
+
+    legal_strategist = Agent(
+        name="Legal Strategist",
+        role="Legal strategy specialist",
+        model=OpenAIResponses(id=model_id),
+        knowledge=knowledge_base,
+        search_knowledge=True,
+        instructions=[
+            "Develop comprehensive legal strategies",
+            "Provide actionable recommendations",
+            "Consider both risks and opportunities"
+        ],
+        markdown=True
+    )
+
+    return Team(
+        name="Legal Team Lead",
+        model=OpenAIResponses(id=model_id),
+        members=[legal_researcher, contract_analyst, legal_strategist],
+        knowledge=knowledge_base,
+        search_knowledge=True,
+        instructions=[
+            "Coordinate analysis between team members",
+            "Provide comprehensive responses",
+            "Ensure all recommendations are properly sourced",
+            "Reference specific parts of the uploaded document",
+            "Always search the knowledge base before delegating tasks"
+        ],
+        debug_mode=True,
+        markdown=True
+    )
+
 
 def init_session_state():
     """Initialize session state variables"""
@@ -82,7 +161,8 @@ def process_document(uploaded_file, vector_db: Qdrant):
         # Add the document to the knowledge base
         with st.spinner('📤 Loading documents into knowledge base...'):
             try:
-                knowledge_base.add_content(path=temp_file_path)
+                # agno 3.x renamed Knowledge.add_content to Knowledge.insert.
+                knowledge_base.insert(path=temp_file_path)
                 st.success("✅ Documents stored successfully!")
             except Exception as e:
                 st.error(f"Error loading documents: {str(e)}")
@@ -164,68 +244,9 @@ def main():
                                 # Add the file to processed files
                                 st.session_state.processed_files.add(uploaded_file.name)
                                 
-                                # Initialize agents
-                                legal_researcher = Agent(
-                                    name="Legal Researcher",
-                                    role="Legal research specialist",
-                                    model=OpenAIChat(id="gpt-5"),
-                                    tools=[DuckDuckGoTools()],
-                                    knowledge=st.session_state.knowledge_base,
-                                    search_knowledge=True,
-                                    instructions=[
-                                        "Find and cite relevant legal cases and precedents",
-                                        "Provide detailed research summaries with sources",
-                                        "Reference specific sections from the uploaded document",
-                                        "Always search the knowledge base for relevant information"
-                                    ],
-                                    debug_mode=True,
-                                    markdown=True
-                                )
-
-                                contract_analyst = Agent(
-                                    name="Contract Analyst",
-                                    role="Contract analysis specialist",
-                                    model=OpenAIChat(id="gpt-5"),
-                                    knowledge=st.session_state.knowledge_base,
-                                    search_knowledge=True,
-                                    instructions=[
-                                        "Review contracts thoroughly",
-                                        "Identify key terms and potential issues",
-                                        "Reference specific clauses from the document"
-                                    ],
-                                    markdown=True
-                                )
-
-                                legal_strategist = Agent(
-                                    name="Legal Strategist", 
-                                    role="Legal strategy specialist",
-                                    model=OpenAIChat(id="gpt-5"),
-                                    knowledge=st.session_state.knowledge_base,
-                                    search_knowledge=True,
-                                    instructions=[
-                                        "Develop comprehensive legal strategies",
-                                        "Provide actionable recommendations",
-                                        "Consider both risks and opportunities"
-                                    ],
-                                    markdown=True
-                                )
-
-                                # Legal Agent Team
-                                st.session_state.legal_team = Team(
-                                    name="Legal Team Lead",
-                                    model=OpenAIChat(id="gpt-5"),
-                                    members=[legal_researcher, contract_analyst, legal_strategist],
-                                    knowledge=st.session_state.knowledge_base,
-                                    search_knowledge=True,
-                                    instructions=[
-                                        "Coordinate analysis between team members",
-                                        "Provide comprehensive responses",
-                                        "Ensure all recommendations are properly sourced",
-                                        "Reference specific parts of the uploaded document",
-                                        "Always search the knowledge base before delegating tasks"
-                                    ],
-                                    debug_mode=True,
-                                    markdown=True
+                                # Initialize the legal agent team
+                                st.session_state.legal_team = build_legal_team(
+                                    st.session_state.knowledge_base
                                 )
                                 
                                 st.success("✅ Document processed and team initialized!")

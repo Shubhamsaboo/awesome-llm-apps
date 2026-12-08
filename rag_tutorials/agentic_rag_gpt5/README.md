@@ -1,13 +1,15 @@
-# 🧠 Agentic RAG with GPT-5
+# 🧠 Agentic RAG with GPT-6.2 Sol
 
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-agentic-rag-with-openai-gpt-5) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-An agentic RAG application built with the Agno framework, featuring GPT-5 and LanceDB for efficient knowledge retrieval and question answering.
+An agentic RAG application built with the Agno framework, featuring OpenAI GPT-6.2 Sol and LanceDB for efficient knowledge retrieval and question answering.
+
+> This tutorial originally used GPT-5, which OpenAI shuts down on Dec 11, 2026. It now defaults to `gpt-6.2-sol`, the replacement OpenAI recommends. The folder keeps its original name so existing links still work.
 
 ## ✨ Features
 
-- **🤖 GPT-5**: Latest OpenAI model for intelligent responses
+- **🤖 GPT-6.2 Sol**: OpenAI model for intelligent responses, configurable with `OPENAI_MODEL`
 - **🗄️ LanceDB**: Lightweight vector database for fast similarity search
 - **🔍 Agentic RAG**: Intelligent retrieval augmented generation
 - **📝 Markdown Formatting**: Beautiful, structured responses
@@ -20,7 +22,7 @@ An agentic RAG application built with the Agno framework, featuring GPT-5 and La
 ### Prerequisites
 
 - Python 3.11+
-- OpenAI API key with GPT-5 access
+- OpenAI API key with access to `gpt-6.2-sol` (or the model you set in `OPENAI_MODEL`)
 
 ### Installation
 
@@ -38,9 +40,11 @@ An agentic RAG application built with the Agno framework, featuring GPT-5 and La
    ```bash
    export OPENAI_API_KEY="your-api-key-here"
    ```
-   Or create a `.env` file:
+   Or copy `.env.example` to `.env` and fill it in:
    ```
    OPENAI_API_KEY=your-api-key-here
+   # Optional, defaults to gpt-6.2-sol
+   OPENAI_MODEL=gpt-6.2-sol
    ```
 
 4. **Run the application**
@@ -69,16 +73,19 @@ An agentic RAG application built with the Agno framework, featuring GPT-5 and La
 - **`UrlKnowledge`**: Manages document loading from URLs
 - **`LanceDb`**: Vector database for efficient similarity search
 - **`OpenAIEmbedder`**: Converts text to embeddings
-- **`OpenAIChat`**: GPT-5-nano model for generating responses
+- **`OpenAIResponses`**: `gpt-6.2-sol` through OpenAI's Responses API, which that model needs for tool calling such as knowledge search
 
 ### Data Flow
 
 1. **Knowledge Loading**: URLs are processed and stored in LanceDB
 2. **Vector Search**: OpenAI embeddings enable semantic search
-3. **Response Generation**: GPT-5-nano processes information and generates answers
+3. **Response Generation**: GPT-6.2 Sol processes information and generates answers
 4. **Streaming Output**: Real-time display of formatted responses
 
 ## 🔧 Configuration
+
+### Model
+- **`OPENAI_MODEL`**: OpenAI model id, default `gpt-6.2-sol`. A blank value falls back to the default.
 
 ### Database Settings
 - **Vector DB**: LanceDB with local storage
@@ -108,3 +115,12 @@ An agentic RAG application built with the Agno framework, featuring GPT-5 and La
 - **Query Input**: Large text area for custom questions
 - **Real-time Streaming**: Live answer generation
 - **Markdown Rendering**: Beautiful formatted responses
+
+## 🧪 Tests
+
+The offline tests stream a real agent run against a fake OpenAI endpoint and check the model id, the endpoint and the knowledge search tool on every request. They need no API key or network:
+
+```bash
+pip install -r requirements.txt pytest
+pytest -v
+```
