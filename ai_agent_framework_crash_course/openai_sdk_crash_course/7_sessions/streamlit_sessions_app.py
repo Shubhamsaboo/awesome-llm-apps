@@ -49,7 +49,7 @@ class SessionManager:
     def __init__(self):
         self.sessions = {}
     
-    def get_session(self, session_id: str, db_file: str = "demo_sessions.db"):
+    def get_session(self, session_id: str, db_file: str = ":memory:"):
         """Get or create a session"""
         if session_id not in self.sessions:
             self.sessions[session_id] = SQLiteSession(session_id, db_file)
@@ -61,16 +61,14 @@ class SessionManager:
             await self.sessions[session_id].clear_session()
             del self.sessions[session_id]
     
-    async def get_session_items(self, session_id: str, limit: int = None):
+    async def get_session_items(self, session_id: str, limit: int = None, db_file: str = ":memory:"):
         """Get conversation items from a session"""
-        if session_id in self.sessions:
-            return await self.sessions[session_id].get_items(limit=limit)
-        return []
+        session = self.get_session(session_id, db_file)
+        return await session.get_items(limit=limit)
     
     async def add_custom_items(self, session_id: str, items: list):
         """Add custom items to a session"""
-        if session_id in self.sessions:
-            await self.sessions[session_id].add_items(items)
+        await self.get_session(session_id).add_items(items)
     
     async def pop_last_item(self, session_id: str):
         """Remove the last item from a session"""
@@ -181,7 +179,7 @@ def render_basic_sessions(agent):
         
         # Show conversation history
         if st.button("📋 Show Conversation", key="show_persistent"):
-            items = asyncio.run(st.session_state.session_manager.get_session_items(session_id))
+            items = asyncio.run(st.session_state.session_manager.get_session_items(session_id, db_file="persistent_demo.db"))
             if items:
                 st.write("**Conversation History:**")
                 for i, item in enumerate(items, 1):
@@ -298,7 +296,7 @@ def render_multi_sessions(support_agent, sales_agent):
                         st.write(f"**Support:** {result.final_output}")
             
             if st.button("📋 Alice's History", key="alice_history"):
-                items = asyncio.run(st.session_state.session_manager.get_session_items(alice_session_id))
+                items = asyncio.run(st.session_state.session_manager.get_session_items(alice_session_id, db_file="multi_user.db"))
                 for item in items:
                     role_emoji = "👩" if item['role'] == 'user' else "🛠️"
                     st.write(f"{role_emoji} **{item['role'].title()}:** {item['content']}")
@@ -318,7 +316,7 @@ def render_multi_sessions(support_agent, sales_agent):
                         st.write(f"**Support:** {result.final_output}")
             
             if st.button("📋 Bob's History", key="bob_history"):
-                items = asyncio.run(st.session_state.session_manager.get_session_items(bob_session_id))
+                items = asyncio.run(st.session_state.session_manager.get_session_items(bob_session_id, db_file="multi_user.db"))
                 for item in items:
                     role_emoji = "👨" if item['role'] == 'user' else "🛠️"
                     st.write(f"{role_emoji} **{item['role'].title()}:** {item['content']}")
@@ -383,7 +381,7 @@ def render_multi_sessions(support_agent, sales_agent):
         
         # Show shared conversation history
         if st.button("📋 Show Shared Conversation"):
-            items = asyncio.run(st.session_state.session_manager.get_session_items(shared_session_id))
+            items = asyncio.run(st.session_state.session_manager.get_session_items(shared_session_id, db_file="shared.db"))
             if items:
                 st.write("**Shared Conversation History:**")
                 for i, item in enumerate(items, 1):
