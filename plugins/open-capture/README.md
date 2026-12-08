@@ -10,7 +10,7 @@
 
 Let your coding agent record what you built, edit it into a crisp demo video or Before/After comparison, and get it ready for your pull request — so reviewers see the change without pulling your branch.
 
-`open-capture` is an open-source plugin for **Antigravity, Claude Code, Codex, Cursor, Gemini CLI, and Windsurf**. It records your desktop or browser, zooms into key interactions, speeds past waits, redacts sensitive data, and hands you a local draft to review before anything is posted to a PR.
+`open-capture` is an open-source plugin for **Antigravity, Claude Code, Codex, and Cursor** (plus any MCP-capable coding agent). It records your desktop or browser, zooms into key interactions, speeds past waits, redacts sensitive data, and hands you a local draft to review before anything is posted to a PR.
 
 ## See It in Action
 
@@ -68,7 +68,7 @@ claude --plugin-dir /path/to/open-capture
 codex mcp add open-capture -- open-capture mcp
 ```
 
-### Cursor, Gemini CLI, Windsurf, or Any MCP Client
+### Cursor or Any MCP Client
 
 ```json
 {
