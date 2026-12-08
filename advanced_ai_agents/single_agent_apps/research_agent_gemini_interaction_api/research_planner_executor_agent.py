@@ -72,7 +72,7 @@ if st.session_state.plan_text:
     if st.button("🚀 Start Deep Research", type="primary", disabled=not selected):
         with st.spinner("Researching (2-5 min)..."):
             try:
-                i = client.interactions.create(agent="deep-research-pro-preview-12-2025", input=f"Research these tasks thoroughly with sources:\n\n" + "\n\n".join(selected), previous_interaction_id=st.session_state.plan_id, background=True, store=True)
+                i = client.interactions.create(agent="deep-research-preview-04-2026", input=f"Research these tasks thoroughly with sources:\n\n" + "\n\n".join(selected), previous_interaction_id=st.session_state.plan_id, background=True, store=True)
                 i = wait_for_completion(client, i.id)
                 st.session_state.research_id, st.session_state.research_text = i.id, get_text(i.outputs) or f"Status: {i.status}"
                 st.rerun()
@@ -86,14 +86,14 @@ if st.session_state.research_id:
     if st.button("📊 Generate Executive Report", type="primary"):
         with st.spinner("Synthesizing report..."):
             try:
-                i = client.interactions.create(model="gemini-3-pro-preview", input=f"Create executive report with Summary, Findings, Recommendations, Risks:\n\n{st.session_state.research_text}", previous_interaction_id=st.session_state.research_id, store=True)
+                i = client.interactions.create(model="gemini-3.1-pro-preview", input=f"Create executive report with Summary, Findings, Recommendations, Risks:\n\n{st.session_state.research_text}", previous_interaction_id=st.session_state.research_id, store=True)
                 st.session_state.synthesis_text = get_text(i.outputs)
             except Exception as e: st.error(f"Error: {e}"); st.stop()
         
         with st.spinner("Creating TL;DR infographic..."):
             try:
                 response = client.models.generate_content(
-                    model="gemini-3-pro-image-preview",
+                    model="gemini-3-pro-image",
                     contents=f"Create a whiteboard summary infographic for the following: {st.session_state.synthesis_text}"
                 )
                 for part in response.candidates[0].content.parts:

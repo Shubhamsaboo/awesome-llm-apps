@@ -163,7 +163,7 @@ Generate a visually compelling infographic that sales reps can share with prospe
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-pro-image-preview",
+            model="gemini-3-pro-image",
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_modalities=["TEXT", "IMAGE"]

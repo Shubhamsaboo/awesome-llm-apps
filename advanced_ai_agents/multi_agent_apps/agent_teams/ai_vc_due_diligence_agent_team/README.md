@@ -143,7 +143,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | `generate_financial_chart` |
 | Input | `{company_info}`, `{market_analysis}` |
 | Output Key | `financial_model` |
@@ -171,7 +171,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (extended reasoning) |
 | Input | `{company_info}`, `{market_analysis}`, `{financial_model}` |
 | Output Key | `risk_assessment` |
@@ -201,7 +201,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None |
 | Input | All previous stages |
 | Output Key | `investor_memo` |
@@ -250,7 +250,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 | Property | Value |
 |----------|-------|
 | Model | `gemini-3-flash-preview` |
-| Tools | `generate_infographic` (uses `gemini-3-pro-image-preview`) |
+| Tools | `generate_infographic` (uses `gemini-3-pro-image`) |
 | Input | `{investor_memo}` |
 | Output Key | `infographic_result` |
 
@@ -315,12 +315,12 @@ outputs/
 |-------|-------|-----|
 | CompanyResearch | `gemini-3-flash-preview` | Fast web search |
 | MarketAnalysis | `gemini-3-flash-preview` | Fast web search |
-| FinancialModeling | `gemini-3-pro-preview` | Complex calculations |
-| RiskAssessment | `gemini-3-pro-preview` | Deep reasoning |
-| InvestorMemo | `gemini-3-pro-preview` | Synthesis quality |
+| FinancialModeling | `gemini-3.1-pro-preview` | Complex calculations |
+| RiskAssessment | `gemini-3.1-pro-preview` | Deep reasoning |
+| InvestorMemo | `gemini-3.1-pro-preview` | Synthesis quality |
 | ReportGenerator | `gemini-3-flash-preview` | Fast HTML generation |
 | InfographicGenerator | `gemini-3-flash-preview` | Orchestration |
-| Infographic Tool | `gemini-3-pro-image-preview` | Image generation |
+| Infographic Tool | `gemini-3-pro-image` | Image generation |
 
 ---
 

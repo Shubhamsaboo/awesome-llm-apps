@@ -46,9 +46,9 @@ User Goal
 | Component | Technology |
 |-----------|-----------|
 | **Planning Model** | `gemini-3-flash-preview` |
-| **Research Agent** | `deep-research-pro-preview-12-2025` |
-| **Synthesis Model** | `gemini-3-pro-preview` |
-| **Infographic Model** | `gemini-3-pro-image-preview` |
+| **Research Agent** | `deep-research-preview-04-2026` |
+| **Synthesis Model** | `gemini-3.1-pro-preview` |
+| **Infographic Model** | `gemini-3-pro-image` |
 | **UI Framework** | Streamlit |
 | **Python SDK** | `google-genai` |
 
