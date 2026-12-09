@@ -295,14 +295,24 @@ def get_graph(retriever_tool):
     return graph
 
 def generate_message(graph, inputs):
-    generated_message = ""
+    final_message = None
+    # The agent can finish directly, including after a query rewrite. Read the
+    # completed state instead of requiring the retrieval-only generate node.
+    for state in graph.stream(inputs, stream_mode="values"):
+        if state.get("messages"):
+            final_message = state["messages"][-1]
 
-    for output in graph.stream(inputs):
-        for key, value in output.items():
-            if key == "generate" and isinstance(value, dict):
-                generated_message = value.get("messages", [""])[0]
-    
-    return generated_message
+    if final_message is None:
+        return ""
+    content = final_message.content
+    if isinstance(content, str):
+        return content
+    return "".join(
+        block if isinstance(block, str) else block.get("text", "")
+        for block in content
+        if isinstance(block, str)
+        or (isinstance(block, dict) and block.get("type") == "text")
+    )
 
 def add_documents_to_qdrant(url, db):
     try:
