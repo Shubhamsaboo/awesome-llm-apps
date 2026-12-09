@@ -31,7 +31,10 @@ def brief_for_release(tmp_path, monkeypatch, *, version="2.31.0", title="", note
     ("title", "notes"),
     [
         ("Requests 2.31.0", "This release was yanked after a packaging failure."),
+        ("Requests 2.31.0", "This release has been yanked after a packaging failure."),
         ("Withdrawn release", "Use a replacement release."),
+        ("Requests 2.31.0 — withdrawn", "Use a replacement release."),
+        ("Requests 2.31.0 — yanked", "Use a replacement release."),
         ("Requests 2.31.0", "Do not use this release."),
     ],
 )
@@ -63,7 +66,7 @@ def test_older_withdrawn_version_stays_filtered(tmp_path, monkeypatch):
     assert result["releases"] == []
 
 
-def test_withdrawal_guidance_takes_precedence_over_upgrade_guidance(tmp_path, monkeypatch):
+def test_security_guidance_keeps_its_existing_precedence(tmp_path, monkeypatch):
     result = brief_for_release(
         tmp_path,
         monkeypatch,
@@ -73,5 +76,34 @@ def test_withdrawal_guidance_takes_precedence_over_upgrade_guidance(tmp_path, mo
 
     release = result["releases"][0]
     assert {"yanked release", "security fix", "breaking change"} <= set(release["reasons"])
-    assert release["why_you_care"].startswith("Avoid the affected requests release")
-    assert "patch promptly" not in result["text"]
+    assert release["why_you_care"].startswith("requests fixes a security risk")
+    assert "patch promptly" in result["text"]
+
+
+def test_security_replacement_is_not_reported_as_a_release_to_avoid(tmp_path, monkeypatch):
+    result = brief_for_release(
+        tmp_path,
+        monkeypatch,
+        version="2.32.0",
+        notes=(
+            "Security fix for CVE-2024-35195. Replaces 2.31.0.post1, "
+            "which was yanked after a packaging error."
+        ),
+    )
+
+    assert len(result["releases"]) == 1
+    assert result["releases"][0]["why_you_care"].startswith("requests fixes a security risk")
+    assert "patch promptly" in result["text"]
+    assert "Avoid the affected requests release" not in result["html"]
+
+
+def test_current_version_reference_to_an_earlier_yank_stays_filtered(tmp_path, monkeypatch):
+    result = brief_for_release(
+        tmp_path,
+        monkeypatch,
+        notes="Fixes the import regression in 2.30.1, which was yanked.",
+    )
+
+    assert result["releases"] == []
+    assert "Avoid the affected requests release" not in result["text"]
+    assert "Avoid the affected requests release" not in result["html"]
