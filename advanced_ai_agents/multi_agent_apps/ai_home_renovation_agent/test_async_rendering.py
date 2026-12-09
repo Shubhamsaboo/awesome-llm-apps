@@ -56,11 +56,10 @@ def test_rendering_keeps_model_io_responsive_and_closes_clients(monkeypatch, edi
             progress_during_io.append(await asyncio.to_thread(progressed.wait, 1))
             return response(request)
 
-        sync_http = httpx.Client(transport=httpx.MockTransport(handle_sync))
-        async_http = httpx.AsyncClient(transport=httpx.MockTransport(handle_async))
         client = genai.Client(api_key="offline-test-key", http_options=types.HttpOptions(
-            base_url="https://example.invalid", httpx_client=sync_http,
-            httpx_async_client=async_http,
+            base_url="https://example.invalid",
+            client_args={"transport": httpx.MockTransport(handle_sync)},
+            async_client_args={"transport": httpx.MockTransport(handle_async)},
         ))
         close_async = AsyncMock(wraps=client.aio.aclose)
         close_sync = Mock(wraps=client.close)
@@ -113,8 +112,7 @@ def test_rendering_keeps_model_io_responsive_and_closes_clients(monkeypatch, edi
             close_async.assert_awaited_once()
             close_sync.assert_called_once()
         finally:
-            # The SDK deliberately leaves caller-supplied HTTP clients owned here.
-            sync_http.close()
-            await async_http.aclose()
+            await client.aio.aclose()
+            client.close()
 
     asyncio.run(run())
