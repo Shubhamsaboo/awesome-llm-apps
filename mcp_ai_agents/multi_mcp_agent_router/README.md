@@ -75,6 +75,11 @@ AGENTS["my_agent"] = Agent(
 )
 ```
 
+Tool discovery follows each server's paginated tool list. Tool names must be unique
+across all servers assigned to an agent; duplicate names fail during connection setup
+so a call cannot silently reach the wrong server. A repeated pagination cursor also
+fails setup, and opened connections are closed before the error is returned.
+
 ## Credits
 
 Inspired by cadre-ai/Agent Forge — a production multi-agent framework for Claude Code with 17 specialized agents, persistent memory, and desktop automation.
