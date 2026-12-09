@@ -1,3 +1,4 @@
+import io
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,18 @@ from adapters.medium import fetch_medium_blogs
 
 
 class FeedEntryTests(unittest.TestCase):
+    def test_path_like_response_body_is_never_opened_as_a_local_file(self):
+        local_feed = b'<rss version="2.0"><channel><item><title>Local file</title><link>https://example.com/local</link></item></channel></rss>'
+        response = httpx.Response(
+            200, content=b"/offline/feed.xml",
+            request=httpx.Request("GET", "https://example.com/feed"),
+        )
+        with patch("adapters.medium.FEEDS", ["https://example.com/feed"]), \
+             patch("httpx.get", return_value=response), \
+             patch("feedparser.api.open", return_value=io.BytesIO(local_feed), create=True) as open_file:
+            self.assertEqual(fetch_medium_blogs(), [])
+        open_file.assert_not_called()
+
     def test_downloaded_feed_is_passed_as_a_byte_stream(self):
         body = b'<rss version="2.0"><channel><item><title>Streamed</title><link>https://example.com/article</link></item></channel></rss>'
         response = httpx.Response(200, content=body, request=httpx.Request("GET", "https://example.com/feed"))
