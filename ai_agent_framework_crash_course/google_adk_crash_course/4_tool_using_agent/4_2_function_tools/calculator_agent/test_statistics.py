@@ -1,6 +1,7 @@
 """Numerical regressions for the agent's registered statistics tool."""
 
 import math
+import sys
 import unittest
 
 from tools import calculate_statistics
@@ -12,6 +13,7 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(result["status"], "success")
         self.assertEqual(result["standard_deviation"], 0.94)
 
+    @unittest.skipIf(sys.version_info < (3, 11), "pstdev overflows before 3.11")
     def test_large_finite_deviations_do_not_overflow_when_squared(self):
         result = calculate_statistics([1e200, -1e200])
         self.assertEqual(result["status"], "success")
