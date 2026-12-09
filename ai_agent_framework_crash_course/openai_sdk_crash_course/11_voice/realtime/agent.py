@@ -1,6 +1,9 @@
 import asyncio
+import os
+
 from agents import function_tool
 from agents.realtime import RealtimeAgent, RealtimeRunner, realtime_handoff
+from dotenv import load_dotenv
 
 """
 Basic realtime voice agent example using OpenAI's Realtime API.
@@ -15,6 +18,24 @@ Core Components:
 3. RealtimeSession - Single conversation session
 4. Event handling - Process audio, transcripts, and tool calls
 """
+
+DEFAULT_REALTIME_MODEL = "gpt-realtime-2.1"
+
+
+def get_realtime_model_settings():
+    return {
+        "model_name": os.getenv("OPENAI_REALTIME_MODEL", DEFAULT_REALTIME_MODEL),
+        "voice": "alloy",
+        "modalities": ["text", "audio"],
+        "input_audio_transcription": {
+            "model": "gpt-transcribe"
+        },
+        "turn_detection": {
+            "type": "server_vad",
+            "threshold": 0.5,
+            "silence_duration_ms": 200
+        }
+    }
 
 # Basic function tool
 @function_tool
@@ -41,12 +62,16 @@ agent = RealtimeAgent(
     instructions="You are a helpful voice assistant. Keep responses brief and conversational.",
     tools=[get_weather, book_appointment],
     handoffs=[
-        realtime_handoff(billing_agent, tool_description="Transfer to billing support")
+        realtime_handoff(
+            billing_agent,
+            tool_description_override="Transfer to billing support",
+        )
     ]
 )
 
 async def main():
     """Basic realtime session example"""
+    load_dotenv()
     
     print("🎙️ Basic Realtime Voice Agent")
     print("=" * 40)
@@ -55,19 +80,7 @@ async def main():
     runner = RealtimeRunner(
         starting_agent=agent,
         config={
-            "model_settings": {
-                "model_name": "gpt-4o-realtime-preview",
-                "voice": "alloy",
-                "modalities": ["text", "audio"],
-                "input_audio_transcription": {
-                    "model": "whisper-1"
-                },
-                "turn_detection": {
-                    "type": "server_vad",
-                    "threshold": 0.5,
-                    "silence_duration_ms": 200
-                }
-            }
+            "model_settings": get_realtime_model_settings()
         }
     )
     

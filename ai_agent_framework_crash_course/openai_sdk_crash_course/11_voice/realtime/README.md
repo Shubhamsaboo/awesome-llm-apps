@@ -130,7 +130,7 @@ runner = RealtimeRunner(
     starting_agent=agent,
     config={
         "model_settings": {
-            "model_name": "gpt-4o-realtime-preview",
+            "model_name": "gpt-realtime-2.1",
             "voice": "alloy",
             "modalities": ["text", "audio"]
         }
@@ -206,7 +206,7 @@ Based on the [guide documentation](https://openai.github.io/openai-agents-python
 
 ### **API Requirements**
 - **OpenAI API Key**: Required for Realtime API access
-- **Model Access**: Access to `gpt-4o-realtime-preview` model
+- **Model Access**: Access to `gpt-realtime-2.1` model
 - **WebSocket Support**: Stable internet connection for persistent connections
 
 ### **System Requirements**
@@ -219,7 +219,7 @@ Based on the [guide documentation](https://openai.github.io/openai-agents-python
 ### **Model Settings**
 ```python
 "model_settings": {
-    "model_name": "gpt-4o-realtime-preview",  # Realtime model
+    "model_name": "gpt-realtime-2.1",          # Realtime model
     "voice": "alloy",                         # Voice selection
     "modalities": ["text", "audio"],          # Supported modalities
     "input_audio_format": "pcm16",           # Audio input format
@@ -240,7 +240,7 @@ Based on the [guide documentation](https://openai.github.io/openai-agents-python
 ### **Transcription Configuration**
 ```python
 "input_audio_transcription": {
-    "model": "whisper-1",           # Transcription model
+    "model": "gpt-transcribe",       # Transcription model
     "language": "en",               # Language preference
     "prompt": "Custom prompt..."    # Domain-specific terms
 }
@@ -317,7 +317,7 @@ As noted in the [official documentation](https://openai.github.io/openai-agents-
 - **Audio Quality**: Verify microphone settings and audio formats
 - **Event Processing**: Monitor event handling performance and errors
 - **Guardrail Performance**: Optimize debounce settings for real-time requirements
-- **Model Access**: Ensure access to `gpt-4o-realtime-preview` model
+- **Model Access**: Ensure access to `gpt-realtime-2.1` model
 
 ### **Debug Strategies**
 - **Event Logging**: Enable comprehensive event debugging
