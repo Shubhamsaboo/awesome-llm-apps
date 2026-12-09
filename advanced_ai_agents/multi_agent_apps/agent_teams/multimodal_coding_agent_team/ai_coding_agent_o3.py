@@ -12,6 +12,9 @@ from io import BytesIO
 import base64
 from pathlib import Path
 
+# Gemini model for the vision agent (override with the GEMINI_MODEL env var)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
 def initialize_session_state() -> None:
     if 'openai_key' not in st.session_state:
         st.session_state.openai_key = ''
@@ -37,7 +40,7 @@ def setup_sidebar() -> None:
 
 def create_agents() -> tuple[Agent, Agent, Agent]:
     vision_agent = Agent(
-        model=Gemini(id="gemini-2.0-flash", api_key=st.session_state.gemini_key),
+        model=Gemini(id=GEMINI_MODEL, api_key=st.session_state.gemini_key),
         markdown=True,
     )
 
