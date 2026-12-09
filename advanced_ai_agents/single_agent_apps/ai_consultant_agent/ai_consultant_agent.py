@@ -14,7 +14,7 @@ from google.adk.runners import Runner
 
 
 # Define constants for the agent configuration
-MODEL_ID = "gemini-2.5-flash"
+MODEL_ID = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 APP_NAME = "ai_consultant_agent"
 USER_ID = "consultant-user"
 SESSION_ID = "consultant-session"
