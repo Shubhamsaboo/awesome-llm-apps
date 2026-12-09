@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+import feedparser
 import httpx
 
 from adapters.arxiv import fetch_arxiv_papers
@@ -8,6 +9,25 @@ from adapters.medium import fetch_medium_blogs
 
 
 class FeedEntryTests(unittest.TestCase):
+    def test_downloaded_feed_is_passed_as_a_byte_stream(self):
+        body = b'<rss version="2.0"><channel><item><title>Streamed</title><link>https://example.com/article</link></item></channel></rss>'
+        response = httpx.Response(200, content=body, request=httpx.Request("GET", "https://example.com/feed"))
+        parse = feedparser.parse
+
+        def parse_stream(source, **kwargs):
+            self.assertTrue(callable(getattr(source, "read", None)))
+            self.assertEqual(source.read(), body)
+            source.seek(0)
+            return parse(source, **kwargs)
+
+        with patch("adapters.medium.FEEDS", ["https://example.com/feed"]), \
+             patch("httpx.get", return_value=response), \
+             patch("feedparser.parse", side_effect=parse_stream) as parser, \
+             patch("feedparser.http.get", side_effect=AssertionError("unbounded feed download")):
+            signals = fetch_medium_blogs()
+        parser.assert_called_once()
+        self.assertEqual([signal["title"] for signal in signals], ["Streamed"])
+
     def test_feed_timeout_does_not_discard_the_next_feed(self):
         xml = '<rss version="2.0"><channel><item><title>Recovered</title><link>https://example.com/article</link></item></channel></rss>'
         response = httpx.Response(200, text=xml, request=httpx.Request("GET", "https://example.com/healthy"))
