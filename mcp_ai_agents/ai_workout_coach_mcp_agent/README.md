@@ -1,6 +1,6 @@
 # AI Workout Coach MCP Agent
 
-An AI workout coach backed by [MoveKit's keyless remote MCP server](https://movekit.com/mcp/catalog) (697 looping 3D H.264 MP4 exercises, muscle taxonomy, equipment tags, and form cues) combined with deterministic muscle-balance verification.
+An AI workout coach backed by [MoveKit's keyless remote MCP server](https://movekit.com/mcp/catalog) (hundreds of looping 3D H.264 MP4 exercises from MoveKit's growing catalog, muscle taxonomy, equipment tags, and form cues) combined with deterministic muscle-balance verification.
 
 No MoveKit API key or account is required. You can list tools, audit an existing routine, or generate a balanced workout split immediately with `--no-llm`, or pass a natural-language prompt with `OPENAI_API_KEY` to let the model plan and verify routines over live MCP tools.
 
