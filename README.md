@@ -152,6 +152,7 @@ streamlit run travel_agent.py
 
 *   [📰 Always-on Hacker News Briefing Agent](always_on_agents/always_on_hn_briefing_agent/) - A scheduled scout that ships a ranked daily brief to Slack or email
 *   [📡 Release Radar Agent](always_on_agents/release_radar_agent/) - Watches dependency releases and briefs you on breaking, deprecated, security, and major-version changes
+*   [🚨 AI SRE Incident Triage Agent](always_on_agents/ai_sre_incident_triage_agent/) - Webhook-driven on-call triage agent with SSRF-safe probes, commit correlation, and `$0`-idle HITL rollback approvals (TypeScript, built with [FastAgent](https://github.com/fastagent-sh/fastagent))
 
 ### 🤝 Multi-agent Teams
 

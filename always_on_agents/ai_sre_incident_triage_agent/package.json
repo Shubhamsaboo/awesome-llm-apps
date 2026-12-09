@@ -1,0 +1,25 @@
+{
+  "name": "ai-sre-incident-triage-agent",
+  "version": "0.1.0",
+  "description": "Always-on, webhook-driven AI SRE incident triage agent with isolated health probing, GitHub commit correlation, and human-in-the-loop rollback approvals.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "scripts": {
+    "dev": "fastagent dev",
+    "build": "fastagent build",
+    "start": "fastagent build && fastagent start",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "@fastagent-sh/client": "^0.43.1",
+    "@fastagent-sh/fastagent": "^0.43.1"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}
