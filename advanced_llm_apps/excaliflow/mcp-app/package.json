@@ -8,7 +8,7 @@
     "postinstall": "node build-app.mjs",
     "build": "node build-app.mjs",
     "start": "node server.mjs",
-    "verify": "node verify-mcp.mjs",
+    "verify": "node verify-mcp.mjs && node --test test-element-identities.mjs",
     "install-antigravity": "node plugin/install-antigravity.mjs",
     "uninstall-antigravity": "node plugin/install-antigravity.mjs --uninstall",
     "print-config": "node plugin/install-antigravity.mjs --print-config"
