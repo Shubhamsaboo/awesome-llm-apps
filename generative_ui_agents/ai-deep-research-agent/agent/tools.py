@@ -60,12 +60,12 @@ def _context_search(query: str, max_results: int) -> list[dict[str, Any]]:
             max_retries=0,
             http_client=_ContextHttpClient(follow_redirects=False),
         ) as client:
-            data = client.web.search(
+            data = client.web.with_raw_response.search(
                 query=query.strip(),
                 num_results=max_results,
                 highlights_options={"enabled": True, "max_characters": 3000},
                 timeout_opts={"milliseconds": 15000, "behavior": "fail"},
-            ).model_dump(warnings=False)
+            ).json()
     except APIStatusError as error:
         return failed(f"Context.dev search failed (HTTP {error.status_code})")
     except Exception:
@@ -75,7 +75,7 @@ def _context_search(query: str, max_results: int) -> list[dict[str, Any]]:
 
     if (
         not isinstance(data, dict)
-        or (data.get("partial") is not None and data["partial"] is not False)
+        or ("partial" in data and data["partial"] is not False)
         or not isinstance(data.get("results"), list)
     ):
         return failed("Context.dev returned incomplete or invalid search results")
