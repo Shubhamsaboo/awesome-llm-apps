@@ -1,8 +1,7 @@
 """
-Tavily-based Tools for Deep Research Agent
+Web search tools for Deep Research Agent
 
-Provides web search with content using the Tavily API.
-The search returns full page content, eliminating the need for separate scraping.
+Uses Tavily by default, with an optional Context.dev provider for search Highlights.
 
 The research() tool wraps an internal Deep Agent that runs in a separate thread
 to prevent subagent text from leaking to the frontend via LangChain callback propagation.
@@ -15,6 +14,114 @@ from threading import Lock
 from langchain_core.tools import tool
 from langchain_core.messages import AIMessage, HumanMessage
 from tavily import TavilyClient
+from context.dev import APIStatusError, ContextDev, DefaultHttpxClient
+from urllib.parse import urlsplit
+
+
+def selected_search_provider() -> str:
+    provider = os.environ.get("WEB_SEARCH_PROVIDER", "tavily").strip().lower()
+    if provider not in {"tavily", "context"}:
+        raise ValueError("WEB_SEARCH_PROVIDER must be tavily or context")
+    return provider
+
+
+class _ContextHttpClient(DefaultHttpxClient):
+    def send(self, *args, **kwargs):
+        # Remove transport diagnostics before the SDK can log a credential-bearing traceback.
+        try:
+            response = super().send(*args, **kwargs)
+        except Exception:
+            response = None
+        if response is None:
+            raise ConnectionError("Context.dev request failed")
+        return response
+
+
+def _context_search(query: str, max_results: int) -> list[dict[str, Any]]:
+    def failed(message):
+        return [{"error": message, "query": query}]
+
+    key = os.environ.get("CONTEXT_DEV_API_KEY", "").strip()
+    if not key:
+        return failed("CONTEXT_DEV_API_KEY not set")
+    if not query.strip() or len(query.strip()) > 500:
+        return failed("Context.dev search queries must contain 1–500 characters")
+    if (
+        isinstance(max_results, bool)
+        or not isinstance(max_results, int)
+        or not 1 <= max_results <= 100
+    ):
+        return failed("Context.dev max_results must be an integer between 1 and 100")
+    try:
+        with ContextDev(
+            api_key=key,
+            base_url="https://api.context.dev/v1",
+            timeout=20.0,
+            max_retries=0,
+            http_client=_ContextHttpClient(follow_redirects=False),
+        ) as client:
+            data = client.web.search(
+                query=query.strip(),
+                num_results=max_results,
+                highlights_options={"enabled": True, "max_characters": 3000},
+                timeout_opts={"milliseconds": 15000, "behavior": "fail"},
+            ).model_dump(warnings=False)
+    except APIStatusError as error:
+        return failed(f"Context.dev search failed (HTTP {error.status_code})")
+    except Exception:
+        return failed(
+            "Context.dev search failed; check the connection and provider configuration"
+        )
+
+    if (
+        not isinstance(data, dict)
+        or (data.get("partial") is not None and data["partial"] is not False)
+        or not isinstance(data.get("results"), list)
+    ):
+        return failed("Context.dev returned incomplete or invalid search results")
+    sources = []
+    for row in data["results"]:
+        if not isinstance(row, dict) or not isinstance(row.get("url"), str):
+            continue
+        try:
+            url = urlsplit(row["url"])
+            readable = (
+                url.scheme in {"https", "http"}
+                and url.hostname
+                and not (url.username or url.password)
+            )
+        except ValueError:
+            readable = False
+        if not readable:
+            continue
+        highlights = row.get("highlights")
+        passages = (
+            highlights.get("highlights")
+            if isinstance(highlights, dict) and highlights.get("code") == "SUCCESS"
+            else None
+        )
+        content = (
+            "\n".join(passages).strip()
+            if isinstance(passages, list) and all(isinstance(x, str) for x in passages)
+            else ""
+        )
+        if not content:
+            content = (
+                row.get("description")
+                if isinstance(row.get("description"), str)
+                else ""
+            )
+        if content.strip():
+            sources.append(
+                {
+                    "url": row["url"],
+                    "title": (
+                        row.get("title") if isinstance(row.get("title"), str) else ""
+                    ),
+                    "content": content[:3000],
+                }
+            )
+    return sources[:max_results]
 
 
 def _do_internet_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
@@ -27,6 +134,13 @@ def _do_internet_search(query: str, max_results: int = 5) -> list[dict[str, Any]
     Returns:
         List of dicts with url, title, and content for each result
     """
+    try:
+        provider = selected_search_provider()
+    except ValueError as error:
+        return [{"error": str(error), "query": query}]
+    if provider == "context":
+        return _context_search(query, max_results)
+
     print(f"[TOOL] internet_search: query='{query}', max_results={max_results}")
 
     try:
@@ -81,7 +195,7 @@ def internet_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
     """Search the web and return results with content.
 
     Use this tool to find relevant web pages about a topic.
-    Returns search results including the page content for analysis.
+    Returns source URLs and bounded search excerpts for analysis.
 
     Args:
         query: The search query string

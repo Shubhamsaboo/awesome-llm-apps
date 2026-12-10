@@ -11,7 +11,7 @@ https://github.com/user-attachments/assets/68d5729f-91f9-4fd9-a579-cd1a8f4aad8d
 - Node.js 18+
 - Python 3.12+
 - [OpenAI API Key](https://platform.openai.com/api-keys)
-- [Tavily API Key](https://app.tavily.com/home)
+- [Tavily API Key](https://app.tavily.com/home), or a Context.dev key when selecting Context
 - [uv](https://docs.astral.sh/uv/) (or pip) for Python deps
 
 ## Getting Started
@@ -40,7 +40,7 @@ pip install -e .
 cd ..
 ```
 
-3. Copy `.env.example` to `.env` in both the root and `agent/` directories, then fill in `OPENAI_API_KEY` and `TAVILY_API_KEY`.
+3. Copy `.env.example` to `.env` in both the root and `agent/` directories, then fill in `OPENAI_API_KEY` and `TAVILY_API_KEY`. To use Context.dev instead, set `WEB_SEARCH_PROVIDER=context` and `CONTEXT_DEV_API_KEY` in the backend environment; a Tavily key is then unnecessary. Context returns query-relevant Highlights with source URLs, uses Context credits and accepts queries up to 500 characters. Partial or failed searches remain failed source cards rather than switching providers.
 
 4. Start the agent (terminal 1):
 
@@ -74,7 +74,7 @@ Deep Agent (research_assistant)
     ├── read_file          (filesystem, built-in)
     └── research(query)
             └── internal Deep Agent [thread-isolated]
-                    └── internet_search (Tavily)
+                    └── internet_search (Tavily or Context.dev)
 ```
 
 ## Environment Variables
@@ -82,7 +82,9 @@ Deep Agent (research_assistant)
 | Variable                   | Required | Default                 | Description                                         |
 | -------------------------- | -------- | ----------------------- | --------------------------------------------------- |
 | `OPENAI_API_KEY`           | Yes      | -                       | [Get API key](https://platform.openai.com/api-keys) |
-| `TAVILY_API_KEY`           | Yes      | -                       | [Get API key](https://app.tavily.com/home)          |
+| `TAVILY_API_KEY`           | Tavily only | -                    | [Get API key](https://app.tavily.com/home)          |
+| `WEB_SEARCH_PROVIDER`      | No       | `tavily`                | `tavily` or `context` for the existing research tool |
+| `CONTEXT_DEV_API_KEY`      | Context only | -                   | Server-side Context.dev key; replaces the Tavily key when selected |
 | `OPENAI_MODEL`             | No       | `gpt-5.5`               | Model to use (`gpt-5.5`)                            |
 | `LANGGRAPH_DEPLOYMENT_URL` | No       | `http://localhost:8123` | Backend URL                                         |
 | `SERVER_HOST`              | No       | `0.0.0.0`               | Backend host                                        |

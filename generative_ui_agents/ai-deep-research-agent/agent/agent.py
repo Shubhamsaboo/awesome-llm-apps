@@ -2,7 +2,7 @@
 Deep Research Assistant Agent
 
 A Deep Agents-powered research assistant that demonstrates CopilotKit's
-planning, filesystem, and subagent capabilities using Tavily for web research.
+planning, filesystem, and subagent capabilities with configurable web research.
 """
 
 import os
@@ -12,7 +12,7 @@ from deepagents import create_deep_agent
 from langgraph.checkpoint.memory import MemorySaver
 from copilotkit import CopilotKitMiddleware
 
-from tools import research
+from tools import research, selected_search_provider
 
 load_dotenv()
 
@@ -60,10 +60,13 @@ def build_agent():
     if not api_key:
         raise RuntimeError("Missing OPENAI_API_KEY environment variable")
 
-    # Check for Tavily API key
-    tavily_key = os.environ.get("TAVILY_API_KEY")
-    if not tavily_key:
-        raise RuntimeError("Missing TAVILY_API_KEY environment variable")
+    search_key = (
+        "CONTEXT_DEV_API_KEY"
+        if selected_search_provider() == "context"
+        else "TAVILY_API_KEY"
+    )
+    if not os.environ.get(search_key, "").strip():
+        raise RuntimeError(f"Missing {search_key} environment variable")
 
     # Initialize LLM - use model from env or default to gpt-5.5
     model_name = os.environ.get("OPENAI_MODEL", "gpt-5.5")
