@@ -17,7 +17,6 @@ from repository.trip_plan_repository import (
     update_trip_plan_status,
     get_trip_plan_status,
     create_trip_plan_output,
-    delete_trip_plan_outputs,
 )
 from agents.destination import destination_agent
 from agents.itinerary import itinerary_agent
@@ -363,9 +362,6 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         )
         logger.info(f"Converted Structured Response: {json_response_output[:500]}...")
 
-        # Delete any existing output entries for this trip plan
-        await delete_trip_plan_outputs(trip_plan_id=trip_plan_id)
-
         final_response = json.dumps(
             {
                 "itinerary": json_response_output,
@@ -383,11 +379,12 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
             indent=2,
         )
 
-        # Create new output entry
+        # Replace the saved output only after serialization, in one transaction.
         await create_trip_plan_output(
             trip_plan_id=trip_plan_id,
             itinerary=final_response,
             summary="",
+            replace_existing=True,
         )
 
         # Update status to completed
