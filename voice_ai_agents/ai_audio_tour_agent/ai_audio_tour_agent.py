@@ -4,23 +4,19 @@ from manager import TourManager
 from agents import set_default_openai_key
 import json
 
-def tts(text):
-    from pathlib import Path
+def tts(text, api_key):
     from openai import OpenAI
 
-    client = OpenAI()
-    speech_file_path = Path(__file__).parent / f"speech_tour.mp3"
-        
-    response = client.audio.speech.create(
-        model="gpt-4o-mini-tts",
-        voice="nova",
-        input=text,
-        instructions="""You are a friendly and engaging tour guide. Speak naturally and conversationally, as if you're walking alongside the visitor. 
+    with OpenAI(api_key=api_key) as client:
+        response = client.audio.speech.create(
+            model="gpt-4o-mini-tts",
+            voice="nova",
+            input=text,
+            instructions="""You are a friendly and engaging tour guide. Speak naturally and conversationally, as if you're walking alongside the visitor.
         Use a warm, inviting tone throughout. Avoid robotic or formal language. Make the tour feel like a casual conversation with a knowledgeable friend.
         Use natural transitions between topics and maintain an enthusiastic but relaxed pace."""
         )
-    response.stream_to_file(speech_file_path)
-    return speech_file_path
+        return response.content
 
 def run_async(func, *args, **kwargs):
     try:
@@ -91,7 +87,7 @@ with col2:
 
 # Generate Tour Button
 if st.button("🎧 Generate Tour", type="primary"):
-    if "OPENAI_API_KEY" not in st.session_state:
+    if not api_key:
         st.error("Please enter your OpenAI API key in the sidebar.")
     elif not location:
         st.error("Please enter a location.")
@@ -111,7 +107,7 @@ if st.button("🎧 Generate Tour", type="primary"):
             # Add a progress bar for audio generation
             with st.spinner("🎙️ Generating audio tour..."):
                 progress_bar = st.progress(0)
-                tour_audio = tts(final_tour)
+                tour_audio = tts(final_tour, api_key)
                 progress_bar.progress(100)
             
             # Display audio player with custom styling
@@ -119,10 +115,9 @@ if st.button("🎧 Generate Tour", type="primary"):
             st.audio(tour_audio, format="audio/mp3")
             
             # Add download button for the audio
-            with open(tour_audio, "rb") as file:
-                st.download_button(
-                    label="📥 Download Audio Tour",
-                    data=file,
-                    file_name=f"{location.lower().replace(' ', '_')}_tour.mp3",
-                    mime="audio/mp3"
-                )
+            st.download_button(
+                label="📥 Download Audio Tour",
+                data=tour_audio,
+                file_name=f"{location.lower().replace(' ', '_')}_tour.mp3",
+                mime="audio/mp3"
+            )
