@@ -1,0 +1,36 @@
+{
+  "skill_name": "arabic-text-doctor",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Proofread the encoding of my Arabic README before I publish it.",
+      "expected_output": "A report of encoding and punctuation problems in the Arabic file, grouped by rule with line numbers, plus a proposed diff.",
+      "expectations": [
+        "The skill runs scripts/arabic_doctor.py check on the file and does not edit it yet",
+        "Findings are grouped by rule id with line numbers and the offending characters",
+        "The skill shows the fix --diff and asks before using --write",
+        "The report states that spelling, grammar and wording were not checked"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I pasted Arabic from a PDF and searching for words in it finds nothing. Fix the text.",
+      "expected_output": "Presentation-form characters are detected (AR001) and normalized to base letters, with the diff shown first.",
+      "expectations": [
+        "The skill identifies presentation forms as the likely cause of failed search",
+        "The fix uses the script's NFKC mapping rather than retyping the text",
+        "The skill re-runs check after the fix and reports what remains"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "My Arabic document mixes 12 and ١٢. Make the digits consistent.",
+      "expected_output": "The skill asks which digit style to use, then runs fix --digits with that style.",
+      "expectations": [
+        "The skill does not choose a digit style silently",
+        "Digits inside identifiers such as GPT-4 stay unchanged",
+        "Code blocks and URLs are not modified"
+      ]
+    }
+  ]
+}

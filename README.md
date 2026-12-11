@@ -86,6 +86,7 @@ streamlit run travel_agent.py
 *   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Echoes a voice ramble back as a scannable brief, with the model's guesses quarantined and your reversals flagged
 *   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable receipt for every number it reports, so a stale or invented figure never reaches your summary
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
+*   [🔤 Arabic Text Doctor](agent_skills/arabic-text-doctor/) - Checks Arabic text for hidden encoding, punctuation, and digit problems (PDF presentation forms, Persian lookalike letters, tatweel, bidi controls) and applies only safe mechanical fixes
 
 ### 🔌 Coding Agent Plugins
 
