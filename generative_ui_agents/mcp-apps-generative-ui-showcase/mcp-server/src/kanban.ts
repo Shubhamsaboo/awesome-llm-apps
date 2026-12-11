@@ -349,6 +349,9 @@ export function moveCard(
   const targetColumn = board.columns.find((c) => c.id === targetColumnId);
   if (!targetColumn)
     return { success: false, message: "Target column not found" };
+  if (position !== undefined && (!Number.isInteger(position) || position < 0)) {
+    return { success: false, message: "Position must be a non-negative integer" };
+  }
 
   let card: Card | undefined;
   for (const column of board.columns) {
