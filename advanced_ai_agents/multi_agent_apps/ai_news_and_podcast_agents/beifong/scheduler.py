@@ -89,6 +89,7 @@ def execute_task(task_id, command):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            start_new_session=os.name == "posix",
         )
         try:
             stdout, stderr = process.communicate(timeout=DEFAULT_TASK_TIMEOUT)
@@ -101,7 +102,15 @@ def execute_task(task_id, command):
                 error_message = stderr if stderr else f"Process exited with code {process.returncode}"
                 print(f"ERROR: Task {task_id} failed: {error_message}")
         except subprocess.TimeoutExpired:
-            process.kill()
+            if os.name == "posix":
+                # The shell's children also hold the output pipes open. Stop
+                # their process group before draining, even if the shell exited.
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass  # The entire group finished between timeout and cleanup.
+            else:
+                process.kill()
             stdout, stderr = process.communicate()
             status = "failed"
             error_message = f"Task timed out after {DEFAULT_TASK_TIMEOUT} seconds"
