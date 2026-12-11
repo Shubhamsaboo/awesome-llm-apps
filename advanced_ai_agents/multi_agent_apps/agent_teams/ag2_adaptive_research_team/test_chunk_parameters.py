@@ -1,17 +1,7 @@
-"""Offline chunk-window contracts, without loading model or search clients."""
+"""Offline chunk-window contracts."""
 
-import ast
 import unittest
-from pathlib import Path
-from typing import List
-
-
-path = Path(__file__).with_name('tools.py')
-node = next(n for n in ast.parse(path.read_text()).body
-            if isinstance(n, ast.FunctionDef) and n.name == 'chunk_text')
-namespace = {'List': List}
-exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
-chunk_text = namespace['chunk_text']
+from chunking import chunk_text
 
 
 class ChunkParameterTests(unittest.TestCase):

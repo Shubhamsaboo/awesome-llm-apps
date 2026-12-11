@@ -6,6 +6,7 @@ from typing import Iterable, List
 
 from pypdf import PdfReader
 from autogen.tools.experimental import SearxngSearchTool
+from chunking import chunk_text
 
 
 @dataclass
@@ -53,27 +54,6 @@ def load_documents(uploaded_files: Iterable) -> List[Document]:
 
     return documents
 
-
-def chunk_text(text: str, chunk_size: int = 800, overlap: int = 120) -> List[str]:
-    if chunk_size <= 0:
-        raise ValueError("chunk_size must be positive")
-    if overlap < 0 or overlap >= chunk_size:
-        raise ValueError("overlap must be non-negative and smaller than chunk_size")
-    words = text.split()
-    if not words:
-        return []
-
-    chunks: List[str] = []
-    start = 0
-    while start < len(words):
-        end = min(len(words), start + chunk_size)
-        chunk = " ".join(words[start:end])
-        chunks.append(chunk)
-        if end == len(words):
-            break
-        start = max(0, end - overlap)
-
-    return chunks
 
 
 def build_local_index(documents: List[Document]) -> List[Chunk]:
