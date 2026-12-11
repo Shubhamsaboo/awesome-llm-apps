@@ -14,7 +14,6 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import PyPDFLoader
 from fastembed import TextEmbedding
 from openai import AsyncOpenAI
-from openai.helpers import LocalAudioPlayer
 from agents import Agent, Runner
 
 load_dotenv()
@@ -250,25 +249,9 @@ async def process_query(
         voice_instructions = tts_result.final_output
         st.write(f"Generated voice instructions of length: {len(voice_instructions)}")
         
-        st.info("🔄 Step 6: Generating and playing audio...")
-        # Generate and play audio with streaming
-        async_openai = AsyncOpenAI(api_key=openai_api_key)
-        
-        # First create streaming response
-        async with async_openai.audio.speech.with_streaming_response.create(
-            model="gpt-4o-mini-tts",
-            voice=voice,
-            input=text_response,
-            instructions=voice_instructions,
-            response_format="pcm",
-        ) as stream_response:
-            st.write("Starting audio playback...")
-            # Play audio directly using LocalAudioPlayer
-            await LocalAudioPlayer().play(stream_response)
-            st.write("Audio playback complete")
-            
-            st.write("Generating downloadable MP3 version...")
-            # Also save as MP3 for download
+        st.info("🔄 Step 6: Generating audio...")
+        # One synthesis supplies both browser playback and the download.
+        async with AsyncOpenAI(api_key=openai_api_key) as async_openai:
             audio_response = await async_openai.audio.speech.create(
                 model="gpt-4o-mini-tts",
                 voice=voice,
@@ -276,20 +259,16 @@ async def process_query(
                 instructions=voice_instructions,
                 response_format="mp3"
             )
-            
-            temp_dir = tempfile.gettempdir()
-            audio_path = os.path.join(temp_dir, f"response_{uuid.uuid4()}.mp3")
-            
-            with open(audio_path, "wb") as f:
-                f.write(audio_response.content)
-            st.write(f"Saved MP3 file to: {audio_path}")
-        
+            audio_bytes = audio_response.content
+            if not audio_bytes:
+                raise ValueError("Speech response did not contain audio")
+
         st.success("✅ Query processing complete!")
         return {
             "status": "success",
             "text_response": text_response,
             "voice_instructions": voice_instructions,
-            "audio_path": audio_path,
+            "audio_bytes": audio_bytes,
             "sources": [r.payload.get('file_name', 'Unknown Source') for r in search_results if r.payload]
         }
     
@@ -375,19 +354,16 @@ def main() -> None:
                     st.markdown("### Response:")
                     st.write(result["text_response"])
                     
-                    if "audio_path" in result:
+                    if "audio_bytes" in result:
                         st.markdown(f"### 🔊 Audio Response (Voice: {st.session_state.selected_voice})")
-                        st.audio(result["audio_path"], format="audio/mp3", start_time=0)
-                        
-                        with open(result["audio_path"], "rb") as audio_file:
-                            audio_bytes = audio_file.read()
-                            st.download_button(
-                                label="📥 Download Audio Response",
-                                data=audio_bytes,
-                                file_name=f"voice_response_{st.session_state.selected_voice}.mp3",
-                                mime="audio/mp3"
-                            )
-                    
+                        st.audio(result["audio_bytes"], format="audio/mp3", start_time=0)
+                        st.download_button(
+                            label="📥 Download Audio Response",
+                            data=result["audio_bytes"],
+                            file_name=f"voice_response_{st.session_state.selected_voice}.mp3",
+                            mime="audio/mp3"
+                        )
+
                     st.markdown("### Sources:")
                     for source in result["sources"]:
                         st.markdown(f"- {source}")
