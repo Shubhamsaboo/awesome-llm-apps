@@ -65,6 +65,21 @@ The following scripts can also be run using your preferred package manager:
 - `start` - Starts the production server
 - `install:agent` - Installs Python dependencies for the agent
 
+## Regression Tests
+
+After installing dependencies, run these from this app's directory:
+
+```bash
+uv run --frozen --project agent python -m unittest discover -s agent -p test_profile_reports.py
+node --test tests/profile-form.test.cjs
+```
+
+These tests run without a model API call. The backend tests exercise the real ADK
+tool, session persistence, AG-UI state deltas, and downstream prompt injection.
+The frontend tests render the page and profile form with React while replacing
+the Copilot connection, then invoke the form's input callbacks. Both paths check
+that actual profile edits clear completed reports and no-op edits preserve them.
+
 ## Customization
 
 The main UI component is in `src/app/page.tsx`. You can:
