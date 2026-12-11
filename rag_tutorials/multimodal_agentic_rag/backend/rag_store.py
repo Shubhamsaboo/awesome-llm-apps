@@ -84,6 +84,8 @@ def _chunk_text(text: str) -> list[str]:
         chunk = words[start : start + CHUNK_WORDS]
         if len(chunk) >= 25:
             chunks.append(" ".join(chunk))
+        if start + CHUNK_WORDS >= len(words):
+            break
     return chunks
 
 
