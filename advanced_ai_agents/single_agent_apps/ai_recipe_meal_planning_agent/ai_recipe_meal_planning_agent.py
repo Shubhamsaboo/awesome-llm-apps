@@ -186,28 +186,42 @@ def estimate_costs(ingredients: List[str], servings: int = 4) -> Dict:
 
 @tool
 def create_meal_plan(dietary_preference: str = "balanced", people: int = 2, days: int = 7, budget: str = "moderate") -> Dict:
-    """Create comprehensive weekly meal plan (1-7 days) with nutrition and shopping list."""
+    """Create a balanced or vegetarian weekly meal plan (1-7 days) with nutrition and shopping list."""
+    preference = dietary_preference.strip().casefold()
+    supported_preferences = ["balanced", "vegetarian"]
+    if preference not in supported_preferences:
+        return {
+            "error": "Weekly meal plans support balanced or vegetarian preferences only. Use recipe search for other dietary restrictions.",
+            "supported_preferences": supported_preferences,
+        }
+
     # The plan covers at most one week (day_names below), so clamp days to 1-7.
     # Otherwise days > 7 divides 7 days of totals by days, and days <= 0 divides by zero.
     days = max(1, min(int(days), 7))
     
     meals = {
         "breakfast": [
-            {"name": "Overnight Oats with Berries", "calories": 320, "protein": 12, "cost": 2.50},
-            {"name": "Veggie Scramble with Toast", "calories": 280, "protein": 18, "cost": 3.20},
-            {"name": "Greek Yogurt Parfait", "calories": 250, "protein": 15, "cost": 2.80}
+            {"name": "Overnight Oats with Berries", "calories": 320, "protein": 12, "cost": 2.50, "vegetarian": True},
+            {"name": "Veggie Scramble with Toast", "calories": 280, "protein": 18, "cost": 3.20, "vegetarian": True},
+            {"name": "Greek Yogurt Parfait", "calories": 250, "protein": 15, "cost": 2.80, "vegetarian": True}
         ],
         "lunch": [
-            {"name": "Quinoa Buddha Bowl", "calories": 420, "protein": 16, "cost": 4.50},
-            {"name": "Chicken Caesar Wrap", "calories": 380, "protein": 25, "cost": 5.20},
-            {"name": "Lentil Vegetable Soup", "calories": 340, "protein": 18, "cost": 3.80}
+            {"name": "Quinoa Buddha Bowl", "calories": 420, "protein": 16, "cost": 4.50, "vegetarian": True},
+            {"name": "Chicken Caesar Wrap", "calories": 380, "protein": 25, "cost": 5.20, "vegetarian": False},
+            {"name": "Lentil Vegetable Soup", "calories": 340, "protein": 18, "cost": 3.80, "vegetarian": True}
         ],
         "dinner": [
-            {"name": "Grilled Salmon with Vegetables", "calories": 520, "protein": 35, "cost": 8.90},
-            {"name": "Chicken Stir Fry with Brown Rice", "calories": 480, "protein": 32, "cost": 6.50},
-            {"name": "Vegetable Curry with Quinoa", "calories": 450, "protein": 15, "cost": 5.20}
+            {"name": "Grilled Salmon with Vegetables", "calories": 520, "protein": 35, "cost": 8.90, "vegetarian": False},
+            {"name": "Chicken Stir Fry with Brown Rice", "calories": 480, "protein": 32, "cost": 6.50, "vegetarian": False},
+            {"name": "Vegetable Curry with Quinoa", "calories": 450, "protein": 15, "cost": 5.20, "vegetarian": True}
         ]
     }
+
+    if preference == "vegetarian":
+        meals = {
+            meal_type: [meal for meal in options if meal["vegetarian"]]
+            for meal_type, options in meals.items()
+        }
     
     budget_multipliers = {"low": 0.7, "moderate": 1.0, "high": 1.3}
     multiplier = budget_multipliers.get(budget.lower(), 1.0)
@@ -277,7 +291,7 @@ def create_meal_plan(dietary_preference: str = "balanced", people: int = 2, days
         "cost_per_person_per_day": round(total_weekly_cost / (people * days), 2),
         "avg_daily_calories": avg_daily_calories,
         "avg_daily_protein": avg_daily_protein,
-        "dietary_preference": dietary_preference,
+        "dietary_preference": preference,
         "serves": people,
         "days": days,
         "shopping_list": sorted(list(shopping_list)),

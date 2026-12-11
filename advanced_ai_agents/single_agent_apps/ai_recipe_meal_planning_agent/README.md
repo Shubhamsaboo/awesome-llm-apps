@@ -23,7 +23,7 @@ An intelligent meal planning agent built with Agno that helps you discover recip
 
 📅 **Weekly Meal Planning**
 - Balanced meal plans for any household size
-- Dietary preference accommodation
+- Balanced or vegetarian plans from the built-in meal catalog
 - Shopping list optimization
 - Budget-conscious planning
 
@@ -86,7 +86,7 @@ streamlit run ai_recipe_meal_planning_agent.py
 
 **Meal Planning:**
 - "Create a week's worth of vegetarian meals for 2 people"
-- "I need a low-sodium meal plan"
+- "Create a low-budget vegetarian meal plan for three days"
 - "Plan budget-friendly meals for a family of 4"
 
 **Cost Estimation:**
@@ -106,7 +106,7 @@ streamlit run ai_recipe_meal_planning_agent.py
 1. `search_recipes(ingredients, diet_type=None)` - Recipe discovery via Spoonacular API with detailed instructions
 2. `analyze_nutrition(recipe_name)` - Detailed nutritional analysis via Spoonacular
 3. `estimate_costs(ingredients, servings=4)` - Budget planning and cost estimation
-4. `create_meal_plan(dietary_preference="balanced", people=2, days=7, budget="moderate")` - Comprehensive weekly meal planning with shopping list
+4. `create_meal_plan(dietary_preference="balanced", people=2, days=7, budget="moderate")` - Weekly planning with shopping list; supports `balanced` and `vegetarian` (case-insensitive). Other dietary restrictions return an explicit error instead of a mislabeled plan. Recipe discovery supports additional Spoonacular diet filters.
 5. `DuckDuckGoTools` - Web search for additional context
 
 ### Key Technologies
@@ -118,7 +118,15 @@ streamlit run ai_recipe_meal_planning_agent.py
 ## Customization
 
 ### Adding New Dietary Preferences
-Modify the `search_recipes` tool to include additional diet types supported by Spoonacular API.
+Recipe discovery uses the diet types supported by Spoonacular. For weekly plans, add suitable meals and explicit eligibility metadata to the `create_meal_plan` catalog before accepting another preference. The current catalog does not establish vegan, allergy, or nutrient-restricted suitability.
+
+### Offline Tests
+
+```bash
+python -m unittest test_meal_plan_diet test_recipe_diet test_default_model -v
+```
+
+The tests use deterministic meal choices and mocked API boundaries; no live keys or paid requests are needed.
 
 ### Extending Cost Database
 Update the `ingredient_costs` dictionary in `estimate_grocery_costs()` with local pricing.
