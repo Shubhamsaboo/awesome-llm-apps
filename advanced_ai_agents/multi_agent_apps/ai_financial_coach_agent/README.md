@@ -47,6 +47,7 @@ Follow the steps below to set up and run the application:
      ```
      GOOGLE_API_KEY=your_api_key_here
      ```
+   - The app defaults to `gemini-3.5-flash-lite`; set `GEMINI_MODEL` to use another supported model.
 
 2. **Clone the Repository**:
    ```bash
