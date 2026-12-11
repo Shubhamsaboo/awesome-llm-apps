@@ -1,31 +1,31 @@
 """Generated artifacts must retain their own contents within one clock tick."""
 
-import ast
-import logging
+import importlib.util
+import sys
 import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
-from uuid import uuid4
+from types import SimpleNamespace, ModuleType
+from unittest.mock import AsyncMock, patch
 
 
 def load_tools(directory, responses):
     path = Path(__file__).with_name('tools.py')
-    tree = ast.parse(path.read_text())
-    functions = [n for n in tree.body if isinstance(n, ast.AsyncFunctionDef)]
     generate = AsyncMock(side_effect=responses)
     client = SimpleNamespace(aio=SimpleNamespace(models=SimpleNamespace(generate_content=generate)))
-    namespace = {
-        'Client': lambda: client, 'ToolContext': object,
-        'types': SimpleNamespace(Part=SimpleNamespace(from_bytes=lambda **kw: kw),
-                                 GenerateContentConfig=lambda **kw: kw),
-        'datetime': SimpleNamespace(now=lambda: datetime(2026,12,11,12,0,0)),
-        'uuid4': uuid4, 'OUTPUTS_DIR': Path(directory), 'logger': logging.getLogger(__name__),
-    }
-    exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), 'exec'), namespace)
-    return namespace
+    modules = {name: ModuleType(name) for name in ('google', 'google.adk', 'google.adk.tools', 'google.genai')}
+    modules['google.adk.tools'].ToolContext = object
+    modules['google.genai'].Client = lambda: client
+    modules['google.genai'].types = SimpleNamespace(
+        Part=SimpleNamespace(from_bytes=lambda **kw: kw), GenerateContentConfig=lambda **kw: kw)
+    spec = importlib.util.spec_from_file_location('sales_tools_fixture', path)
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, modules):
+        spec.loader.exec_module(module)
+    module.OUTPUTS_DIR = Path(directory)
+    module.datetime = SimpleNamespace(now=lambda: datetime(2026,12,11,12,0,0))
+    return vars(module)
 
 
 class ArtifactIdentityTests(unittest.IsolatedAsyncioTestCase):
