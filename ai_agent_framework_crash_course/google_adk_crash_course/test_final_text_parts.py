@@ -1,11 +1,12 @@
 """Exercise real demo event loops with deterministic SDK event fixtures."""
 
-import ast
+import importlib.util
+import sys
 import inspect
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from types import SimpleNamespace, ModuleType
+from unittest.mock import AsyncMock, MagicMock, patch
 
 
 ROOT = Path(__file__).resolve().parent
@@ -26,8 +27,6 @@ def event(parts):
 
 
 def load_loop(path, name, events, sync=False):
-    tree = ast.parse(path.read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.AsyncFunctionDef) and n.name == name)
     service = SimpleNamespace(get_session=AsyncMock(return_value=object()),
                               create_session=AsyncMock(return_value=object()))
     async def stream(**kwargs):
@@ -35,11 +34,38 @@ def load_loop(path, name, events, sync=False):
             yield value
     runner = SimpleNamespace(session_service=service,
                              run_async=(lambda **kwargs: iter(events)) if sync else stream)
-    namespace = {'runner': runner, 'session_service': service, 'inspect': inspect,
-                 'types': SimpleNamespace(Content=SimpleNamespace, Part=SimpleNamespace)}
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
-    args = ('user', 'hello') if len(node.args.args) == 2 else ('hello',)
-    return namespace[name](*args)
+    construct = lambda *args, **kwargs: SimpleNamespace(**kwargs)
+    definitions = {
+        'google': {}, 'google.adk': {},
+        'google.adk.agents': {'LlmAgent': construct, 'SequentialAgent': construct},
+        'google.adk.agents.callback_context': {'CallbackContext': object},
+        'google.adk.runners': {'Runner': lambda **kwargs: runner, 'InMemoryRunner': lambda **kwargs: runner},
+        'google.adk.sessions': {'InMemorySessionService': lambda **kwargs: service, 'DatabaseSessionService': lambda **kwargs: service},
+        'google.adk.tools': {'google_search': object(), 'BaseTool': object, 'FunctionTool': construct},
+        'google.adk.tools.agent_tool': {'AgentTool': construct},
+        'google.adk.tools.tool_context': {'ToolContext': object},
+        'google.genai': {'types': SimpleNamespace(Content=SimpleNamespace, Part=SimpleNamespace)},
+        'dotenv': {'load_dotenv': lambda: None},
+        'agent': {'llm_agent_with_callbacks': object(), 'runner': runner},
+    }
+    modules = {}
+    for module_name, attributes in definitions.items():
+        module = ModuleType(module_name)
+        vars(module).update(attributes)
+        modules[module_name] = module
+    ui = MagicMock()
+    ui.session_state = type('State', (dict,), {'__getattr__':dict.__getitem__, '__setattr__':dict.__setitem__})(messages=[])
+    ui.chat_input.return_value = None
+    ui.button.return_value = False
+    ui.columns.return_value = [MagicMock(), MagicMock(), MagicMock()]
+    modules['streamlit'] = ui
+    spec = importlib.util.spec_from_file_location('adk_demo_fixture', path)
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, modules):
+        spec.loader.exec_module(module)
+    function = getattr(module, name)
+    args = ('user', 'hello') if len(inspect.signature(function).parameters) == 2 else ('hello',)
+    return function(*args)
 
 
 class FinalTextTests(unittest.IsolatedAsyncioTestCase):
