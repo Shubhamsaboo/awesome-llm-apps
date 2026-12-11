@@ -161,6 +161,7 @@ class VideoStore:
             metadatas.append({
                 "video_id": video_id,
                 "video_filename": filename,
+                "video_storage_name": Path(video_path).name,
                 "timestamp": frame["timestamp"],
                 "frame_num": frame["frame_num"],
                 "frame_path": frame["path"],
@@ -279,6 +280,7 @@ class VideoStore:
                 videos[vid] = {
                     "video_id": vid,
                     "filename": meta["video_filename"],
+                    "storage_name": meta.get("video_storage_name", meta["video_filename"]),
                     "duration": meta["duration"],
                     "total_frames": meta["total_frames"],
                     "fps": meta["fps"],

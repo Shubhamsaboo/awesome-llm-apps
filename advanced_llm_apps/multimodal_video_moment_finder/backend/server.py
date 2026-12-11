@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from pathlib import Path
+from urllib.parse import quote
 
 from video_store import VideoStore
 
@@ -59,18 +60,24 @@ async def upload_video(
     if len(data) > 100 * 1024 * 1024:  # 100MB limit
         raise HTTPException(400, "Video too large (100MB max)")
 
-    # Save video
-    video_path = uploads_dir / f"{file.filename}"
-    with open(video_path, "wb") as f:
-        f.write(data)
+    # Each upload owns its media file, even when display filenames are equal.
+    video_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=uploads_dir, prefix="video-",
+            suffix=Path(file.filename or "").suffix, delete=False,
+        ) as target:
+            video_path = Path(target.name)
+            target.write(data)
 
-    # Process
-    result = store.ingest_video(str(video_path), file.filename, fps=fps)
-
-    if "error" in result:
-        raise HTTPException(500, result["error"])
-
-    return result
+        result = store.ingest_video(str(video_path), file.filename, fps=fps)
+        if "error" in result:
+            raise HTTPException(500, result["error"])
+        return result
+    except Exception:
+        if video_path is not None:
+            video_path.unlink(missing_ok=True)
+        raise
 
 
 @app.post("/find-moment")
@@ -131,7 +138,8 @@ async def list_videos():
     videos = store.list_videos()
     # Add video URLs
     for v in videos:
-        v["video_url"] = f"/uploads/{v['filename']}"
+        storage_name = v.pop("storage_name", v["filename"])
+        v["video_url"] = f"/uploads/{quote(storage_name, safe='')}"
     return {"videos": videos}
 
 
