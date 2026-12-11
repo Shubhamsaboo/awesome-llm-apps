@@ -6,6 +6,7 @@ Provides HTML battle card generation and comparison chart creation.
 import logging
 from pathlib import Path
 from datetime import datetime
+from uuid import uuid4
 from google.adk.tools import ToolContext
 from google.genai import types, Client
 
@@ -86,7 +87,7 @@ Generate complete, valid HTML with embedded CSS and JavaScript for collapsible s
 
         # Save as ADK artifact
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        artifact_name = f"battle_card_{timestamp}.html"
+        artifact_name = f"battle_card_{timestamp}_{uuid4().hex}.html"
         html_artifact = types.Part.from_bytes(
             data=html_content.encode('utf-8'),
             mime_type="text/html"
@@ -179,7 +180,7 @@ Generate a visually compelling infographic that sales reps can share with prospe
                 # Save as ADK artifact
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 ext = "png" if "png" in mime_type else "jpg"
-                artifact_name = f"comparison_infographic_{timestamp}.{ext}"
+                artifact_name = f"comparison_infographic_{timestamp}_{uuid4().hex}.{ext}"
                 
                 image_artifact = types.Part.from_bytes(data=image_bytes, mime_type=mime_type)
                 version = await tool_context.save_artifact(filename=artifact_name, artifact=image_artifact)
