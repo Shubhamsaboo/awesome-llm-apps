@@ -17,7 +17,7 @@ const COMPONENT_MAP: Record<string, { component: string; path: string }> = {
 };
 
 function formatPropValue(value: unknown): string {
-  if (typeof value === "string") return `"${value}"`;
+  if (typeof value === "string") return `{${JSON.stringify(value)}}`;
   if (typeof value === "number" || typeof value === "boolean") return `{${value}}`;
   if (Array.isArray(value)) return `{${JSON.stringify(value)}}`;
   if (typeof value === "object" && value !== null) return `{${JSON.stringify(value)}}`;
@@ -25,7 +25,7 @@ function formatPropValue(value: unknown): string {
 }
 
 function nodeToJsx(node: unknown, indent: number, imports: Set<string>): string {
-  if (typeof node === "string") return "  ".repeat(indent) + node;
+  if (typeof node === "string") return "  ".repeat(indent) + `{${JSON.stringify(node)}}`;
   if (!node || typeof node !== "object") return "";
 
   const entries = Object.entries(node as Record<string, unknown>);
@@ -58,7 +58,7 @@ function nodeToJsx(node: unknown, indent: number, imports: Set<string>): string 
   }
 
   if (typeof children === "string") {
-    return `${pad}<${componentName}${propsStr}>${children}</${componentName}>`;
+    return `${pad}<${componentName}${propsStr}>{${JSON.stringify(children)}}</${componentName}>`;
   }
 
   if (Array.isArray(children)) {
