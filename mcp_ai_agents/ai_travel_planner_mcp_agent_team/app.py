@@ -1,4 +1,3 @@
-import re
 import asyncio
 from textwrap import dedent
 from agno.agent import Agent
@@ -12,6 +11,7 @@ from uuid import uuid4
 import streamlit as st
 from datetime import date
 import os
+from itinerary_days import parse_itinerary_days
 
 def generate_ics_content(plan_text: str, start_date: datetime = None) -> bytes:
     """
@@ -32,8 +32,7 @@ def generate_ics_content(plan_text: str, start_date: datetime = None) -> bytes:
         start_date = datetime.today()
 
     # Split the plan into days
-    day_pattern = re.compile(r'Day (\d+)[:\s]+(.*?)(?=Day \d+|$)', re.DOTALL)
-    days = day_pattern.findall(plan_text)
+    days = parse_itinerary_days(plan_text)
 
     if not days:  # If no day pattern found, create a single all-day event with the entire content
         event = Event()
@@ -47,7 +46,6 @@ def generate_ics_content(plan_text: str, start_date: datetime = None) -> bytes:
     else:
         # Process each day
         for day_num, day_content in days:
-            day_num = int(day_num)
             current_date = start_date + timedelta(days=day_num - 1)
 
             # Create a single event for the entire day
