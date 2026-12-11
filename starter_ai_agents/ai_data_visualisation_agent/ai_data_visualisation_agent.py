@@ -1,6 +1,6 @@
 import os
 import json
-import re
+from code_blocks import match_code_blocks
 import sys
 import io
 import contextlib
@@ -15,8 +15,6 @@ from together import Together
 from e2b_code_interpreter import Sandbox
 
 warnings.filterwarnings("ignore", category=UserWarning, module="pydantic")
-
-pattern = re.compile(r"```python\n(.*?)\n```", re.DOTALL)
 
 def code_interpret(e2b_code_interpreter: Sandbox, code: str) -> Optional[List[Any]]:
     with st.spinner('Executing code in E2B sandbox...'):
@@ -40,13 +38,6 @@ def code_interpret(e2b_code_interpreter: Sandbox, code: str) -> Optional[List[An
             print(f"[Code Interpreter ERROR] {exec.error}", file=sys.stderr)
             return None
         return exec.results
-
-def match_code_blocks(llm_response: str) -> str:
-    match = pattern.search(llm_response)
-    if match:
-        code = match.group(1)
-        return code
-    return ""
 
 def chat_with_llm(e2b_code_interpreter: Sandbox, user_message: str, dataset_path: str) -> Tuple[Optional[List[Any]], str]:
     # Update system prompt to include dataset path information
