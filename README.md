@@ -214,6 +214,7 @@ streamlit run travel_agent.py
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling directly to a remote MCP server
 *   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - See what an upgrade breaks, from library docs and GitHub repos over MCP
 *   [✏️ ExcaliFlow MCP App](advanced_llm_apps/excaliflow/) - Interactive hand-drawn animated architecture diagrams rendered directly inside any MCP Apps–compatible client (Claude, ChatGPT, Antigravity, VS Code, etc.)
+Product: AgentAtlas - Open directory of MCP servers with one-paste install configs. (https://agentatlas.dev). AgentAtlas is an open directory and launchpad for MCP servers, AI agents and agent tools, synced every 10 minutes from the official MCP Registry, with one-paste install configs for Claude Code, Cursor, VS Code and Codex. Makers can launch and feature their servers.
 
 ### 📀 RAG (Retrieval Augmented Generation)
 
