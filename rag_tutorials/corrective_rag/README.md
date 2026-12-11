@@ -27,7 +27,7 @@ A sophisticated Retrieval-Augmented Generation (RAG) system that implements a co
    You'll need to obtain the following API keys:
    - [OpenAI API key](https://platform.openai.com/api-keys) (for embeddings)
    - [Anthropic API key](https://console.anthropic.com/settings/keys) (for Claude Sonnet 5.5 as LLM)
-   - [Tavily API key](https://app.tavily.com/home) (for web search)
+   - [Tavily API key](https://app.tavily.com/home) (optional, enables web search)
    - Qdrant Cloud Setup
       1. Visit [Qdrant Cloud](https://cloud.qdrant.io/)
       2. Create an account or sign in
@@ -56,3 +56,18 @@ A sophisticated Retrieval-Augmented Generation (RAG) system that implements a co
 - **OpenAI**: For document embeddings
 - **Tavily**: For web search capabilities
 - **Streamlit**: For the user interface
+
+## Web search fallback
+
+If local retrieval returns no documents or the grader rejects any of them, a
+configured Tavily key enables a search with a rewritten query. The final answer
+still uses the original question and combines accepted local documents with
+usable web results. With no key, rewriting and web search are skipped. If no
+evidence remains, the app reports this without calling the answer model.
+
+Run the graph tests from this folder without live services or API keys.
+
+```bash
+uv run --no-project --with langchain-core==0.3.28 --with langgraph==0.2.53 \
+  --with tavily-python==0.5.0 --with tenacity==8.5.0 python -m unittest -v test_web_fallback
+```
