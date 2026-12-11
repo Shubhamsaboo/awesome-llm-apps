@@ -89,6 +89,22 @@ Frontend runs on `http://localhost:3000`.
    - **Text**: describe a scene ("person on stage", "aerial view of city")
 5. Click any result to jump the video to that moment
 
+Each upload keeps an independent media file, so videos with the same display
+filename remain separately playable. Existing indexed uploads keep their URLs.
+
+### Offline regression tests
+
+With the backend dependencies and ffmpeg/ffprobe installed, run from `backend/`:
+
+```bash
+python -m unittest -v test_video_store test_video_uploads
+```
+
+The upload tests use real generated video clips, Chroma persistence and FastAPI
+routes. Only the Gemini HTTP response is replaced; no API key or model request is
+needed. They cover same-name uploads, failed retries, playback filenames, and
+compatibility with existing index rows.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |
