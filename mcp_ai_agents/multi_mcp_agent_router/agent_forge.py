@@ -179,9 +179,25 @@ async def connect_mcp_servers(agent: Agent) -> tuple[AsyncExitStack, list[dict],
             await session.initialize()
 
             result = await session.list_tools()
-            for tool in result.tools:
-                all_tools.append(mcp_tool_to_anthropic(tool))
-                session_map[tool.name] = session
+            seen_cursors = set()
+            server_name = srv_config.get("name", srv_config["command"])
+            while True:
+                for tool in result.tools:
+                    if tool.name in session_map:
+                        raise ValueError(
+                            f"Duplicate MCP tool name {tool.name!r} from {server_name!r}; "
+                            "tool names must be unique across the agent's servers."
+                        )
+                    all_tools.append(mcp_tool_to_anthropic(tool))
+                    session_map[tool.name] = session
+
+                cursor = result.nextCursor
+                if cursor is None:
+                    break
+                if cursor in seen_cursors:
+                    raise ValueError(f"Repeated MCP tools cursor from {server_name!r}")
+                seen_cursors.add(cursor)
+                result = await session.list_tools(cursor=cursor)
     except BaseException:
         await stack.aclose()
         raise
