@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from functools import wraps
 from collections import defaultdict
+from urllib.parse import urlsplit
 import re
 
 from openai import OpenAI
@@ -154,7 +155,7 @@ class NetworkPolicy(PolicyRule):
     
     def __init__(self, allowed_domains: List[str], block_all_others: bool = True):
         super().__init__("network")
-        self.allowed_domains = allowed_domains
+        self.allowed_domains = [domain.lower().rstrip(".") for domain in allowed_domains]
         self.block_all_others = block_all_others
     
     def evaluate(self, action: Action) -> Optional[PolicyResult]:
@@ -175,12 +176,18 @@ class NetworkPolicy(PolicyRule):
         if not url:
             return None  # Rule doesn't apply
         
-        # Extract domain from URL
-        domain_match = re.search(r"https?://([^/]+)", url)
-        if domain_match:
-            domain = domain_match.group(1)
-        else:
-            domain = url
+        # Compare the URL authority, never query/fragment text or userinfo.
+        try:
+            parsed = urlsplit(url if "://" in url else "//" + url)
+            domain = (parsed.hostname or "").lower().rstrip(".")
+        except (TypeError, ValueError):
+            domain = ""
+        if not domain:
+            return PolicyResult(
+                decision=Decision.DENY,
+                reason="Network target has no valid hostname",
+                policy_name=self.name,
+            )
         
         # Check if domain is allowed
         for allowed in self.allowed_domains:
