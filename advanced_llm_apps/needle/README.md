@@ -147,6 +147,8 @@ needle/
 
 ## Development
 
+The offline tests run the extension content script against page fixtures, including nested passages and long pages. They do not require an AI Gateway key.
+
 ```sh
 npm test
 npm run format:check
