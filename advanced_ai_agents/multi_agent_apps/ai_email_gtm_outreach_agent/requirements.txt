@@ -1,5 +1,6 @@
-agno>=2.2.10
+agno>=3.1.2
 streamlit>=1.33.0
 pydantic>=2.7.0
 openai>=1.30.0
 exa_py>=1.0.7
+sqlalchemy[asyncio]>=2.0

@@ -7,8 +7,20 @@ import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.db.sqlite import SqliteDb
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIChat, OpenAIResponses
 from agno.tools.exa import ExaTools
+
+
+# gpt-5 shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.2-sol, only calls
+# tools through the Responses API. Every agent here calls tools: the Exa search
+# tools, and the memory manager that update_memory_on_run starts with the agent's
+# own model. So the gpt-6.2-sol agents use OpenAIResponses.
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+
+
+def get_openai_model_id() -> str:
+    """Model id from OPENAI_MODEL, falling back to the default when unset or blank."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
 
 
 def require_env(var_name: str) -> None:
@@ -21,10 +33,10 @@ def create_company_finder_agent() -> Agent:
     exa_tools = ExaTools(category="company")
     db = SqliteDb(db_file="tmp/gtm_outreach.db")
     return Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[exa_tools],
         db=db,
-        enable_user_memories=True,
+        update_memory_on_run=True,
         add_history_to_context=True,
         num_history_runs=6,
         session_id="gtm_outreach_company_finder",
@@ -44,7 +56,7 @@ def create_contact_finder_agent() -> Agent:
         model=OpenAIChat(id="gpt-4o"),
         tools=[exa_tools],
         db=db,
-        enable_user_memories=True,
+        update_memory_on_run=True,
         add_history_to_context=True,
         num_history_runs=6,
         session_id="gtm_outreach_contact_finder",
@@ -73,10 +85,10 @@ def create_email_writer_agent(style_key: str = "Professional") -> Agent:
     db = SqliteDb(db_file="tmp/gtm_outreach.db")
     style_instruction = get_email_style_instruction(style_key)
     return Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[],
         db=db,
-        enable_user_memories=True,
+        update_memory_on_run=True,
         add_history_to_context=True,
         num_history_runs=6,
         session_id="gtm_outreach_email_writer",
@@ -96,10 +108,10 @@ def create_research_agent() -> Agent:
     exa_tools = ExaTools()
     db = SqliteDb(db_file="tmp/gtm_outreach.db")
     return Agent(
-        model=OpenAIChat(id="gpt-5"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[exa_tools],
         db=db,
-        enable_user_memories=True,
+        update_memory_on_run=True,
         add_history_to_context=True,
         num_history_runs=6,
         session_id="gtm_outreach_researcher",
@@ -215,7 +227,7 @@ def main() -> None:
     st.title("GTM B2B Outreach Multi Agent Team")
     st.info(
         "GTM teams often need to reach out for demos and discovery calls, but manual research and personalization is slow. "
-        "This app uses GPT-5 with a multi-agent workflow to find target companies, identify contacts, research genuine insights (website + Reddit), "
+        "This app uses OpenAI GPT-6.2 Sol with a multi-agent workflow to find target companies, identify contacts, research genuine insights (website + Reddit), "
         "and generate tailored outreach emails in your chosen style."
     )
     col1, col2 = st.columns(2)

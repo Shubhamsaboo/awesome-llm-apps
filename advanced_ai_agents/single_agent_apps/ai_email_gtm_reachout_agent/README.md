@@ -49,14 +49,19 @@ cd ai_email_gtm_reachout_agent
 pip install -r requirements.txt
 ```
 
-**Note**: Make sure you have Agno version 2.0.4 or higher installed.
+**Note**: Make sure you have Agno version 3.1.2 or higher installed. Earlier versions do not treat `gpt-6*` models as reasoning models in the Responses API client.
 
 3. **Set up API keys**
 ```bash
 # Required API keys
 export EXA_API_KEY="your_exa_api_key"
 export OPENAI_API_KEY="your_openai_api_key"
+
+# Optional: the OpenAI model for all four agents (default: gpt-6.2-sol)
+export OPENAI_MODEL="gpt-6.2-sol"
 ```
+
+The agents use OpenAI's Responses API, which `gpt-6.2-sol` needs for tool calling. `gpt-5` shuts down on Dec 11, 2026.
 
 ## 🚀 Quick Start
 
@@ -150,6 +155,15 @@ Each generated email includes:
 - Used for email generation and content creation
 - Get your API key from [platform.openai.com](https://platform.openai.com)
 - Required for AI-powered email personalization
+
+## 🧪 Tests
+
+The offline tests run the workflow against a fake OpenAI endpoint and check the model id, the endpoint and the tools on every request. They need no API key or network:
+
+```bash
+pip install -r requirements.txt pytest
+pytest -v
+```
 
 ## 🎯 Use Cases
 

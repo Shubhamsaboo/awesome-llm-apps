@@ -112,6 +112,60 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
+          - name: ai-legal-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_openai_model.py
+
+          - name: ai-email-gtm-outreach-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v
+
+          - name: ai-email-gtm-reachout-agent
+            working_dir: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v
+
+          - name: agentic-rag-gpt5
+            working_dir: rag_tutorials/agentic_rag_gpt5
+            python_version: "3.11"
+            installer: pip
+            cache_file: rag_tutorials/agentic_rag_gpt5/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v
+
+          - name: ai-life-insurance-advisor-agent
+            working_dir: starter_ai_agents/ai_life_insurance_advisor_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/ai_life_insurance_advisor_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v
+
+          - name: web-scraping-ai-agent
+            working_dir: starter_ai_agents/web_scraping_ai_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/web_scraping_ai_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_openai_model.py
+
           - name: agentic-typed-rag-pydanticai
             working_dir: rag_tutorials/agentic_typed_rag_pydanticai
             python_version: "3.12"
