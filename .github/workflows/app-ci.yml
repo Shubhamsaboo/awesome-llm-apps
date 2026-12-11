@@ -6,7 +6,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-concurrency: 
+concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
@@ -111,6 +111,69 @@ jobs:
             extra_deps: pytest
             pythonpath: "."
             command: pytest -v
+
+          - name: ai-breakup-recovery-agent
+            working_dir: starter_ai_agents/ai_breakup_recovery_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/ai_breakup_recovery_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_gemini_model.py
+
+          - name: multimodal-design-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_design_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_design_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_gemini_model.py
+
+          - name: multimodal-coding-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_gemini_model.py
+
+          - name: gemini-agentic-rag
+            working_dir: rag_tutorials/gemini_agentic_rag
+            python_version: "3.11"
+            installer: pip
+            cache_file: rag_tutorials/gemini_agentic_rag/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_gemini_model.py
+
+          - name: ai-tic-tac-toe-agent
+            working_dir: advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: pytest -v test_gemini_model.py
+
+          - name: windows-use-autonomous-agent
+            working_dir: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent
+            python_version: "3.12"
+            installer: uv
+            cache_file: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent/uv.lock
+            extra_deps: ""
+            pythonpath: "."
+            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
+
+          - name: ai-travel-planner-backend
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend
+            python_version: "3.12"
+            installer: uv
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend/uv.lock
+            extra_deps: ""
+            pythonpath: "."
+            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
 
           - name: agentic-typed-rag-pydanticai
             working_dir: rag_tutorials/agentic_typed_rag_pydanticai
