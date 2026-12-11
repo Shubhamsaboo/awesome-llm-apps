@@ -1,11 +1,11 @@
 """Audio synthesis remains single-use, browser-ready, and resource scoped."""
 
-import ast
+import importlib.util
+import sys
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Dict
-from unittest.mock import AsyncMock, Mock
+from types import SimpleNamespace, ModuleType
+from unittest.mock import AsyncMock, Mock, patch
 
 
 class Client:
@@ -23,15 +23,32 @@ class Client:
 
 def load_query(client):
     path = Path(__file__).with_name('rag_voice.py')
-    node = next(n for n in ast.parse(path.read_text()).body
-                if isinstance(n, ast.AsyncFunctionDef) and n.name == 'process_query')
+    names = ('streamlit', 'dotenv', 'qdrant_client', 'qdrant_client.http',
+             'qdrant_client.http.models', 'langchain_text_splitters',
+             'langchain_community', 'langchain_community.document_loaders',
+             'fastembed', 'openai', 'agents')
+    modules = {name: ModuleType(name) for name in names}
+    attributes = {
+        'dotenv': {'load_dotenv': lambda: None},
+        'qdrant_client': {'QdrantClient': object},
+        'qdrant_client.http': {'models': modules['qdrant_client.http.models']},
+        'qdrant_client.http.models': {'Distance': object, 'VectorParams': object},
+        'langchain_text_splitters': {'RecursiveCharacterTextSplitter': object},
+        'langchain_community.document_loaders': {'PyPDFLoader': object},
+        'fastembed': {'TextEmbedding': object},
+        'openai': {'AsyncOpenAI': Mock(return_value=client)},
+        'agents': {'Agent': object, 'Runner': SimpleNamespace(run=AsyncMock(side_effect=[
+            SimpleNamespace(final_output='answer'), SimpleNamespace(final_output='speak clearly')]))},
+    }
+    for name, values in attributes.items():
+        vars(modules[name]).update(values)
     state = SimpleNamespace(processor_agent=object(), tts_agent=object())
-    namespace = {'Dict': Dict, 'QdrantClient': object, 'TextEmbedding': object,
-        'st': SimpleNamespace(session_state=state, info=Mock(), write=Mock(), success=Mock(), error=Mock()),
-        'Runner': SimpleNamespace(run=AsyncMock(side_effect=[SimpleNamespace(final_output='answer'), SimpleNamespace(final_output='speak clearly')])),
-        'AsyncOpenAI': Mock(return_value=client)}
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
-    return namespace['process_query']
+    vars(modules['streamlit']).update(session_state=state, info=Mock(), write=Mock(), success=Mock(), error=Mock())
+    spec = importlib.util.spec_from_file_location('voice_rag_fixture', path)
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, modules):
+        spec.loader.exec_module(module)
+    return module.process_query
 
 
 class AudioResponseTests(unittest.IsolatedAsyncioTestCase):
