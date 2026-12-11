@@ -5,7 +5,10 @@ This is a simplified, stateless adapter for the DevPulseAI reference implementat
 Uses feedparser to fetch from RSS/Atom feeds.
 """
 
+import io
+
 import feedparser
+import httpx
 from typing import List, Dict, Any
 
 
@@ -32,7 +35,17 @@ def fetch_medium_blogs(limit: int = 5) -> List[Dict[str, Any]]:
     
     for feed_url in FEEDS:
         try:
-            feed = feedparser.parse(feed_url)
+            response = httpx.get(
+                feed_url, timeout=15.0, follow_redirects=True,
+                headers={"User-Agent": feedparser.USER_AGENT},
+            )
+            response.raise_for_status()
+            # Parse bytes after a bounded download, retaining the final URL for
+            # relative links and the HTTP content type for character decoding.
+            feed = feedparser.parse(
+                io.BytesIO(response.content),
+                response_headers={**response.headers, "content-location": str(response.url)},
+            )
             
             for entry in feed.entries[:limit]:
                 link = entry.get("link")
