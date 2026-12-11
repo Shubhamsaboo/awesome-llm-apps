@@ -99,7 +99,10 @@ async def run_agent(message: str) -> str:
         new_message=user_content
     ):
         if event.is_final_response() and event.content:
-            response_text = event.content.parts[0].text.strip()
+            response_text = "".join(
+                part.text for part in event.content.parts or []
+                if part.text and not getattr(part, "thought", False)
+            ).strip()
             # Don't break here - let the loop complete naturally to ensure after_agent_callback runs
     
     return response_text

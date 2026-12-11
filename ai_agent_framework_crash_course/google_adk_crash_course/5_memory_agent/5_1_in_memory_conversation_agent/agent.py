@@ -56,7 +56,10 @@ async def chat(user_id: str, message: str) -> str:
     ):
         if event.is_final_response():
             if event.content and event.content.parts:
-                response_text = event.content.parts[0].text
+                response_text = "".join(
+                    part.text for part in event.content.parts or []
+                    if part.text and not getattr(part, "thought", False)
+                )
             break
     
     return response_text

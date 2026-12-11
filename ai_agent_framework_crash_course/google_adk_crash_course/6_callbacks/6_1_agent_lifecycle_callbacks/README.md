@@ -214,12 +214,18 @@ The agent is configured with both lifecycle callbacks:
 ```python
 # ❌ Wrong - breaks loop early, after_agent_callback won't run
 if event.is_final_response() and event.content:
-    response_text = event.content.parts[0].text.strip()
+    response_text = "".join(
+        part.text for part in event.content.parts or []
+        if part.text and not getattr(part, "thought", False)
+    ).strip()
     break  # This prevents after_agent_callback from running
 
 # ✅ Correct - let loop complete naturally
 if event.is_final_response() and event.content:
-    response_text = event.content.parts[0].text.strip()
+    response_text = "".join(
+        part.text for part in event.content.parts or []
+        if part.text and not getattr(part, "thought", False)
+    ).strip()
     # Don't break - let the loop complete to ensure callbacks run
 ```
 
