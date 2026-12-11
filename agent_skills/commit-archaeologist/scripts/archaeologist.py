@@ -110,7 +110,8 @@ def history_hashes(repo, path, line_range):
     else:
         output = git(
             repo,
-            ["log", "--format=%H", "--no-patch", "--follow", "--", path],
+            ["log", "--format=%H", "--no-patch", "--follow",
+             "--diff-merges=first-parent", "--", path],
         )
     newest_first = [line.strip() for line in output.splitlines() if line.strip()]
     hashes = []
@@ -142,7 +143,14 @@ def classify_message(subject, body):
     return "other"
 
 
-def changed_file_details(repo, commit_hash):
+def changed_file_details(repo, commit_hash, is_merge=False):
+    if is_merge:
+        output = git(
+            repo,
+            ["diff-tree", "-c", "--no-commit-id", "--name-only", "-z", "-r",
+             commit_hash, "--"],
+        )
+        return sorted({path for path in output.split("\0") if path}), []
     output = git(
         repo,
         [
@@ -191,14 +199,15 @@ def intent_signals(commit_hash, subject, body):
 
 
 def read_commit(repo, commit_hash):
-    fmt = "%H%x00%an%x00%ae%x00%aI%x00%s%x00%b"
+    fmt = "%H%x00%P%x00%an%x00%ae%x00%aI%x00%s%x00%b"
     raw = git(repo, ["show", "-s", "--format=%s" % fmt, commit_hash]).rstrip("\n")
-    parts = raw.split("\x00", 5)
-    if len(parts) != 6:
+    parts = raw.split("\x00", 6)
+    if len(parts) != 7:
         raise ArchaeologistError("could not parse commit metadata for %s" % commit_hash)
-    full_hash, author, email, date, subject, body = parts
+    full_hash, parents, author, email, date, subject, body = parts
+    is_merge = len(parents.split()) > 1
     signals = intent_signals(full_hash, subject, body)
-    files, renames = changed_file_details(repo, full_hash)
+    files, renames = changed_file_details(repo, full_hash, is_merge)
     return {
         "hash": full_hash,
         "short_hash": full_hash[:12],
@@ -211,7 +220,7 @@ def read_commit(repo, commit_hash):
         "changed_files": files,
         "renames": renames,
         "intent_signals": [signal["type"] for signal in signals],
-    }, signals
+    }, signals, is_merge
 
 
 def blame_authors(repo, path, line_range):
@@ -301,10 +310,30 @@ def build_report(repo, path, line_range):
     hashes = history_hashes(repo, path, line_range)
     timeline = []
     signals = []
+    merges = set()
     for commit_hash in hashes:
-        entry, commit_signals = read_commit(repo, commit_hash)
+        entry, commit_signals, is_merge = read_commit(repo, commit_hash)
         timeline.append(entry)
         signals.extend(commit_signals)
+        if is_merge:
+            merges.add(commit_hash)
+    if not line_range:
+        retained = []
+        historical_path = path
+        for entry in reversed(timeline):
+            if entry["hash"] in merges and not git(
+                repo,
+                ["diff-tree", "--cc", "--no-commit-id", "--name-only", "-z", "-r",
+                 entry["hash"], "--", historical_path],
+            ):
+                continue
+            retained.append(entry)
+            for rename in entry["renames"]:
+                if rename["to"] == historical_path:
+                    historical_path = rename["from"]
+        timeline = list(reversed(retained))
+        retained_hashes = {entry["hash"] for entry in timeline}
+        signals = [signal for signal in signals if signal["commit"] in retained_hashes]
     threshold, co_changed, aliases = summarize_co_changes(path, timeline)
     return {
         "region": {
