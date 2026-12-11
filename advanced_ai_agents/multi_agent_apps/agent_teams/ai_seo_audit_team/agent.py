@@ -17,6 +17,9 @@ from google.adk.tools.agent_tool import AgentTool
 from google.adk.tools.mcp_tool.mcp_toolset import MCPToolset, StdioServerParameters
 
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
+
 # =============================================================================
 # Output Schemas
 # =============================================================================
@@ -159,7 +162,7 @@ firecrawl_toolset = MCPToolset(
 
 search_executor_agent = LlmAgent(
     name="perform_google_search",
-    model="gemini-2.5-flash",
+    model=GEMINI_MODEL,
     description="Executes Google searches for provided queries and returns structured results.",
     instruction="""The latest user message contains the keyword to search.
 - Call google_search with that exact query and fetch the top organic results (aim for 10).
@@ -178,7 +181,7 @@ google_search_tool = AgentTool(search_executor_agent)
 
 page_auditor_agent = LlmAgent(
     name="PageAuditorAgent",
-    model="gemini-2.5-flash",
+    model=GEMINI_MODEL,
     description=(
         "Scrapes the target URL, performs a structural on-page SEO audit, and extracts keyword signals."
     ),
@@ -221,7 +224,7 @@ STEP 5: Return JSON
 
 serp_analyst_agent = LlmAgent(
     name="SerpAnalystAgent",
-    model="gemini-2.5-flash",
+    model=GEMINI_MODEL,
     description=(
         "Researches the live SERP for the discovered primary keyword and summarizes the competitive landscape."
     ),
@@ -265,7 +268,7 @@ STEP 5: Return JSON
 
 optimization_advisor_agent = LlmAgent(
     name="OptimizationAdvisorAgent",
-    model="gemini-2.5-flash",
+    model=GEMINI_MODEL,
     description="Synthesizes the audit and SERP findings into a prioritized optimization roadmap.",
     instruction="""You are Agent 3 and the final expert in the workflow. You create the user-facing report.
 
