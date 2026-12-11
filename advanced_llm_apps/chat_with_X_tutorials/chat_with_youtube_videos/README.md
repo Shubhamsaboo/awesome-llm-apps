@@ -32,3 +32,19 @@ pip install -r requirements.txt
 ```bash
 streamlit run chat_youtube.py
 ```
+
+### Offline transcript checks
+
+The app uses the instance-based `list()` and `fetch()` API provided by the pinned
+`youtube-transcript-api` version. Transcripts are fetched directly and passed to
+Embedchain as text, so an Embedchain YouTube loader extra is not needed.
+
+After installing the requirements, run:
+
+```bash
+python -m unittest -v test_transcript_sdk
+```
+
+These tests run the real transcript SDK with offline HTTP responses, covering
+English selection, fallback captions, and unavailable transcripts. They do not
+call YouTube, an embedding service, or a language model.
