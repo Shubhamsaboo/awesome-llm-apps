@@ -3,7 +3,7 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-breakup-recovery-agent-team-f29b) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-This is an AI-powered application designed to help users emotionally recover from breakups by providing support, guidance, and emotional outlet messages from a team of specialized AI agents. The app is built using **Streamlit** and **Agno**, leveraging **Gemini 2.0 Flash (Google Vision Model)   **.
+This is an AI-powered application designed to help users emotionally recover from breakups by providing support, guidance, and emotional outlet messages from a team of specialized AI agents. The app is built using **Streamlit** and **Agno**, leveraging **Gemini 3.6 Flash (Google Vision Model)**. The model defaults to `gemini-3.6-flash` and can be overridden with the `GEMINI_MODEL` environment variable.
 
 ## 🚀 Features
 
@@ -26,7 +26,7 @@ This is an AI-powered application designed to help users emotionally recover fro
 ## 🛠️ Tech Stack
 
 - **Frontend:** Streamlit (Python)
-- **AI Models:** Gemini 2.0 Flash (Google Vision Model)
+- **AI Models:** Gemini 3.6 Flash (Google Vision Model; override with `GEMINI_MODEL`)
 - **Image Processing:** PIL (for displaying screenshots)
 - **Text Extraction:** Google's Gemini Vision model to analyze chat screenshots
 - **Environment Variables:** API keys managed with `st.session_state` in Streamlit
@@ -58,6 +58,7 @@ This is an AI-powered application designed to help users emotionally recover fro
 Make sure to provide your **Gemini API key** in the Streamlit sidebar:
 
 - GEMINI_API_KEY=your_google_gemini_api_key
+- `GEMINI_MODEL` (optional): Gemini model ID, defaults to `gemini-3.6-flash`
 
 ---
 
@@ -79,7 +80,7 @@ Make sure to provide your **Gemini API key** in the Streamlit sidebar:
 
 - **Therapist Agent**
     - Provides empathetic support and coping strategies.
-    - Uses **Gemini 2.0 Flash (Google Vision Model)** and DuckDuckGo tools for insights.
+    - Uses **Gemini 3.6 Flash (Google Vision Model)** and DuckDuckGo tools for insights.
   
 - **Closure Agent**
     - Generates unsent emotional messages for emotional release.

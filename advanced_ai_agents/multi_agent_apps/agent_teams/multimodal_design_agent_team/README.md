@@ -58,7 +58,7 @@ This application leverages multiple specialized AI agents to provide comprehensi
 ## Technical Stack
 
 - **Frontend**: Streamlit
-- **AI Model**: Google Gemini 2.0
+- **AI Model**: Google Gemini 3.6 Flash (override with the `GEMINI_MODEL` environment variable)
 - **Image Processing**: Pillow
 - **Market Research**: DuckDuckGo Search API
 - **Framework**: Agno for agent orchestration

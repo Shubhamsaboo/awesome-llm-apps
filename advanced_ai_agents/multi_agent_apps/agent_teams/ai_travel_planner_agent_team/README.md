@@ -28,7 +28,7 @@ Make travel planning effortless and personal. No stress, no endless research—j
 
 **Frontend:** Next.js, React, TypeScript
 **Backend:** Python, FastAPI, PostgreSQL
-**AI:** Agno (agent coordination), Gemini (LLM), Exa (search), Firecrawl (web scraping)
+**AI:** Agno (agent coordination), Gemini 3.6 Flash via OpenRouter (LLM; override with `GEMINI_MODEL` in `backend/.env`), Exa (search), Firecrawl (web scraping)
 **APIs:** Google Flights, Kayak
 
 ---
