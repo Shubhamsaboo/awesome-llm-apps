@@ -118,11 +118,11 @@ def generate_questions(llm, composio_tools, topic, domain):
 def research_question(llm, composio_tools, topic, domain, question):
     research_task = Agent(
         model=llm,
-        tools=[composio_tools],
+        tools=composio_tools,
         instructions=f"You are a sophisticated research assistant. Answer the following research question about the topic '{topic}' in the domain '{domain}':\n\n{question}\n\nUse the PERPLEXITYAI_PERPLEXITY_AI_SEARCH and COMPOSIO_SEARCH_TAVILY_SEARCH tools to provide a concise, well-sourced answer."
     )
     
-    research_result: RunOutput = research_task.run()
+    research_result: RunOutput = research_task.run(question)
     return research_result.content
 
 # Function to compile final report
@@ -136,7 +136,7 @@ def compile_report(llm, composio_tools, topic, domain, question_answers):
         compile_report_task = Agent(
             name="Report Compiler",
             model=llm,
-            tools=[composio_tools],
+            tools=composio_tools,
             instructions=f"""
             You are a sophisticated research assistant. Compile the following research findings into a professional, McKinsey-style report. The report should be structured as follows:
 
@@ -156,7 +156,9 @@ def compile_report(llm, composio_tools, topic, domain, question_answers):
             """
         )
         
-        compile_result: RunOutput = compile_report_task.run()
+        compile_result: RunOutput = compile_report_task.run(
+            f"Compile the findings about '{topic}' in '{domain}' and create the Google Doc."
+        )
         st.session_state.report_content = compile_result.content
         st.session_state.research_complete = True
         return compile_result.content
