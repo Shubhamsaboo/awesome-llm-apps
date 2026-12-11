@@ -11,6 +11,11 @@ import re
 from datetime import datetime
 from typing import Any
 
+try:
+    from .claim_dates import parse_claim_date
+except ImportError:
+    from claim_dates import parse_claim_date
+
 POLICY_RECORDS: dict[str, dict[str, Any]] = {
     "H044721": {
         "policy_number": "H0-44721",
@@ -111,13 +116,14 @@ def policy_review(claim) -> list[str]:
     if not record.get("found"):
         return ["Policy number needs verification"]
     issues = []
-    try:
-        loss = datetime.strptime(claim.date_of_loss, "%Y-%m-%d").date()
+    parsed_loss = parse_claim_date(claim.date_of_loss)
+    if parsed_loss is not None:
+        loss = parsed_loss.date()
         start = datetime.strptime(record["effective_start"], "%Y-%m-%d").date()
         end = datetime.strptime(record["effective_end"], "%Y-%m-%d").date()
         if not start <= loss <= end:
             issues.append("Loss date falls outside the recorded policy period")
-    except ValueError:
+    else:
         issues.append("Confirm an exact loss date for policy review")
     if record["status"] != "active":
         issues.append("Policy status needs human review")

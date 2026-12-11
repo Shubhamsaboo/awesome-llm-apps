@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, date
+from datetime import date
 from typing import Any
 
 try:
+    from .claim_dates import parse_claim_date as _parse_date
     from .policy_directory import policy_review
     from .schemas import (
         ClaimClassification,
@@ -21,6 +22,7 @@ try:
         FraudSafetySignal,
     )
 except ImportError:
+    from claim_dates import parse_claim_date as _parse_date
     from policy_directory import policy_review
     from schemas import (
         ClaimClassification,
@@ -210,31 +212,6 @@ def prepare_claim(claim_value, received_evidence=()):
             if kind in DOCUMENT_KEYS.values():
                 records.append({"document_type": kind, "status": "received", "evidence_ids": [evidence["id"]]})
     return claim.model_copy(update={"evidence_records": []}).model_dump() | {"evidence_records": records}
-
-
-def _parse_date(value: str) -> datetime | None:
-    text = str(value or "").strip()
-    if not text:
-        return None
-
-    cleaned = re.sub(r"(\d+)(st|nd|rd|th)", r"\1", text, flags=re.IGNORECASE)
-    candidates = [cleaned]
-    formats = [
-        "%Y-%m-%d",
-        "%m/%d/%Y",
-        "%m-%d-%Y",
-        "%B %d, %Y",
-        "%b %d, %Y",
-        "%B %d %Y",
-        "%b %d %Y",
-    ]
-    for candidate in candidates:
-        for fmt in formats:
-            try:
-                return datetime.strptime(candidate, fmt)
-            except ValueError:
-                continue
-    return None
 
 
 def _next_claimant_message(
