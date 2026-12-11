@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -39,6 +40,12 @@ SIGNAL_SCORES = {
 }
 
 REASON_ORDER = tuple(SIGNAL_SCORES)
+WITHDRAWN_TITLE = re.compile(r"\b(?:yanked|withdrawn)\b", re.IGNORECASE)
+THIS_RELEASE_WITHDRAWN = re.compile(
+    r"\b(?:this release (?:was|is|has been) (?:yanked|withdrawn)"
+    r"|withdrawn release|do not use this release)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,13 @@ def classify_release(candidate: ReleaseCandidate) -> RankedRelease | None:
         for reason, terms in SIGNAL_TERMS.items()
         if any(term in searchable for term in terms)
     }
+    if candidate.version_delta == "same":
+        if not (
+            WITHDRAWN_TITLE.search(candidate.title)
+            or THIS_RELEASE_WITHDRAWN.search(candidate.notes)
+        ):
+            return None
+        reasons.add("yanked release")
     if candidate.version_delta == "major":
         reasons.add("major version")
     ordered_reasons = tuple(reason for reason in REASON_ORDER if reason in reasons)
