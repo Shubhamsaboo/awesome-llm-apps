@@ -300,8 +300,10 @@ class InMemoryVectorStore:
         vectors = np.asarray(
             await self.embedding_backend.embed_documents(texts), dtype=np.float32
         )
-        if vectors.ndim != 2 or vectors.shape[0] != len(chunks):
+        if vectors.ndim != 2 or vectors.shape[0] != len(chunks) or vectors.shape[1] == 0:
             raise ValueError("embedding backend returned an unexpected shape")
+        if not np.isfinite(vectors).all():
+            raise ValueError("embedding backend returned non-finite values")
         vectors = _normalize_rows(vectors)
 
         if self._vectors is not None and self._vectors.shape[1] != vectors.shape[1]:
@@ -323,8 +325,10 @@ class InMemoryVectorStore:
         )
         if query_vector.ndim != 1 or query_vector.shape[0] != self._vectors.shape[1]:
             raise ValueError("query embedding dimensions do not match the index")
+        if not np.isfinite(query_vector).all():
+            raise ValueError("query embedding contains non-finite values")
 
-        norm = float(np.linalg.norm(query_vector))
+        norm = float(np.linalg.norm(query_vector.astype(np.float64)))
         if not norm:
             scores = np.zeros(len(self._chunks), dtype=np.float32)
         else:
@@ -346,7 +350,7 @@ class InMemoryVectorStore:
 
 
 def _normalize_rows(vectors: np.ndarray) -> np.ndarray:
-    norms = np.linalg.norm(vectors, axis=1, keepdims=True)
+    norms = np.linalg.norm(vectors.astype(np.float64), axis=1, keepdims=True)
     return np.divide(vectors, norms, out=np.zeros_like(vectors), where=norms != 0)
 
 
