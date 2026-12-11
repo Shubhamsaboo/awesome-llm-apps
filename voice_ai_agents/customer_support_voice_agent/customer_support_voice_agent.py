@@ -197,12 +197,18 @@ def crawl_documentation(firecrawl_api_key: str, url: str, output_dir: Optional[s
 
 def store_embeddings(client: QdrantClient, embedding_model: TextEmbedding, pages: List[Dict], collection_name: str):
     for page in pages:
-        embedding = list(embedding_model.embed([page["content"]]))[0]
+        content = page["content"]
+        if not content or not content.strip():
+            continue
+        # Re-crawling a URL updates its document instead of adding another hit.
+        # Pages without a source URL still need stable, distinct identities.
+        identity = f"url:{page['url']}" if page["url"] else f"content:{content}"
+        embedding = list(embedding_model.embed([content]))[0]
         client.upsert(
             collection_name=collection_name,
             points=[
                 models.PointStruct(
-                    id=str(uuid.uuid4()),
+                    id=str(uuid.uuid5(uuid.NAMESPACE_URL, identity)),
                     vector=embedding.tolist(),
                     payload={
                         "content": page["content"],
