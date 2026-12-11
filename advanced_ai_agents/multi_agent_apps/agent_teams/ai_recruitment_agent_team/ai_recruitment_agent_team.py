@@ -1,4 +1,5 @@
 from typing import Literal, Tuple, Dict, Optional
+from analysis_result import parse_analysis_result
 import os
 import time
 import json
@@ -217,15 +218,7 @@ def analyze_resume(
             """
         )
 
-        assistant_message = next((msg.content for msg in response.messages if msg.role == 'assistant'), None)
-        if not assistant_message:
-            raise ValueError("No assistant message found in response.")
-
-        result = json.loads(assistant_message.strip())
-        if not isinstance(result, dict) or not all(k in result for k in ["selected", "feedback"]):
-            raise ValueError("Invalid response format")
-
-        return result["selected"], result["feedback"]
+        return parse_analysis_result(response)
 
     except (json.JSONDecodeError, ValueError) as e:
         st.error(f"Error processing response: {str(e)}")
