@@ -1,12 +1,10 @@
 """Offline upload lifecycle tests shared by the two standalone hybrid demos."""
 
-import ast
-import hashlib
+import importlib.util
 import io
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 
@@ -16,12 +14,10 @@ class State(dict):
 
 
 def load_upload(path, state, index):
-    tree = ast.parse(path.read_text())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'process_uploaded_document')
-    namespace = {'st': SimpleNamespace(session_state=state), 'Path': Path,
-                 'hashlib': hashlib, 'tempfile': tempfile, 'process_document': index}
-    exec(compile(ast.Module(body=[node], type_ignores=[]), str(path), 'exec'), namespace)
-    return namespace['process_uploaded_document']
+    spec = importlib.util.spec_from_file_location("upload_cache_fixture", path.with_name("upload_cache.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return lambda uploaded: module.process_uploaded_document(uploaded, state.get("my_config"), state, index)
 
 
 class UploadCacheTests(unittest.TestCase):

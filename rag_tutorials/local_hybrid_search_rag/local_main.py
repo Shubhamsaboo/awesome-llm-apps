@@ -1,6 +1,5 @@
 import os
-import hashlib
-import tempfile
+from upload_cache import process_uploaded_document
 import logging
 import streamlit as st
 from raglite import RAGLiteConfig, insert_document, hybrid_search, retrieve_chunks, rerank_chunks, rag
@@ -71,29 +70,6 @@ def process_document(file_path: str) -> bool:
     except Exception as e:
         logger.error(f"Error processing document: {str(e)}")
         return False
-
-def process_uploaded_document(uploaded_file) -> bool:
-    """Index each successful upload once for the current configuration."""
-    config = st.session_state.get("my_config")
-    if config is None:
-        return False
-    if st.session_state.get("upload_config") is not config:
-        st.session_state.upload_config = config
-        st.session_state.processed_uploads = set()
-
-    data = uploaded_file.getvalue()
-    identity = (uploaded_file.name, hashlib.sha256(data).hexdigest())
-    if identity in st.session_state.processed_uploads:
-        return True
-
-    with tempfile.TemporaryDirectory(prefix="hybrid-rag-") as directory:
-        path = Path(directory) / Path(uploaded_file.name).name
-        path.write_bytes(data)
-        if not process_document(str(path)):
-            return False
-    st.session_state.processed_uploads.add(identity)
-    return True
-
 
 def perform_search(query: str) -> List[dict]:
     """Conducts a hybrid search and returns reranked results.
@@ -208,7 +184,9 @@ def main():
             success = False
             for uploaded_file in uploaded_files:
                 with st.spinner(f"Processing {uploaded_file.name}..."):
-                    if process_uploaded_document(uploaded_file):
+                    if process_uploaded_document(
+                        uploaded_file, st.session_state.my_config, st.session_state, process_document
+                    ):
                         st.success(f"Successfully processed: {uploaded_file.name}")
                         success = True
                     else:
