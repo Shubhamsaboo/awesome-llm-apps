@@ -105,8 +105,9 @@ if user_id:  # Only show chat interface if user is "logged in"
                 response = completion(
                     model="ollama/llama3.1:latest",
                     messages=[
-                        {"role": "system", "content": "You are a helpful assistant with access to past conversations. Use the context provided to give personalized responses."},
-                        {"role": "user", "content": f"Context from previous conversations with {user_id}: {context}\nCurrent message: {prompt}"}
+                        {"role": "system", "content": "You are a helpful assistant with access to past conversations. Use the context provided to give personalized responses."
+                         f"\nMemory context for {user_id}:\n{context}"},
+                        *st.session_state.messages,
                     ],
                     api_base="http://localhost:11434",
                     stream=True
