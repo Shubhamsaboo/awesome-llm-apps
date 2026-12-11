@@ -110,6 +110,24 @@ Want modern farmhouse style with white shaker cabinets. Budget: $30k"
 - **edit_renovation_rendering**: Refines renderings based on feedback
 - **Versioned artifacts**: Automatic version tracking for all renderings
 
+Rendering and editing use the GenAI asynchronous client so model requests and
+streamed responses leave the ADK event loop available for other requests. Each
+tool closes its client when it completes, fails, or is cancelled.
+
+## Offline regression tests
+
+Install the app requirements and `pytest`, then run from the repository root:
+
+```bash
+python -m pytest advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/test_async_rendering.py advanced_ai_agents/multi_agent_apps/tests/test_rendering_parts.py
+```
+
+The tests use real GenAI request and stream parsing with HTTP mock transports.
+They check event-loop progress during model I/O, cancellation and error cleanup,
+and the saved image bytes and versioned filename. Multipart-image regressions
+also cover text, thought previews, and empty chunks before the final image.
+No API key or network access is needed.
+
 ## Multi-Agent Pattern
 
 Demonstrates **Coordinator/Dispatcher + Sequential Pipeline**:
