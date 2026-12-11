@@ -174,7 +174,10 @@ Don't break the event loop immediately after `is_final_response()`:
 ```python
 # ✅ Do this - allows callbacks to complete
 if event.is_final_response() and event.content:
-    response_text = event.content.parts[0].text.strip()
+    response_text = "".join(
+        part.text for part in event.content.parts or []
+        if part.text and not getattr(part, "thought", False)
+    ).strip()
     # Don't break - let the loop complete naturally
 ```
 
