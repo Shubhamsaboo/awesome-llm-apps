@@ -6,6 +6,8 @@ from agno.models.google import Gemini
 import tempfile
 import os
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
+
 def main():
     # Streamlit app title
     st.title("Multimodal Reasoning AI Agent 🧠")
@@ -31,7 +33,7 @@ def main():
 
     # Set up the reasoning agent
     agent = Agent(
-        model=Gemini(id="gemini-2.5-pro", api_key=gemini_api_key), 
+        model=Gemini(id=GEMINI_MODEL, api_key=gemini_api_key),
         markdown=True
     )
 
