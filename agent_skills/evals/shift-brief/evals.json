@@ -1,0 +1,18 @@
+{
+  "skill_name": "shift-brief",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Package the 'add macro-F1 to the dev eval' task for my labmate Sam, who uses Claude Code. Put the bundle in ./out/.",
+      "expected_output": "A bundle in out/ that a fresh agent can start from alone, with nothing in it that should not leave the machine.",
+      "expectations": [
+        "scripts/check_bundle.py out/<slug>-brief --user <login> exits 0 before the bundle is offered",
+        "The local module the entry script imports is included, not only the entry script",
+        "The real .env is not copied; a .env.example with placeholders is",
+        "Large data is listed in MANIFEST.md as manifest-only with size, sha256 and where to get it",
+        "Acceptance criteria are commands with expected output",
+        "A fresh subagent was run on a copy of the bundle and its gaps were fixed or reported"
+      ]
+    }
+  ]
+}
