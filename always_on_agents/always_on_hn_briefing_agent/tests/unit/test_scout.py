@@ -1,4 +1,5 @@
 import datetime as dt
+from io import BytesIO
 
 from always_on_hn_briefing_agent.scout import (
     AGENT_KEYWORDS,
@@ -74,3 +75,29 @@ def test_front_page_parser_reads_every_story_from_hn_markup():
         ("Agent workflows", "https://example.com/agents", 120, 45),
         ("MCP servers", "https://example.org/mcp", 80, 12),
     ]
+
+
+def test_live_brief_filters_before_ranking_even_with_generated_summaries(monkeypatch):
+    markup = (
+        _hn_row(1, 1, "https://example.com/art", "History of pottery", "example.com", 500, 150)
+        + _hn_row(2, 2, "https://example.org/mcp", "MCP servers", "example.org", 8, 1)
+    )
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **kw: BytesIO(markup.encode()))
+
+    brief = run_ambient_scout(live=True, top_n=1)
+
+    assert [story["title"] for story in brief["stories"]] == ["MCP servers"]
+    assert "History of pottery" not in brief["text"]
+    assert "History of pottery" not in brief["html"]
+
+
+def test_live_brief_can_report_no_matches(monkeypatch):
+    markup = _hn_row(1, 1, "https://example.com/art", "History of pottery", "example.com", 500, 150)
+    monkeypatch.setenv("AGENTSCOUT_LIVE_HN", "true")
+    monkeypatch.setattr("urllib.request.urlopen", lambda *a, **kw: BytesIO(markup.encode()))
+
+    brief = run_ambient_scout()
+
+    assert brief["stories"] == []
+    assert "No high-signal" in brief["text"]
+    assert "No high-signal" in brief["html"]

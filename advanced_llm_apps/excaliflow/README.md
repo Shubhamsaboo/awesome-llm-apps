@@ -86,6 +86,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 ### Always Editable, Auto-Synced
 - **Edit directly in chat:** Drag shapes, double-click any label to rename it, or sketch new nodes right inside the interactive card — no manual "Edit" or "Sync" button needed.
 - **Automatic chat sync:** Canvas edits auto-save and attach back to the conversation context so your next message (*"refactor the two boxes I just moved"*) immediately knows what you changed.
+- **Stable diagram elements:** Reused node, connector, or zone IDs receive an unused suffix, so adding and later removing an element preserves the existing diagram. Tool responses report the resulting IDs for follow-up edits.
 - **1-click full studio:** Click **Open in ExcaliFlow** on any diagram card to pop it out into a full browser tab with live two-way sync.
 
 ### Where Are Diagrams Saved?

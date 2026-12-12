@@ -285,11 +285,13 @@ def curate_stories(
         live = os.environ.get("AGENTSCOUT_LIVE_HN", "").lower() in {"1", "true", "yes"}
 
     stories = fetch_hn_front_page() if live else sample_stories()
+    # Live summaries are generated from the title. Even the fallback mentions
+    # "agent builders", so only sample summaries provide independent evidence.
     candidates = [
         story
         for story in stories
         if not _is_noise(story.title)
-        and (_keyword_hits(story.title) or "agent" in story.summary.lower())
+        and (_keyword_hits(story.title) or (not live and "agent" in story.summary.lower()))
     ]
     return sorted(candidates, key=_score_story, reverse=True)[:top_n]
 

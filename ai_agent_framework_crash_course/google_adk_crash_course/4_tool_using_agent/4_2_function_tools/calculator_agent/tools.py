@@ -1,4 +1,5 @@
 import math
+from statistics import pstdev
 from typing import Dict, Union, List
 
 def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
@@ -222,6 +223,8 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
             nums = [float(x) for x in numbers]
         except (ValueError, TypeError):
             return {"error": "All values must be numbers", "status": "error"}
+        if not all(math.isfinite(x) for x in nums):
+            return {"error": "All values must be finite numbers", "status": "error"}
         
         # Calculate statistics
         mean = sum(nums) / len(nums)
@@ -241,8 +244,7 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
         modes = [k for k, v in counts.items() if v == mode_count]
         
         # Standard deviation
-        variance = sum((x - mean) ** 2 for x in nums) / len(nums)
-        std_dev = math.sqrt(variance)
+        std_dev = pstdev(nums)
         
         return {
             "count": len(nums),

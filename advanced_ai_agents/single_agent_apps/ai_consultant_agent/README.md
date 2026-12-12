@@ -52,6 +52,8 @@ A powerful business consultant powered by Google's Agent Development Kit that pr
    export PERPLEXITY_API_KEY=your-perplexity-api-key
    ```
 
+   The agent defaults to Gemini 3.5 Flash-Lite; set `GEMINI_MODEL` to use another supported model.
+
 2. Start the Google ADK web interface:
    ```bash
    adk web 
@@ -85,7 +87,7 @@ The application uses specialized analysis tools:
 
 3. **Strategic Recommendations Tool**: Creates actionable business strategies with priority levels, timelines, and implementation roadmaps.
 
-The agent is built on Google ADK's LlmAgent framework using the Gemini 2.5 Flash model, providing fast and accurate business consultation capabilities backed by real-time web research.
+The agent is built on Google ADK's LlmAgent framework using the Gemini 3.5 Flash-Lite model, providing fast and accurate business consultation capabilities backed by real-time web research.
 
 ## Evaluation and Testing
 

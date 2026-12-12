@@ -200,6 +200,94 @@ def check_literal_pathspecs(root):
           missing.stderr)
 
 
+def check_merge_resolution(root):
+    repo = os.path.join(root, "merge-resolution")
+    os.makedirs(repo)
+    git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Ada Archaeologist")
+    git(repo, "config", "user.email", EMAIL)
+    commit(repo, "2026-01-01T10:00:00+0000", "feat: add target", {
+        "target.txt": "original\n", "companion.txt": "original notes\n",
+    })
+    main_branch = git(repo, "branch", "--show-current")
+    git(repo, "checkout", "-qb", "topic")
+    topic = commit(repo, "2026-01-02T10:00:00+0000", "fix: topic approach", {
+        "target.txt": "topic\n",
+        "topic-only.txt": "inherited from the topic branch\n",
+    })
+    git(repo, "checkout", "-q", main_branch)
+    main_change = commit(repo, "2026-01-03T10:00:00+0000", "fix: main approach", {
+        "target.txt": "main\n",
+    })
+    merge = subprocess.run(
+        ["git", "merge", "--no-ff", "topic", "-m", "Merge topic"],
+        cwd=repo, capture_output=True, text=True,
+    )
+    if merge.returncode != 1 or not git(repo, "ls-files", "-u"):
+        raise RuntimeError("fixture must produce a real merge conflict")
+    resolved = commit(repo, "2026-01-04T10:00:00+0000", "Merge topic: workaround #99", {
+        "target.txt": "resolved\n", "companion.txt": "resolution notes\n",
+    })
+
+    for mode, args in [("file", []), ("lines", ["--lines", "1-1"])]:
+        result = run(repo, *args, "--json", file_path="target.txt")
+        check(mode + ": merge report exits cleanly", result.returncode == 0, result.stderr)
+        if result.returncode != 0:
+            continue
+        report = json.loads(result.stdout)
+        hashes = [entry["hash"] for entry in report["timeline"]]
+        check(mode + ": conflict resolution is retained exactly once", hashes.count(resolved) == 1)
+        check(mode + ": both parent histories remain visible", {topic, main_change}.issubset(hashes))
+        entry = next((entry for entry in report["timeline"] if entry["hash"] == resolved), {})
+        check(mode + ": resolution records actual changed files",
+              set(entry.get("changed_files", [])) == {"target.txt", "companion.txt"})
+        check(mode + ": merge intent reaches the report",
+              any(signal["commit"] == resolved and signal["evidence"] == "#99"
+                  for signal in report["intent_signals"]))
+        check(mode + ": resolution companion reaches co-change evidence",
+              [(item["file"], item["count"]) for item in report["co_changed"]]
+              == [("companion.txt", 2)])
+
+    git(repo, "mv", "target.txt", "renamed.txt")
+    git(repo, "commit", "-m", "refactor: rename resolved file")
+    renamed = run(repo, "--json", file_path="renamed.txt")
+    report = json.loads(renamed.stdout) if renamed.returncode == 0 else {}
+    check("renamed file retains its earlier conflict resolution",
+          renamed.returncode == 0
+          and resolved in [entry["hash"] for entry in report.get("timeline", [])],
+          renamed.stderr)
+
+
+def check_clean_merge(root):
+    repo = os.path.join(root, "clean-merge")
+    os.makedirs(repo)
+    git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Ada Archaeologist")
+    git(repo, "config", "user.email", EMAIL)
+    introduced = commit(repo, "2026-01-01T10:00:00+0000", "feat: add target", {
+        "target.txt": "original\n",
+    })
+    main_branch = git(repo, "branch", "--show-current")
+    git(repo, "checkout", "-qb", "topic")
+    topic = commit(repo, "2026-01-02T10:00:00+0000", "fix: update target", {
+        "target.txt": "updated\n", "helper.txt": "topic helper\n",
+    })
+    git(repo, "checkout", "-q", main_branch)
+    git(repo, "merge", "--no-ff", "topic", "-m", "Merge pull request #7")
+
+    result = run(repo, "--json", file_path="target.txt")
+    check("clean merge: report exits cleanly", result.returncode == 0, result.stderr)
+    if result.returncode != 0:
+        return
+    report = json.loads(result.stdout)
+    check("clean merge: timeline contains only original file changes",
+          [entry["hash"] for entry in report["timeline"]] == [introduced, topic])
+    check("clean merge: companion co-change count is not inflated",
+          report["co_changed"] == [], str(report["co_changed"]))
+    check("clean merge: merge-only intent does not enter the report",
+          not any(signal["evidence"] == "#7" for signal in report["intent_signals"]))
+
+
 def main():
     root = tempfile.mkdtemp(prefix="commit-archaeologist-eval-")
     try:
@@ -303,6 +391,11 @@ def main():
             "line range" in invalid.stderr.lower() and "traceback" not in invalid.stderr.lower(),
             invalid.stderr,
         )
+
+        print("merge conflict resolution:")
+        check_merge_resolution(root)
+        print("clean merge:")
+        check_clean_merge(root)
 
         print("quoted filenames:")
         check_literal_pathspecs(root)

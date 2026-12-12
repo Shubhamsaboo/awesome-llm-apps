@@ -1,4 +1,5 @@
 import os
+from upload_cache import process_uploaded_document
 import logging
 import streamlit as st
 from raglite import RAGLiteConfig, insert_document, hybrid_search, retrieve_chunks, rerank_chunks, rag
@@ -183,16 +184,13 @@ def main():
             success = False
             for uploaded_file in uploaded_files:
                 with st.spinner(f"Processing {uploaded_file.name}..."):
-                    temp_path = f"temp_{uploaded_file.name}"
-                    with open(temp_path, "wb") as f:
-                        f.write(uploaded_file.getvalue())
-                    
-                    if process_document(temp_path):
+                    if process_uploaded_document(
+                        uploaded_file, st.session_state.my_config, st.session_state, process_document
+                    ):
                         st.success(f"Successfully processed: {uploaded_file.name}")
                         success = True
                     else:
                         st.error(f"Failed to process: {uploaded_file.name}")
-                    os.remove(temp_path)
             
             if success:
                 st.session_state.documents_loaded = True

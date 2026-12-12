@@ -5,6 +5,7 @@ import { DebtReductionCard } from "@/components/debt-reduction-card";
 import { FinancialForm } from "@/components/financial-form";
 import { SavingsStrategyCard } from "@/components/savings-strategy-card";
 import { ToolStatusCard } from "@/components/tool-status-card";
+import { updateFinancialProfile } from "@/lib/profile-state";
 import { AgentState, DEFAULT_FINANCIAL_DATA, FinancialData } from "@/lib/types";
 import {
   useCoAgent,
@@ -179,7 +180,7 @@ function MainContent() {
           <FinancialForm
             data={financialData}
             onChange={(next) =>
-              setState({ ...(state ?? {}), financial_data: next })
+              setState(updateFinancialProfile(state, next))
             }
             onAnalyze={handleAnalyze}
             isAnalyzing={!!running}

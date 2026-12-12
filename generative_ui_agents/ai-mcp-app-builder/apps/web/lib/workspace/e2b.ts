@@ -27,49 +27,53 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
       ? await Sandbox.create(TEMPLATE_ID, { timeoutMs: SANDBOX_TIMEOUT_MS })
       : await Sandbox.create({ timeoutMs: SANDBOX_TIMEOUT_MS });
 
-    if (TEMPLATE_ID) {
-      // Template has node_modules + dist pre-built, and setStartCmd already
-      // started the server on port 3109 when the sandbox booted.
-      // Nothing to do — just get the endpoint below.
-    } else {
-      // No template — full cold start: clone + install (~60-90s)
-      const clone = await sandbox.commands.run(
-        `git clone --depth 1 ${REPO_URL} ${WORKSPACE_PATH}`,
-        { timeoutMs: 2 * 60_000 },
-      );
-      if (clone.exitCode !== 0) {
-        await sandbox.kill();
-        throw new Error(
-          `git clone failed (exit ${clone.exitCode}): ${clone.stderr}`,
+    try {
+      if (TEMPLATE_ID) {
+        // Template has node_modules + dist pre-built, and setStartCmd already
+        // started the server on port 3109 when the sandbox booted.
+        // Nothing to do — just get the endpoint below.
+      } else {
+        // No template — full cold start: clone + install (~60-90s)
+        const clone = await sandbox.commands.run(
+          `git clone --depth 1 ${REPO_URL} ${WORKSPACE_PATH}`,
+          { timeoutMs: 2 * 60_000 },
         );
+        if (clone.exitCode !== 0) {
+          throw new Error(
+            `git clone failed (exit ${clone.exitCode}): ${clone.stderr}`,
+          );
+        }
+
+        const install = await sandbox.commands.run(
+          `cd ${WORKSPACE_PATH} && npm install --no-audit --no-fund --prefer-offline`,
+          { timeoutMs: 15 * 60_000 },
+        );
+        if (install.exitCode !== 0) {
+          throw new Error(
+            `npm install failed (exit ${install.exitCode}): ${install.stderr}`,
+          );
+        }
+
+        // Start dev server in background and wait for it to come up
+        await sandbox.commands.run(`cd ${WORKSPACE_PATH} && npm run dev`, {
+          background: true,
+        });
+        await new Promise((r) => setTimeout(r, 10_000));
       }
 
-      const install = await sandbox.commands.run(
-        `cd ${WORKSPACE_PATH} && npm install --no-audit --no-fund --prefer-offline`,
-        { timeoutMs: 15 * 60_000 },
-      );
-      if (install.exitCode !== 0) {
-        await sandbox.kill();
-        throw new Error(
-          `npm install failed (exit ${install.exitCode}): ${install.stderr}`,
-        );
-      }
+      const endpoint = await this._getMcpEndpoint(sandbox);
 
-      // Start dev server in background and wait for it to come up
-      await sandbox.commands.run(`cd ${WORKSPACE_PATH} && npm run dev`, {
-        background: true,
-      });
-      await new Promise((r) => setTimeout(r, 10_000));
+      return {
+        workspaceId: sandbox.sandboxId,
+        endpoint,
+        status: "running",
+        path: WORKSPACE_PATH,
+      };
+    } catch (error) {
+      // The caller never receives this workspace, so do not leave it billed/running.
+      await sandbox.kill().catch(() => {});
+      throw error;
     }
-
-    const endpoint = await this._getMcpEndpoint(sandbox);
-
-    return {
-      workspaceId: sandbox.sandboxId,
-      endpoint,
-      status: "running",
-      path: WORKSPACE_PATH,
-    };
   }
 
   async getInfo(workspaceId: string): Promise<WorkspaceInfo> {

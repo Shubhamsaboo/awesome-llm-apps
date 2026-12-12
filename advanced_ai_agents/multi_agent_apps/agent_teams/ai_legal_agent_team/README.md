@@ -38,6 +38,10 @@ A Streamlit application that simulates a full-service legal team using multiple 
 2. **Configure API Keys**
    - Get OpenAI API key from [OpenAI Platform](https://platform.openai.com)
    - Get Qdrant API key and URL from [Qdrant Cloud](https://cloud.qdrant.io)
+   - Optional: set `OPENAI_MODEL` to change the model for the team lead and all three agents (default: `gpt-6.2-sol`)
+     ```bash
+     export OPENAI_MODEL="gpt-6.2-sol"
+     ```
 
 3. **Run the Application**
    ```bash
@@ -53,7 +57,16 @@ A Streamlit application that simulates a full-service legal team using multiple 
 ## Notes
 
 - Supports PDF documents only
-- Uses GPT-4o for analysis
+- Uses `gpt-6.2-sol` for analysis through OpenAI's Responses API, which that model needs for tool calling (`gpt-5` shuts down on Dec 11, 2026)
 - Uses text-embedding-3-small for embeddings
 - Requires stable internet connection
 - API usage costs apply
+
+## Tests
+
+The offline tests run the real agent team against a fake OpenAI endpoint and check the model id, the endpoint and the tools on every request. They need no API key or network:
+
+```bash
+pip install -r requirements.txt pytest
+pytest -v test_openai_model.py
+```

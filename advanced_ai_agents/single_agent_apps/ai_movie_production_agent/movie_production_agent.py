@@ -1,4 +1,6 @@
 # Import the required libraries
+import os
+
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
@@ -7,19 +9,21 @@ from agno.tools.serpapi import SerpApiTools
 from agno.models.google import Gemini
 from textwrap import dedent
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+
 # Set up the Streamlit app
 st.title("AI Movie Production Agent 🎬")
 st.caption("Bring your movie ideas to life with the teams of script writing and casting AI agents")
 
 # Get Google API key from user
-google_api_key = st.text_input("Enter Google API Key to access Gemini 2.5 Flash", type="password")
+google_api_key = st.text_input("Enter Google API Key to access Gemini", type="password")
 # Get SerpAPI key from the user
 serp_api_key = st.text_input("Enter Serp API Key for Search functionality", type="password")
 
 if google_api_key and serp_api_key:
     script_writer = Agent(
         name="ScriptWriter",
-        model=Gemini(id="gemini-2.5-flash", api_key=google_api_key),
+        model=Gemini(id=GEMINI_MODEL, api_key=google_api_key),
         description=dedent(
             """\
         You are an expert screenplay writer. Given a movie idea and genre, 
@@ -35,7 +39,7 @@ if google_api_key and serp_api_key:
 
     casting_director = Agent(
         name="CastingDirector",
-        model=Gemini(id="gemini-2.5-flash", api_key=google_api_key),
+        model=Gemini(id=GEMINI_MODEL, api_key=google_api_key),
         description=dedent(
             """\
         You are a talented casting director. Given a script outline and character descriptions,
@@ -53,7 +57,7 @@ if google_api_key and serp_api_key:
 
     movie_producer = Team(
         name="MovieProducer",
-        model=Gemini(id="gemini-2.5-flash", api_key=google_api_key),
+        model=Gemini(id=GEMINI_MODEL, api_key=google_api_key),
         members=[script_writer, casting_director],
         description="Experienced movie producer overseeing script and casting.",
         instructions=[

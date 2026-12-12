@@ -3,7 +3,7 @@ import asyncio
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from google.genai import types
 import pytest
@@ -61,6 +61,16 @@ def test_final_image_is_saved_from_the_complete_part_list(path, tool_name, scena
         generate_content=lambda **_: SimpleNamespace(text="A bright rendering"),
         generate_content_stream=lambda **_: iter(chunks),
     ))
+
+    async def async_chunks():
+        for chunk in chunks:
+            yield chunk
+
+    client.aio = SimpleNamespace(models=SimpleNamespace(
+        generate_content=AsyncMock(return_value=SimpleNamespace(text="A bright rendering")),
+        generate_content_stream=AsyncMock(side_effect=lambda **_: async_chunks()),
+    ), aclose=AsyncMock())
+    client.close = Mock()
     inputs = {"prompt": "Make the design brighter", "asset_name": "sample"}
     if tool_name.startswith("edit_"):
         inputs["artifact_filename"] = "sample_v1.png"

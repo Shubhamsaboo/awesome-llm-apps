@@ -27,7 +27,7 @@ class TourManager:
         self.console = Console()
         self.printer = Printer(self.console)
 
-    async def run(self, query: str, interests: list, duration: str) -> None:
+    async def run(self, query: str, interests: list, duration: str) -> str:
         trace_id = gen_trace_id()
         with trace("Tour Research trace", trace_id=trace_id):
             self.printer.update_item(
@@ -84,7 +84,7 @@ class TourManager:
             self.printer.end()
 
         # Build final tour content based on selected interests
-        sections = []
+        sections = [final_tour.introduction]
         
         # Add selected interest sections without headers
         if "Architecture" in interests:
@@ -95,6 +95,7 @@ class TourManager:
             sections.append(final_tour.culture)
         if "Culinary" in interests:
             sections.append(final_tour.culinary)
+        sections.append(final_tour.conclusion)
         
         # Format final tour with natural transitions
         final = ""

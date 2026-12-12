@@ -474,6 +474,9 @@ export function selectFlight(
   const flight = search.flights.find((f) => f.id === flightId);
   if (!flight) return undefined;
 
+  if (search.selectedFlightId !== flightId) {
+    search.selectedSeats = undefined;
+  }
   search.selectedFlightId = flightId;
 
   return {
@@ -558,6 +561,13 @@ export function selectSeats(
     return { success: false, message: "Flight not selected" };
   }
 
+  if (seatIds.length !== search.searchParams.passengers) {
+    return { success: false, message: "Select one seat for each passenger" };
+  }
+  if (new Set(seatIds).size !== seatIds.length) {
+    return { success: false, message: "Each passenger must have a different seat" };
+  }
+
   const seatMap = generateSeatMap(flightId);
   const flatSeats = seatMap.flat();
 
@@ -575,7 +585,7 @@ export function selectSeats(
   }
 
   // Store selected seats
-  search.selectedSeats = seatIds;
+  search.selectedSeats = [...seatIds];
 
   return {
     success: true,

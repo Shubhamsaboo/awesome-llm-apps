@@ -309,7 +309,7 @@ def build_release_candidates(
             if not release_version:
                 continue
             delta = version_delta(dependency.current_version, release_version)
-            if delta in {"same", "older"}:
+            if delta == "older":
                 continue
             candidates.append(
                 ReleaseCandidate(

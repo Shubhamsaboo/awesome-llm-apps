@@ -40,9 +40,11 @@
         getComputedStyle(el).visibility !== "hidden",
     );
     blocks = [];
-    for (const el of selected) {
-      if (selected.some((other) => other !== el && el.contains(other)))
-        continue;
+    for (let i = 0; i < selected.length; i++) {
+      const el = selected[i];
+      // DOM preorder puts a selected descendant immediately after its ancestor.
+      // Checking the next element avoids scanning the whole page for every block.
+      if (selected[i + 1] && el.contains(selected[i + 1])) continue;
       const text = el.textContent.trim();
       if (text.length < 12) continue;
       if (text.length > 2200) {

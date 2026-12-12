@@ -41,6 +41,10 @@ pip install -r requirements.txt
 3. **Get your OpenAI API Key**
 - Sign up for an [OpenAI account](https://platform.openai.com/)
 - Obtain your API key
+- Optional: set `OPENAI_MODEL` to change the first model in the picker (default: `gpt-6.2-sol`, which replaces `gpt-5` after its Dec 11, 2026 shutdown)
+```bash
+export OPENAI_MODEL="gpt-6.2-sol"
+```
 
 4. **Run the Streamlit App**
 ```bash
@@ -82,10 +86,21 @@ prompt = "Find company names, emails, and phone numbers"
 ## 🔧 How It Works
 
 1. You provide your OpenAI API key
-2. Select the model (GPT-4o, GPT-5, or local models)
+2. Select the model (GPT-6.2 Sol or GPT-4o, or run `local_ai_scrapper.py` for local models)
 3. Enter the URL and extraction prompt
 4. The app uses ScrapeGraphAI to scrape and extract data locally
 5. Results are displayed in the app
+
+---
+
+## 🧪 Tests
+
+The offline tests run a real ScrapeGraphAI graph on a local HTML page against a fake OpenAI endpoint and check the model id and the request. They need no API key or network:
+
+```bash
+pip install -r requirements.txt pytest
+pytest -v test_openai_model.py
+```
 
 ---
 

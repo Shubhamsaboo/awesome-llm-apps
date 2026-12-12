@@ -72,6 +72,11 @@ class AnswerWithCitations:
 # Knowledge Graph Manager
 # ============================================================================
 
+def _entity_id(name: str, source_doc: str) -> str:
+    """Use the same document-scoped identity for nodes and relationship endpoints."""
+    return hashlib.md5(f"{name}_{source_doc}".encode()).hexdigest()[:12]
+
+
 class KnowledgeGraphManager:
     """Manages the Neo4j knowledge graph for RAG."""
     
@@ -111,14 +116,14 @@ class KnowledgeGraphManager:
         with self.driver.session() as session:
             session.run(
                 """
-                MATCH (a:Entity {name: $source})
-                MATCH (b:Entity {name: $target})
+                MATCH (a:Entity {id: $source_id})
+                MATCH (b:Entity {id: $target_id})
                 MERGE (a)-[r:RELATES_TO {type: $rel_type}]->(b)
                 SET r.description = $description,
                     r.source_doc = $source_doc
                 """,
-                source=rel.source,
-                target=rel.target,
+                source_id=_entity_id(rel.source, rel.source_doc),
+                target_id=_entity_id(rel.target, rel.source_doc),
                 rel_type=rel.relation_type,
                 description=rel.description,
                 source_doc=rel.source_doc
@@ -213,7 +218,7 @@ Respond in JSON format:
         
         entities = []
         for e in data.get('entities', []):
-            entity_id = hashlib.md5(f"{e['name']}_{source_doc}".encode()).hexdigest()[:12]
+            entity_id = _entity_id(e['name'], source_doc)
             entities.append(Entity(
                 id=entity_id,
                 name=e['name'],

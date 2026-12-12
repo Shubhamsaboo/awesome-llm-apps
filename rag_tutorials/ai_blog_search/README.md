@@ -44,6 +44,19 @@ https://github.com/user-attachments/assets/cee07380-d3dc-45f4-ad26-7d944ba9c32b
    - Paste the blog link.
    - Enter your query about the blog post.
 
+## Offline Tests
+
+After installing the requirements, run from the repository root:
+
+```bash
+python -m unittest discover -s rag_tutorials/ai_blog_search -p 'test_graph_answers.py' -v
+```
+
+These tests execute the application's compiled LangGraph, including retrieval,
+relevance grading, query rewriting, and final answer extraction. Model replies
+and the retriever's document source are local fixtures; no API keys or running
+Qdrant service are needed.
+
 ## :mailbox: Connect With Me
 <img align="right" src="https://media.giphy.com/media/2HtWpp60NQ9CU/giphy.gif" alt="handshake gif" width="150">
 

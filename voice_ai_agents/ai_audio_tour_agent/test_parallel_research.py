@@ -15,7 +15,8 @@ class ParallelResearchTests(unittest.IsolatedAsyncioTestCase):
         tour._get_culinary = AsyncMock()
         tour._get_culture = AsyncMock()
         tour._get_final_tour = AsyncMock(return_value=SimpleNamespace(
-            architecture="Architecture", history="History",
+            introduction="Welcome", architecture="Architecture", history="History",
+            culture="Culture", culinary="Culinary", conclusion="Goodbye",
         ))
         return tour
 
@@ -37,7 +38,7 @@ class ParallelResearchTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(manager, "trace", return_value=nullcontext()):
             result = await asyncio.wait_for(tour.run("Rome", ["Architecture", "History"], "5"), 1)
 
-        self.assertEqual(result, "Architecture\n\nHistory")
+        self.assertEqual(result, "Welcome\n\nArchitecture\n\nHistory\n\nGoodbye")
         collected = tour._get_final_tour.call_args.args[3]
         self.assertEqual({key: value.output for key, value in collected.items()},
                          {"architecture": "architecture", "history": "history"})
@@ -65,6 +66,20 @@ class ParallelResearchTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.wait_for(tour.run("Rome", ["Architecture", "History"], "5"), 1)
         self.assertTrue(cancelled.is_set())
         tour._get_final_tour.assert_not_called()
+
+    async def test_final_script_keeps_bookends_and_only_selected_sections(self):
+        for interests, expected in [
+            (["Culture"], "Welcome\n\nCulture\n\nGoodbye"),
+            (["Culinary", "History", "Architecture", "Culture"],
+             "Welcome\n\nArchitecture\n\nHistory\n\nCulture\n\nCulinary\n\nGoodbye"),
+        ]:
+            with self.subTest(interests=interests):
+                tour = self.make_manager()
+                for name in ("architecture", "history", "culinary", "culture"):
+                    setattr(tour, f"_get_{name}", AsyncMock(return_value=SimpleNamespace(output=name)))
+                with patch.object(manager, "trace", return_value=nullcontext()):
+                    script = await tour.run("Rome", interests, "5")
+                self.assertEqual(script, expected)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,9 @@ def available_moves() -> str:
     return "Available moves are: " + ",".join(available_moves)
 
 def execute_move(move: str) -> str:
+    outcome = st.session_state.board.outcome()
+    if outcome is not None:
+        return f"Game is already over ({outcome.result()}). Start a new game to make another move."
     try:
         chess_move = chess.Move.from_uci(move)
         if chess_move not in st.session_state.board.legal_moves:
@@ -88,12 +91,15 @@ def execute_move(move: str) -> str:
     except ValueError:
         return f"Invalid move format: {move}. Please use UCI format (e.g., 'e2e4')."
 
+def check_game_over(msg):
+    return st.session_state.board.is_game_over()
+
 def check_made_move(msg):
     if st.session_state.made_move:
         st.session_state.made_move = False
         return True
     else:
-        return False
+        return check_game_over(msg)
 
 if st.session_state.openai_api_key:
     try:
@@ -113,6 +119,8 @@ if st.session_state.openai_api_key:
 
         agent_white = ConversableAgent(
             name="Agent_White",  
+            is_termination_msg=check_game_over,
+            human_input_mode="NEVER",
             system_message="You are a professional chess player and you play as white. "
             "First call available_moves() first, to get list of legal available moves. "
             "Then call execute_move(move) to make a move.",
@@ -121,6 +129,8 @@ if st.session_state.openai_api_key:
 
         agent_black = ConversableAgent(
             name="Agent_Black",  
+            is_termination_msg=check_game_over,
+            human_input_mode="NEVER",
             system_message="You are a professional chess player and you play as black. "
             "First call available_moves() first, to get list of legal available moves. "
             "Then call execute_move(move) to make a move.",
