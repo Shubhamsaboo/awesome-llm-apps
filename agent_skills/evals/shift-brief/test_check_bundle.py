@@ -144,6 +144,18 @@ def prose_acceptance_criterion():
 
 
 @case
+def prose_check_with_concrete_expected_result():
+    b = CLEAN["BRIEF.md"].replace("| `python files/src/eval.py --split dev` |", "| run the eval on dev |")
+    only(bundle({"BRIEF.md": b}), "CRITERIA_VAGUE")
+
+
+@case
+def paste_in_prompt_that_skips_the_brief():
+    s = CLEAN["START_HERE.md"].replace("Read BRIEF.md and MANIFEST.md in this folder first.", "Read MANIFEST.md in this folder first.")
+    only(bundle({"START_HERE.md": s}), "NO_PROMPT")
+
+
+@case
 def command_with_vague_expected_result():
     b = CLEAN["BRIEF.md"].replace("| prints `acc >= 0.70` |", "| works |")
     only(bundle({"BRIEF.md": b}), "CRITERIA_VAGUE")
