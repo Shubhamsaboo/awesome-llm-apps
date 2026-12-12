@@ -1,0 +1,28 @@
+{
+  "name": "ai-hyperliquid-market-analyst-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only Hyperliquid market analyst agent built with the Vercel AI SDK and the Siebly Hyperliquid SDK",
+  "scripts": {
+    "start": "tsx src/agent.ts",
+    "tools:demo": "tsx src/run-tools.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.104",
+    "@siebly/hyperliquid-api": "^1.0.5",
+    "ai": "^7.1.4",
+    "dotenv": "^17.0.0",
+    "zod": "^4.1.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.3"
+  }
+}
