@@ -25,6 +25,27 @@ class AddressParserTests(unittest.TestCase):
         self.assertEqual(parse_address(''), {})
         self.assertNotIn('house', parse_address('Main Street'))
 
+    def test_compass_words_in_street_names_are_not_abbreviated(self):
+        cases = [
+            ('1000 South Blvd, Evanston', 'SOUTH', 'BLVD'),
+            ('3800 North Ave', 'NORTH', 'AVE'),
+            ('123 West End Ave', 'WEST END', 'AVE'),
+            ('123 Northwest Hwy', 'NORTHWEST', 'HWY'),
+            ('123 South Shore Dr', 'SOUTH SHORE', 'DR'),
+        ]
+        for address, street, suffix in cases:
+            with self.subTest(address=address):
+                parts = parse_address(address)
+                self.assertNotIn('direction', parts)
+                self.assertEqual(parts['street'], street)
+                self.assertEqual(parts['suffix'], suffix)
+
+    def test_last_suffix_preserves_words_inside_the_street_name(self):
+        self.assertEqual(parse_address('123 Mount St Helens Dr'),
+                         {'house':'123', 'street':'MOUNT ST HELENS', 'suffix':'DR'})
+        self.assertEqual(parse_address('123 Mount St Helens Dr Unit Road'),
+                         {'house':'123', 'street':'MOUNT ST HELENS', 'suffix':'DR'})
+
 
 if __name__ == '__main__':
     unittest.main()
