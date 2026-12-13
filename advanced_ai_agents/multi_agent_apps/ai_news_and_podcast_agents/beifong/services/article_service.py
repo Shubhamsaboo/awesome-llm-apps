@@ -86,11 +86,21 @@ class ArticleService:
                 """
                 sources_result = await sources_db.execute_query(source_query, tuple(feed_ids), fetch=True)
                 source_names = {item["feed_id"]: item["source_name"] for item in sources_result}
+            categories_by_article = {article["id"]: [] for article in articles}
+            if articles:
+                placeholders = ",".join("?" for _ in articles)
+                categories = await tracking_db.execute_query(
+                    f"SELECT article_id, category_name FROM article_categories WHERE article_id IN ({placeholders})",
+                    tuple(categories_by_article),
+                    fetch=True,
+                )
+                for category in categories:
+                    categories_by_article[category["article_id"]].append(category.get("category_name", ""))
             for article in articles:
                 feed_id = article.get("feed_id")
                 article["source_name"] = source_names.get(feed_id, "Unknown Source")
                 article.pop("feed_id", None)
-                article["categories"] = await self.get_article_categories(article["id"])
+                article["categories"] = categories_by_article[article["id"]]
             total_pages = (total_count + per_page - 1) // per_page if total_count > 0 else 0
             has_next = page < total_pages
             has_prev = page > 1
