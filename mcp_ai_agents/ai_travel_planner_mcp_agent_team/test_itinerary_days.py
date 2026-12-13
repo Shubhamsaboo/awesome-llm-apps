@@ -30,6 +30,19 @@ class ItineraryDayTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(parse_itinerary_days(text), [])
 
+    def test_bullet_and_numbered_day_headings(self):
+        for first, second in [('- ', '- '), ('* ', '* '), ('+ ', '+ '), ('1. ', '2. '), ('1) ', '2) ')]:
+            with self.subTest(marker=first):
+                self.assertEqual(parse_itinerary_days(
+                    first + 'Day 1: Arrival\nCheck in.\n' + second + 'Day 2: Museum\nExplore.'
+                ), [(1, 'Arrival\nCheck in.'), (2, 'Museum\nExplore.')])
+
+    def test_bold_list_heading_titles_do_not_keep_the_closing_marker(self):
+        self.assertEqual(parse_itinerary_days(
+            '   - **Day 1: Arrival**\r\nCheck in.\r\n   - __Day 2: Museum__\r\nExplore.'
+        ), [(1, 'Arrival\r\nCheck in.'), (2, 'Museum\r\nExplore.')])
+        self.assertEqual(parse_itinerary_days('**Day 1**: **Arrival**'), [(1, '**Arrival**')])
+
 
 if __name__ == "__main__":
     unittest.main()
