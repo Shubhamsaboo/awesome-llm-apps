@@ -53,3 +53,16 @@ def test_invalid_replacement_keeps_current_dashboard():
     before = copy.deepcopy(context.state)
     assert update_pinned_metrics(context, [{"id": "missing-fields"}])["status"] == "error"
     assert context.state == before
+
+
+@pytest.mark.parametrize("operation", [add_pinned_metrics, update_pinned_metrics])
+def test_existing_metric_icon_survives_state_validation(operation):
+    existing = {**metric(), "icon": "users"}
+    context = SimpleNamespace(state={"pinnedMetrics": [existing]})
+    incoming = [metric("cost")] if operation is add_pinned_metrics else [existing]
+
+    assert operation(context, incoming)["status"] == "success"
+
+    saved = json.loads(json.dumps(context.state))["pinnedMetrics"]
+    assert saved[0]["id"] == "revenue"
+    assert saved[0]["icon"] == "users"
