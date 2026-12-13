@@ -72,6 +72,19 @@ You'll need the following API keys and database setup:
 
 ## Database Options
 
+Saving a configuration starts a fresh conversation and clears document readiness.
+Uploads must finish processing for that configuration before chat is enabled, so
+answers from the previous database are not sent as conversation context. Ordinary
+chat reruns and unsuccessful configuration saves keep the current conversation.
+Stored database contents are retained.
+
+Offline configuration and upload tests, from the repository root:
+
+```bash
+python rag_tutorials/hybrid_search_rag/test_configuration_context.py
+python rag_tutorials/hybrid_search_rag/test_upload_cache.py
+```
+
 The application supports multiple database backends:
 
 - **PostgreSQL** (Recommended):
