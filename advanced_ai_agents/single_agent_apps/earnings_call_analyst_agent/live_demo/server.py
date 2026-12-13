@@ -142,6 +142,8 @@ async def _run_session(session_id: str) -> None:
         await _set_status(runtime, "transcript", 25, "Loading YouTube captions")
         try:
             transcript = await asyncio.to_thread(fetch_transcript, video_id)
+            if not transcript:
+                raise RuntimeError("YouTube captions contained no transcript segments.")
             transcript_source = "youtube_captions"
         except Exception:
             await _set_status(
