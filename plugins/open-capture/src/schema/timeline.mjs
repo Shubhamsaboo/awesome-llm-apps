@@ -489,17 +489,8 @@ function mapSourceToSegment(timeline, sourceMs) {
   if (typeof sourceMs !== "number" || !Number.isFinite(sourceMs) || sourceMs < 0) {
     return null;
   }
-  // Validated clips are ordered and non-overlapping; skip unrelated clips in log time.
-  let low = 0;
-  let high = timeline.segments.length - 1;
-  while (low <= high) {
-    const mid = low + Math.floor((high - low) / 2);
-    const seg = timeline.segments[mid];
-    if (sourceMs < seg.sourceStartMs) {
-      high = mid - 1;
-    } else if (sourceMs >= seg.sourceEndMs) {
-      low = mid + 1;
-    } else {
+  for (const seg of timeline.segments) {
+    if (sourceMs >= seg.sourceStartMs && sourceMs < seg.sourceEndMs) {
       const story_ms = seg.storyStartMs + (sourceMs - seg.sourceStartMs) / seg.speed;
       return {
         story_ms,
@@ -547,17 +538,13 @@ export function storyTimeToSource(timeline, storyMs) {
   if (!segments || segments.length === 0) return null;
 
   let chosen = null;
-  let low = 0;
-  let high = segments.length - 1;
-  while (low <= high) {
-    const mid = low + Math.floor((high - low) / 2);
-    const seg = segments[mid];
-    const isLast = mid === segments.length - 1;
-    if (clampedStoryMs < seg.storyStartMs) {
-      high = mid - 1;
-    } else if (clampedStoryMs >= seg.storyEndMs && !(isLast && clampedStoryMs === seg.storyEndMs)) {
-      low = mid + 1;
-    } else {
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const isLast = i === segments.length - 1;
+    if (
+      clampedStoryMs >= seg.storyStartMs &&
+      (clampedStoryMs < seg.storyEndMs || (isLast && clampedStoryMs <= seg.storyEndMs))
+    ) {
       chosen = seg;
       break;
     }
