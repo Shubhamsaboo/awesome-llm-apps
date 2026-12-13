@@ -22,6 +22,17 @@ class CodeBlockTests(unittest.TestCase):
         source = 'for value in values:\n    print("```", value)'
         self.assertEqual(match_code_blocks('```python\n'+source+'\n```'), source)
 
+    def test_indented_list_fences_remove_shared_code_indentation(self):
+        response = '1. Load:\n   ```python\n   values = [1, 2]\n   for value in values:\n       print(value)\n   ```'
+        self.assertEqual(match_code_blocks(response), 'values = [1, 2]\nfor value in values:\n    print(value)')
+
+    def test_longer_closing_fences_use_the_opening_character(self):
+        for marker in ('`', '~'):
+            with self.subTest(marker=marker):
+                self.assertEqual(match_code_blocks(marker * 4 + 'python\nx = 1\n' + marker * 5), 'x = 1')
+                self.assertEqual(match_code_blocks(marker * 4 + 'python\nx = 1\n' + marker * 3), '')
+        self.assertEqual(match_code_blocks('````python\nx = 1\n````~'), '')
+
 
 if __name__ == '__main__':
     unittest.main()
