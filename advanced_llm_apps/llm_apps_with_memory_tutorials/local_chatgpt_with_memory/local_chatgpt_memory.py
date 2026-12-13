@@ -2,6 +2,9 @@ import streamlit as st
 from mem0 import Memory
 from litellm import completion
 
+MAX_HISTORY_MESSAGES = 10
+RESPONSE_ERROR_MESSAGE = "I apologize, but I encountered an error generating the response."
+
 # Configuration for Memory
 config = {
     "vector_store": {
@@ -96,9 +99,17 @@ if user_id:  # Only show chat interface if user is "logged in"
                     context += f"- {memory['memory']}\n"
 
         # Generate assistant response
+        recent_messages = [
+            message for message in st.session_state.messages
+            if not (
+                message["role"] == "assistant"
+                and message["content"] == RESPONSE_ERROR_MESSAGE
+            )
+        ][-MAX_HISTORY_MESSAGES:]
         with st.chat_message("assistant"):
             message_placeholder = st.empty()
             full_response = ""
+            response_failed = False
             
             # Stream the response
             try:
@@ -107,7 +118,7 @@ if user_id:  # Only show chat interface if user is "logged in"
                     messages=[
                         {"role": "system", "content": "You are a helpful assistant with access to past conversations. Use the context provided to give personalized responses."
                          f"\nMemory context for {user_id}:\n{context}"},
-                        *st.session_state.messages,
+                        *recent_messages,
                     ],
                     api_base="http://localhost:11434",
                     stream=True
@@ -124,15 +135,15 @@ if user_id:  # Only show chat interface if user is "logged in"
                 # Final update
                 message_placeholder.markdown(full_response)
             except Exception as e:
+                response_failed = True
                 st.error(f"Error generating response: {str(e)}")
-                full_response = "I apologize, but I encountered an error generating the response."
+                full_response = RESPONSE_ERROR_MESSAGE
                 message_placeholder.markdown(full_response)
 
-        # Add assistant response to chat history
-        st.session_state.messages.append({"role": "assistant", "content": full_response})
-        
-        # Add response to memory
-        m.add(f"Assistant: {full_response}", user_id=user_id)
+        if not response_failed:
+            # Keep successful responses in chat history and long-term memory.
+            st.session_state.messages.append({"role": "assistant", "content": full_response})
+            m.add(f"Assistant: {full_response}", user_id=user_id)
 
 else:
     st.info("👈 Please enter your username in the sidebar to start chatting!")
