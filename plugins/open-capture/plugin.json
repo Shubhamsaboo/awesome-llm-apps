@@ -1,0 +1,26 @@
+{
+  "name": "open-capture",
+  "displayName": "Open Capture",
+  "version": "0.1.0",
+  "description": "Show, don't just tell. Record apps or browsers, add smooth zooms, crisp captions, click ripples, and two-pass privacy masks, then drop polished demos or Before/After shots straight into your PRs — 100% local.",
+  "logo": "assets/logo.png",
+  "license": "MIT",
+  "keywords": [
+    "capture",
+    "demo",
+    "video",
+    "screenshot",
+    "before-after",
+    "code-review",
+    "redaction",
+    "mcp"
+  ],
+  "author": {
+    "name": "Open Capture Contributors"
+  },
+  "suggestedPrompts": [
+    "Record a short demo of the UI change on localhost, zoom into the new feature, and show me a local draft before posting",
+    "Snap Before and After screenshots, highlight what changed, redact sensitive fields, and stitch them side by side",
+    "Polish my raw screen recording with smooth zooms, 4x speedup over idle waits, captions, and privacy masks for a PR"
+  ]
+}

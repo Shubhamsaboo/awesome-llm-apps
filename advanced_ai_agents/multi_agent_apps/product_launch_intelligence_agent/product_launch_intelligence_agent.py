@@ -228,6 +228,12 @@ analysis_tabs = st.tabs([
     "📈 Launch Metrics"
 ])
 
+# Each report belongs to the company that was analyzed.
+if st.session_state.get("analysis_company") != company_name:
+    for response_key in ("competitor_response", "sentiment_response", "metrics_response"):
+        st.session_state[response_key] = None
+    st.session_state.analysis_company = company_name
+
 # Store separate responses for each agent
 if "competitor_response" not in st.session_state:
     st.session_state.competitor_response = None

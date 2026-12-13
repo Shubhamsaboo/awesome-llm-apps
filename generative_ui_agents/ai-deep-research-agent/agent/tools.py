@@ -11,6 +11,7 @@ to prevent subagent text from leaking to the frontend via LangChain callback pro
 import os
 from typing import Any
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from langchain_core.tools import tool
 from langchain_core.messages import AIMessage, HumanMessage
 from tavily import TavilyClient
@@ -122,6 +123,8 @@ def research(query: str) -> dict:
         """
         # Capture internet_search results
         search_results = []
+        search_lock = Lock()
+        search_attempted = False
 
         # Wrapper to capture results while passing through to agent
         def internet_search_tracked(query: str, max_results: int = 5):
@@ -134,6 +137,11 @@ def research(query: str) -> dict:
             Returns:
                 List of dicts with url, title, and content for each result
             """
+            nonlocal search_attempted
+            with search_lock:
+                if search_attempted:
+                    return [{"error": "The one-search budget is exhausted. Summarize the results already returned."}]
+                search_attempted = True
             results = _do_internet_search(query, max_results)
             search_results.extend(results)
             return results

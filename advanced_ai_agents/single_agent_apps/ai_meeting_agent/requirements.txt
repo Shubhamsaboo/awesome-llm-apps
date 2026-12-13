@@ -1,4 +1,4 @@
 streamlit 
-crewai
+crewai[anthropic]
 crewai-tools
 openai

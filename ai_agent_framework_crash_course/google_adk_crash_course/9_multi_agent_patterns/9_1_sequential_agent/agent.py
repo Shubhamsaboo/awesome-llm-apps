@@ -147,11 +147,17 @@ async def analyze_business_intelligence(user_id: str, business_topic: str) -> st
         async for event in stream:
             if event.is_final_response():
                 if event.content and event.content.parts:
-                    response_text = event.content.parts[0].text
+                    response_text = "".join(
+                        part.text for part in event.content.parts or []
+                        if part.text and not getattr(part, "thought", False)
+                    )
     else:
         for event in stream:
             if getattr(event, "is_final_response", lambda: False)():
                 if event.content and event.content.parts:
-                    response_text = event.content.parts[0].text
+                    response_text = "".join(
+                        part.text for part in event.content.parts or []
+                        if part.text and not getattr(part, "thought", False)
+                    )
     
     return response_text

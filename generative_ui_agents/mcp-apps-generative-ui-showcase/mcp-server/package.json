@@ -13,6 +13,7 @@
   "type": "module",
   "main": "dist/server.js",
   "scripts": {
+    "test": "tsx --test tests/*.test.mjs",
     "build": "tsc && npm run build:app",
     "build:app": "cd apps && rm -rf dist && BUILD_APP=flights-app vite build && BUILD_APP=hotels-app vite build && BUILD_APP=trading-app vite build && BUILD_APP=kanban-app vite build",
     "start": "node dist/server.js",

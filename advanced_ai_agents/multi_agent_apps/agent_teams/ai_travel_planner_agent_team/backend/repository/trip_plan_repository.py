@@ -68,10 +68,15 @@ async def update_trip_plan_status(
 
 
 async def create_trip_plan_output(
-    trip_plan_id: str, itinerary: str, summary: Optional[str] = None
+    trip_plan_id: str, itinerary: str, summary: Optional[str] = None,
+    *, replace_existing: bool = False,
 ) -> TripPlanOutput:
-    """Create a new trip plan output entry."""
+    """Create an output, optionally replacing prior outputs in the same transaction."""
     async with get_db_session() as session:
+        if replace_existing:
+            await session.execute(
+                delete(TripPlanOutput).where(TripPlanOutput.tripPlanId == trip_plan_id)
+            )
         output_entry = TripPlanOutput(
             tripPlanId=trip_plan_id,
             itinerary=itinerary,

@@ -223,6 +223,42 @@ def main():
               "pay-wall-private" not in json.dumps(redacted)
               and any(d["remote"] == "(redacted)" for d in redacted["dead"]))
 
+        print("scans with no dead repositories:")
+        for name in ("boiler-death", "almost-shipped", "pay-wall"):
+            commit(os.path.join(root, name), days_ago(1), "resume work", ["resumed.py"])
+        out = run(root, "--days", "45", "--json", rpt, "--state", state)
+        with open(rpt) as f:
+            current = json.load(f)
+        with open(state) as f:
+            current_state = json.load(f)
+        check("revived scan replaces stale dead report entries",
+              current["dead"] == [] and len(current["alive"]) == 4)
+        check("revived scan updates state and preserves resurrection history",
+              current_state["last_scan"]["dead"] == []
+              and len(current_state["last_scan"]["alive"]) == 4
+              and current_state["resurrections"] == s["resurrections"])
+        check("relapse watch reports recovery with no dead repositories",
+              "almost-shipped: resurrected" in out and "Holding." in out)
+
+        run(root, "--days", "45", "--json", redacted_rpt, "--redact")
+        with open(redacted_rpt) as f:
+            current = json.load(f)
+        check("empty dead report preserves redaction",
+              current["dead"] == [] and len(current["alive"]) == 4
+              and "almost-shipped" not in json.dumps(current))
+
+        stable_report = os.path.join(root, "stable-report.json")
+        run(os.path.join(root, "shipped-tool"), "--json", stable_report)
+        stable = json.load(open(stable_report)) if os.path.exists(stable_report) else {}
+        check("finished-only scan creates its requested report",
+              stable.get("dead") == [] and len(stable.get("finished", [])) == 1)
+
+        skipped_report = os.path.join(root, "skipped-report.json")
+        run(foreign_root, "--json", skipped_report)
+        skipped = json.load(open(skipped_report)) if os.path.exists(skipped_report) else {}
+        check("scan with only foreign repositories writes an empty census",
+              skipped.get("alive") == skipped.get("finished") == skipped.get("dead") == [])
+
         print()
         if all(checks):
             print("PASS — %d/%d checks" % (len(checks), len(checks)))

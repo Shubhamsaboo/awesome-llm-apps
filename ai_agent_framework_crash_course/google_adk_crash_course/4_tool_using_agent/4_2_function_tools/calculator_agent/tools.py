@@ -1,4 +1,5 @@
 import math
+from statistics import pstdev
 from typing import Dict, Union, List
 
 def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
@@ -16,9 +17,15 @@ def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
         Dictionary containing the result and operation details
     """
     try:
-        # Remove any potentially dangerous characters and keep only safe ones
+        # Reject unsupported syntax rather than silently changing its meaning.
         allowed_chars = "0123456789+-*/.() "
-        safe_expression = ''.join(c for c in expression if c in allowed_chars)
+        if any(c not in allowed_chars and not c.isspace() for c in expression):
+            return {
+                "error": "Unsupported character in mathematical expression",
+                "expression": expression,
+                "status": "error"
+            }
+        safe_expression = expression.strip()
         
         if not safe_expression.strip():
             return {
@@ -216,6 +223,8 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
             nums = [float(x) for x in numbers]
         except (ValueError, TypeError):
             return {"error": "All values must be numbers", "status": "error"}
+        if not all(math.isfinite(x) for x in nums):
+            return {"error": "All values must be finite numbers", "status": "error"}
         
         # Calculate statistics
         mean = sum(nums) / len(nums)
@@ -235,8 +244,7 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
         modes = [k for k, v in counts.items() if v == mode_count]
         
         # Standard deviation
-        variance = sum((x - mean) ** 2 for x in nums) / len(nums)
-        std_dev = math.sqrt(variance)
+        std_dev = pstdev(nums)
         
         return {
             "count": len(nums),
@@ -286,4 +294,4 @@ def round_number(number: float, decimal_places: int = 2) -> Dict[str, Union[floa
         return {
             "error": f"Error rounding number: {str(e)}",
             "status": "error"
-        } 
+        }

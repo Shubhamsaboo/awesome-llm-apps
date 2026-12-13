@@ -1,9 +1,10 @@
 import streamlit as st
 import os
+from typing import Optional
 from agno.agent import Agent
 from agno.knowledge.embedder.openai import OpenAIEmbedder
 from agno.knowledge.knowledge import Knowledge
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.vectordb.lancedb import LanceDb, SearchType
 
 from dotenv import load_dotenv
@@ -11,15 +12,55 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
+# gpt-5 shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.2-sol, only calls
+# tools through the Responses API, and this agent calls a knowledge search tool,
+# so it uses OpenAIResponses. Set OPENAI_MODEL to use another model.
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
+
+
+def get_openai_model_id() -> str:
+    """Model id from OPENAI_MODEL, falling back to the default when unset or blank."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def create_agent(knowledge: Knowledge, api_key: str, model_id: Optional[str] = None) -> Agent:
+    """Create an agent that searches the knowledge base before answering."""
+    return Agent(
+        model=OpenAIResponses(
+            id=model_id or get_openai_model_id(),
+            api_key=api_key
+        ),
+        knowledge=knowledge,
+        search_knowledge=True,  # Enable knowledge search
+        instructions=[
+            "Always search your knowledge before answering the question.",
+            "Provide clear, well-structured answers in markdown format.",
+            "Use proper markdown formatting with headers, lists, and emphasis where appropriate.",
+            "Structure your response with clear sections and bullet points when helpful.",
+        ],
+        markdown=True,  # Enable markdown formatting
+    )
+
+
+def add_url_to_knowledge(knowledge: Knowledge, url: str, loaded: set) -> bool:
+    """Insert a URL into the knowledge base once. Returns True if it was inserted."""
+    if url in loaded:
+        return False
+    # agno 3.x renamed Knowledge.add_content to Knowledge.insert.
+    knowledge.insert(url=url)
+    loaded.add(url)
+    return True
+
+
 # Page configuration
 st.set_page_config(
-    page_title="Agentic RAG with GPT-5",
+    page_title="Agentic RAG with GPT-6.2 Sol",
     page_icon="🧠",
     layout="wide"
 )
 
 # Main title and description
-st.title("🧠 Agentic RAG with GPT-5")
+st.title("🧠 Agentic RAG with GPT-6.2 Sol")
 st.markdown("""
 This app demonstrates an intelligent AI agent that:
 1. **Retrieves** relevant information from knowledge sources using LanceDB
@@ -83,30 +124,14 @@ if openai_key:
     @st.cache_resource(show_spinner="🤖 Loading agent...")
     def load_agent(_kb: Knowledge) -> Agent:
         """Create an agent with reasoning capabilities"""
-        return Agent(
-            model=OpenAIChat(
-                id="gpt-5",
-                api_key=openai_key
-            ),
-            knowledge=_kb,
-            search_knowledge=True,  # Enable knowledge search
-            instructions=[
-                "Always search your knowledge before answering the question.",
-                "Provide clear, well-structured answers in markdown format.",
-                "Use proper markdown formatting with headers, lists, and emphasis where appropriate.",
-                "Structure your response with clear sections and bullet points when helpful.",
-            ],
-            markdown=True,  # Enable markdown formatting
-        )
+        return create_agent(_kb, openai_key)
 
     # Load knowledge and agent
     knowledge = load_knowledge()
     
     # Load initial URLs if any (only load once per URL)
     for url in st.session_state.knowledge_urls:
-        if url not in st.session_state.urls_loaded:
-            knowledge.add_content(url=url)
-            st.session_state.urls_loaded.add(url)
+        add_url_to_knowledge(knowledge, url, st.session_state.urls_loaded)
     
     agent = load_agent(knowledge)
     
@@ -122,9 +147,7 @@ if openai_key:
         if new_url not in st.session_state.knowledge_urls:
             st.session_state.knowledge_urls.append(new_url)
         with st.spinner("📥 Loading new documents..."):
-            if new_url not in st.session_state.urls_loaded:
-                knowledge.add_content(url=new_url)
-                st.session_state.urls_loaded.add(new_url)
+            add_url_to_knowledge(knowledge, new_url, st.session_state.urls_loaded)
         st.success(f"✅ Added: {new_url}")
         del st.session_state.urls_to_add
         st.rerun()
@@ -201,7 +224,7 @@ with st.expander("📖 How This Works"):
     
     1. **Knowledge Loading**: URLs are processed and stored in LanceDB vector database
     2. **Vector Search**: Uses OpenAI's embeddings for semantic search to find relevant information
-    3. **GPT-5**: OpenAI's GPT-5 model processes the information and generates answers
+    3. **GPT-6.2 Sol**: OpenAI's `gpt-6.2-sol` model (or the one in `OPENAI_MODEL`) processes the information and generates answers
     
     **Key Components:**
     - `Knowledge`: Manages document loading from URLs

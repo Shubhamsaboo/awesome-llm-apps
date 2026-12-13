@@ -50,7 +50,7 @@ streamlit run rag_voice.py
 1. **Document Processing:** 
    - Upload PDF documents through the Streamlit interface
    - Documents are split into chunks using LangChain's RecursiveCharacterTextSplitter
-   - Each chunk is embedded using FastEmbed and stored in Qdrant
+   - Chunks are embedded and uploaded in batches of at most 64, retaining their source metadata and vector order
 
 2. **Query Processing:**
    - User questions are converted to embeddings
@@ -69,3 +69,9 @@ streamlit run rag_voice.py
    - Document source tracking
    - Download capability for audio responses
    - Progress tracking for document processing
+
+### Offline ingestion test
+
+With `pytest` and NumPy installed, run `python -m pytest test_embedding_batches.py`.
+The test exercises the ingestion function with model and database boundaries replaced;
+it needs no API keys, downloaded embedding model, or running Qdrant instance.

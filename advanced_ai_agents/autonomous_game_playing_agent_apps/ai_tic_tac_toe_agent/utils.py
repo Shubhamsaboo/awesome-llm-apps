@@ -25,6 +25,10 @@ class TicTacToeBoard:
         Returns:
             Tuple[bool, str]: (Success status, Message with current board state or error)
         """
+        game_over, status = self.get_game_state()
+        if game_over:
+            return False, f"Invalid move: {status}"
+
         # Validate move coordinates
         if not (0 <= row <= 2 and 0 <= col <= 2):
             return (
@@ -98,6 +102,8 @@ class TicTacToeBoard:
         Returns:
             List[Tuple[int, int]]: List of (row, col) tuples representing valid moves
         """
+        if self.get_game_state()[0]:
+            return []
         valid_moves = []
         for row in range(3):
             for col in range(3):

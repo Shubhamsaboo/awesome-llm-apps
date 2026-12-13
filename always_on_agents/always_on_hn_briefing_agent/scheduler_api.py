@@ -12,6 +12,7 @@ from json import JSONDecodeError
 from typing import Any, Optional
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 
 try:
     from .delivery import send_brief
@@ -96,7 +97,7 @@ async def scheduler_trigger(request: Request) -> dict[str, Any]:
         payload = await request.json() if request.headers.get("content-length") else {}
     except JSONDecodeError:
         payload = {}
-    return run_scheduled_scout(payload)
+    return await run_in_threadpool(run_scheduled_scout, payload)
 
 
 @app.post("/agent-scout/pubsub")
@@ -113,4 +114,4 @@ async def pubsub_trigger(request: Request) -> dict[str, Any]:
             payload = json.loads(decoded)
         except (ValueError, JSONDecodeError):
             payload = {}
-    return run_scheduled_scout(payload)
+    return await run_in_threadpool(run_scheduled_scout, payload)

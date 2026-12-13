@@ -39,6 +39,8 @@ if 'image_paths' not in st.session_state:
     st.session_state.image_paths = []
 if 'doc_embeddings' not in st.session_state:
     st.session_state.doc_embeddings = None
+if 'processed_pdf_ids' not in st.session_state:
+    st.session_state.processed_pdf_ids = set()
 
 if cohere_api_key and google_api_key:
     try:
@@ -168,7 +170,7 @@ def process_pdf_file(pdf_file, cohere_client, base_output_folder="pdf_pages") ->
 
     try:
         # Open PDF from stream
-        doc = fitz.open(stream=pdf_file.read(), filetype="pdf")
+        doc = fitz.open(stream=pdf_file.getvalue(), filetype="pdf")
         st.write(f"Processing PDF: {pdf_filename} ({len(doc)} pages)")
         pdf_progress = st.progress(0.0)
 
@@ -426,12 +428,18 @@ if uploaded_files and co:
     newly_uploaded_embeddings = []
 
     for i, uploaded_file in enumerate(uploaded_files):
-        # Check if already processed this session (simple name check)
         img_path = os.path.join(upload_folder, uploaded_file.name)
-        if img_path not in st.session_state.image_paths:
+        file_type = uploaded_file.type
+        # PDF pages have different paths from the upload, so track the upload
+        # itself to avoid rendering every page again on each Streamlit rerun.
+        already_processed = (
+            uploaded_file.file_id in st.session_state.processed_pdf_ids
+            if file_type == "application/pdf"
+            else img_path in st.session_state.image_paths
+        )
+        if not already_processed:
             try:
                 # Check file type
-                file_type = uploaded_file.type
                 if file_type == "application/pdf":
                     # Process PDF - returns list of paths and list of embeddings
                     pdf_page_paths, pdf_page_embeddings = process_pdf_file(uploaded_file, cohere_client=co)
@@ -443,6 +451,7 @@ if uploaded_files and co:
                              indices_to_add = [i for i, p in enumerate(pdf_page_paths) if p in unique_new_paths]
                              newly_uploaded_paths.extend(unique_new_paths)
                              newly_uploaded_embeddings.extend([pdf_page_embeddings[idx] for idx in indices_to_add])
+                         st.session_state.processed_pdf_ids.add(uploaded_file.file_id)
                 elif file_type in ["image/png", "image/jpeg"]:
                     # Process regular image
                     # Save the uploaded file

@@ -66,6 +66,13 @@ An advanced AI research agent built using the Agno Agent framework, Together AI'
 
 ## Technical Details
 
+### Offline verification
+
+After installing the app dependencies, run `python -m unittest -v test_tool_execution`
+from this directory. The tests exercise the research and report functions through
+Agno's actual tool execution loop, with local tool fixtures and offline model HTTP
+responses. They do not require API keys or create a Google Doc.
+
 - **Agno Framework**: Used for creating and orchestrating AI agents
 - **Together AI**: Provides the Qwen 3 235B model for advanced language processing
 - **Composio Tools**: Integrates search engines and Google Docs functionality

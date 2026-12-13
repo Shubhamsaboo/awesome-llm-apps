@@ -213,7 +213,7 @@ async function fetchSuggestionsFromProvider(cfg, payload) {
     } catch {
       throw new Error('Invalid Ollama base URL');
     }
-    const allowedHost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === '::1';
+    const allowedHost = parsedUrl.hostname === 'localhost' || parsedUrl.hostname === '127.0.0.1' || parsedUrl.hostname === '[::1]';
     const envOllama = process.env.OLLAMA_BASE_URL ? process.env.OLLAMA_BASE_URL.replace(/\/+$/, '') : null;
     if ((parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') || (!allowedHost && rawBase !== envOllama)) {
       throw new Error('Blocked non-local Ollama base URL');

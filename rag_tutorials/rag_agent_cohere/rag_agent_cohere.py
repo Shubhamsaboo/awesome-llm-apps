@@ -249,15 +249,15 @@ def post_process(answer, sources):
 
 st.title("RAG Agent with Cohere ⌘R")
 
-uploaded_file = st.file_uploader("Choose a PDF or Image File", type=["pdf", "jpg", "jpeg"])
+uploaded_file = st.file_uploader("Choose a PDF File", type=["pdf"])
 
-if uploaded_file is not None and 'processed_file' not in st.session_state:
-    with st.spinner('Processing file... This may take a while for images.'):
+if uploaded_file is not None and st.session_state.get('processed_file') != uploaded_file.file_id:
+    with st.spinner('Processing file...'):
         texts = process_document(uploaded_file)
-        vectorstore = create_vector_stores(texts)
+        vectorstore = create_vector_stores(texts) if texts else None
         if vectorstore:
             st.session_state.vectorstore = vectorstore
-            st.session_state.processed_file = True
+            st.session_state.processed_file = uploaded_file.file_id
             st.success('File uploaded and processed successfully!')
         else:
             st.error('Failed to process file. Please try again.')

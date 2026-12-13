@@ -6,6 +6,8 @@ from typing import Dict, Union, List
 from urllib.parse import urlparse
 import hashlib
 import base64
+from collections import Counter
+from calendar import monthrange
 
 def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
     """
@@ -14,6 +16,8 @@ def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
     Use this function when users need text processing, formatting, or analysis.
     Available operations: count_words, count_chars, uppercase, lowercase, title_case, 
     reverse, remove_spaces, extract_emails, extract_urls, word_frequency.
+    Word frequencies use lowercase, whitespace-separated tokens, ordered by
+    descending count and then first appearance for ties.
     
     Args:
         text: Input text to process
@@ -36,7 +40,7 @@ def process_text(text: str, operation: str) -> Dict[str, Union[str, int]]:
             "remove_spaces": lambda t: {"result": re.sub(r'\s+', '', t), "original": t},
             "extract_emails": lambda t: {"emails": re.findall(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b', t), "original": t},
             "extract_urls": lambda t: {"urls": re.findall(r'http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\\(\\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+', t), "original": t},
-            "word_frequency": lambda t: {"word_frequency": dict(sorted([(word.lower(), t.lower().split().count(word.lower())) for word in set(t.split())], key=lambda x: x[1], reverse=True)), "original": t}
+            "word_frequency": lambda t: {"word_frequency": dict(Counter(t.lower().split()).most_common()), "original": t}
         }
         
         if operation not in operations:
@@ -112,6 +116,10 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
     
     Use this function when users need to find the time difference between dates,
     calculate age, or determine duration between events.
+
+    The breakdown counts whole calendar months from the earlier date, clipping
+    an anniversary to the last day of a shorter month, then remaining days.
+    Reversed inputs negate every component. Elapsed-time totals remain signed.
     
     Args:
         date1: First date string
@@ -135,11 +143,26 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
         hours = total_seconds // 3600
         minutes = total_seconds // 60
         
-        # Calculate years, months, days breakdown
-        years = days // 365
-        remaining_days = days % 365
-        months = remaining_days // 30
-        remaining_days = remaining_days % 30
+        # Count calendar anniversaries instead of assuming 365-day years and
+        # 30-day months. Compare aware inputs in the earlier date's timezone.
+        sign = -1 if parsed_date2 < parsed_date1 else 1
+        start, end = (parsed_date2, parsed_date1) if sign < 0 else (parsed_date1, parsed_date2)
+        if start.tzinfo is not None:
+            end = end.astimezone(start.tzinfo)
+        elapsed_months = (end.year - start.year) * 12 + end.month - start.month
+
+        def anniversary(months):
+            year, month = divmod(start.year * 12 + start.month - 1 + months, 12)
+            month += 1
+            return start.replace(year=year, month=month,
+                                 day=min(start.day, monthrange(year, month)[1]))
+
+        anchor = anniversary(elapsed_months)
+        if anchor > end:
+            elapsed_months -= 1
+            anchor = anniversary(elapsed_months)
+        years, months = divmod(elapsed_months, 12)
+        remaining_days = (end - anchor).days
         
         return {
             "difference": {
@@ -148,9 +171,9 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
                 "total_minutes": minutes,
                 "total_seconds": total_seconds,
                 "breakdown": {
-                    "years": years,
-                    "months": months,
-                    "days": remaining_days
+                    "years": sign * years,
+                    "months": sign * months,
+                    "days": sign * remaining_days
                 }
             },
             "date1": date1,
@@ -420,4 +443,4 @@ def format_json(json_string: str, indent: int = 2) -> Dict[str, Union[str, Dict]
         return {
             "error": f"Error formatting JSON: {str(e)}",
             "status": "error"
-        } 
+        }

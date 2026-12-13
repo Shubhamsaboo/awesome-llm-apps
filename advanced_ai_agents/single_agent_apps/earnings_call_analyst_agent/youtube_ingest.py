@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import math
 import re
 import shutil
 import subprocess
@@ -243,7 +244,10 @@ def parse_transcribed_segments(text: str) -> list[TranscriptSegment]:
     for raw in raw_segments:
         if not isinstance(raw, dict):
             continue
-        clean_text = " ".join(str(raw.get("text", "")).replace("\n", " ").split())
+        text = raw.get("text")
+        if not isinstance(text, str):
+            continue
+        clean_text = " ".join(text.split())
         if not clean_text:
             continue
         try:
@@ -253,6 +257,8 @@ def parse_transcribed_segments(text: str) -> list[TranscriptSegment]:
             else:
                 duration = max(0, float(raw.get("end", start)) - start)
         except (TypeError, ValueError):
+            continue
+        if not math.isfinite(start) or not math.isfinite(duration) or start < 0 or duration < 0:
             continue
         segments.append(TranscriptSegment(start=start, duration=duration, text=clean_text))
     return sorted(segments, key=lambda segment: segment.start)

@@ -27,49 +27,53 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
       ? await Sandbox.create(TEMPLATE_ID, { timeoutMs: SANDBOX_TIMEOUT_MS })
       : await Sandbox.create({ timeoutMs: SANDBOX_TIMEOUT_MS });
 
-    if (TEMPLATE_ID) {
-      // Template has node_modules + dist pre-built, and setStartCmd already
-      // started the server on port 3109 when the sandbox booted.
-      // Nothing to do — just get the endpoint below.
-    } else {
-      // No template — full cold start: clone + install (~60-90s)
-      const clone = await sandbox.commands.run(
-        `git clone --depth 1 ${REPO_URL} ${WORKSPACE_PATH}`,
-        { timeoutMs: 2 * 60_000 },
-      );
-      if (clone.exitCode !== 0) {
-        await sandbox.kill();
-        throw new Error(
-          `git clone failed (exit ${clone.exitCode}): ${clone.stderr}`,
+    try {
+      if (TEMPLATE_ID) {
+        // Template has node_modules + dist pre-built, and setStartCmd already
+        // started the server on port 3109 when the sandbox booted.
+        // Nothing to do — just get the endpoint below.
+      } else {
+        // No template — full cold start: clone + install (~60-90s)
+        const clone = await sandbox.commands.run(
+          `git clone --depth 1 ${REPO_URL} ${WORKSPACE_PATH}`,
+          { timeoutMs: 2 * 60_000 },
         );
+        if (clone.exitCode !== 0) {
+          throw new Error(
+            `git clone failed (exit ${clone.exitCode}): ${clone.stderr}`,
+          );
+        }
+
+        const install = await sandbox.commands.run(
+          `cd ${WORKSPACE_PATH} && npm install --no-audit --no-fund --prefer-offline`,
+          { timeoutMs: 15 * 60_000 },
+        );
+        if (install.exitCode !== 0) {
+          throw new Error(
+            `npm install failed (exit ${install.exitCode}): ${install.stderr}`,
+          );
+        }
+
+        // Start dev server in background and wait for it to come up
+        await sandbox.commands.run(`cd ${WORKSPACE_PATH} && npm run dev`, {
+          background: true,
+        });
+        await new Promise((r) => setTimeout(r, 10_000));
       }
 
-      const install = await sandbox.commands.run(
-        `cd ${WORKSPACE_PATH} && npm install --no-audit --no-fund --prefer-offline`,
-        { timeoutMs: 15 * 60_000 },
-      );
-      if (install.exitCode !== 0) {
-        await sandbox.kill();
-        throw new Error(
-          `npm install failed (exit ${install.exitCode}): ${install.stderr}`,
-        );
-      }
+      const endpoint = await this._getMcpEndpoint(sandbox);
 
-      // Start dev server in background and wait for it to come up
-      await sandbox.commands.run(`cd ${WORKSPACE_PATH} && npm run dev`, {
-        background: true,
-      });
-      await new Promise((r) => setTimeout(r, 10_000));
+      return {
+        workspaceId: sandbox.sandboxId,
+        endpoint,
+        status: "running",
+        path: WORKSPACE_PATH,
+      };
+    } catch (error) {
+      // The caller never receives this workspace, so do not leave it billed/running.
+      await sandbox.kill().catch(() => {});
+      throw error;
     }
-
-    const endpoint = await this._getMcpEndpoint(sandbox);
-
-    return {
-      workspaceId: sandbox.sandboxId,
-      endpoint,
-      status: "running",
-      path: WORKSPACE_PATH,
-    };
   }
 
   async getInfo(workspaceId: string): Promise<WorkspaceInfo> {
@@ -147,18 +151,9 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
 
   async prepareDownload(workspaceId: string): Promise<{ downloadUrl: string }> {
     const sandbox = await Sandbox.connect(workspaceId);
-    // Strip heavy dirs, then archive with tar (GNU zip is often missing → exit 127 on `zip`).
-    const clean = await sandbox.commands.run(
-      `cd ${WORKSPACE_PATH} && rm -rf node_modules dist .agent`,
-      { timeoutMs: 120_000 },
-    );
-    if (clean.exitCode !== 0) {
-      throw new Error(
-        `Failed to prepare workspace for download: ${clean.stderr || clean.stdout || "unknown error"}`,
-      );
-    }
+    // Exclude runtime folders from the archive without changing the live sandbox.
     const archive = await sandbox.commands.run(
-      `cd /home/user && rm -f workspace.tar.gz workspace.zip && tar -czf workspace.tar.gz workspace`,
+      `cd /home/user && rm -f workspace.tar.gz workspace.zip && tar --exclude=workspace/node_modules --exclude=workspace/dist --exclude=workspace/.agent -czf workspace.tar.gz workspace`,
       { timeoutMs: 5 * 60_000 },
     );
     if (archive.exitCode !== 0) {

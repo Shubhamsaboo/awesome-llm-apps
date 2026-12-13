@@ -50,4 +50,15 @@ streamlit run llm_router.py
 
 5. Display: The app displays the response along with information about which model was used.
 
-6. History: The chat history is maintained and displayed, including model information for each response.
+6. History: Each request includes the conversation's user and assistant messages. Model information remains in the displayed history and is not sent as message metadata.
+
+### Offline regression tests
+
+Run the real Streamlit chat flow with the routing/model boundary replaced:
+
+```bash
+python -m pip install pytest streamlit
+python -m pytest -q test_conversation_history.py
+```
+
+These tests require neither model weights nor provider credentials.

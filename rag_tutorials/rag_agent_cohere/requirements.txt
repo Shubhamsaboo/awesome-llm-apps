@@ -1,5 +1,6 @@
 langchain==0.3.12
 langchain-community==0.3.12
+pypdf==6.21.4
 langchain-core==0.3.25
 langchain-text-splitters==0.3.3
 langchain-cohere==0.3.2

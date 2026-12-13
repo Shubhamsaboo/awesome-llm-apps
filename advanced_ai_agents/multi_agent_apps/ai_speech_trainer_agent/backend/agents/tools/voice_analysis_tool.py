@@ -21,44 +21,28 @@ def extract_audio_from_video(video_path: str, output_audio_path: str) -> str:
     Returns:
         Path to the extracted audio file.
     """
-    video_clip = VideoFileClip(video_path)
-    audio_clip = video_clip.audio
-    audio_clip.write_audiofile(output_audio_path)
-    audio_clip.close()
-    video_clip.close()
+    with VideoFileClip(video_path) as video_clip:
+        if video_clip.audio is None:
+            raise ValueError("The video has no audio track.")
+        video_clip.audio.write_audiofile(output_audio_path)
     return output_audio_path
 
 def load_whisper_model():
-    try:
-        model = WhisperModel("small", device="cpu", compute_type="int8")
-        return model
-    except Exception as e:
-        print(f"Error loading Whisper model: {e}")
-        return None
+    return WhisperModel("small", device="cpu", compute_type="int8")
     
 def transcribe_audio(audio_file):
     """
     Transcribe the audio file using faster-whisper.
     
     Returns:
-        str: Transcribed text or error/fallback message.
+        str: Transcribed text, or an empty string if no speech was recognized.
     """
     if not audio_file or not os.path.exists(audio_file):
-        return "No audio file exists at the specified path."
+        raise FileNotFoundError("No audio file exists at the specified path.")
 
     model = load_whisper_model()
-    if not model:
-        return "Model failed to load. Please check system resources or model path."
-
-    try:
-        print("Model loaded successfully. Transcribing audio...")
-        segments, _ = model.transcribe(audio_file)
-        full_text = " ".join(segment.text for segment in segments)
-        return full_text.strip() if full_text else "I couldn't understand the audio. Please try again."
-
-    except Exception as e:
-        print(f"Error transcribing audio with faster-whisper: {e}")
-        return "I'm having trouble transcribing your audio. Please try again or speak more clearly."
+    segments, _ = model.transcribe(audio_file)
+    return " ".join(segment.text for segment in segments).strip()
 
 def log_before_call(fc):
     """Pre-hook function that runs before the tool execution"""
@@ -79,40 +63,34 @@ def log_after_call(fc):
     cache_dir="/tmp/agno_cache",                # Custom cache directory
     cache_ttl=3600                              # Cache TTL in seconds (1 hour)
 )
-def analyze_voice_attributes(file_path: str) -> dict:
+def analyze_voice_attributes(file_path: str) -> str:
     """
     Analyzes vocal attributes in an audio file.
 
     Args:
-        audio_path: The path to the audio file.
+        file_path: The path to the audio or video file.
 
     Returns:
-        A dictionary containing the transcribed text, speech rate, pitch variation, and volume consistency.
+        JSON containing the transcribed text, speech rate, pitch variation, and volume consistency.
     """
 
-    # Determine file extension
     _, ext = os.path.splitext(file_path)
-    ext = ext.lower()
+    if ext.lower() == '.mp4':
+        with tempfile.TemporaryDirectory() as audio_dir:
+            audio_path = os.path.join(audio_dir, 'speech.mp3')
+            extract_audio_from_video(file_path, audio_path)
+            return analyze_audio(audio_path)
+    return analyze_audio(file_path)
 
-    # If the file is a video, extract audio
-    if ext in ['.mp4']:
-        with tempfile.NamedTemporaryFile(suffix='.mp3', delete=False) as temp_audio_file:
-            audio_path = extract_audio_from_video(file_path, temp_audio_file.name)
-    else:
-        audio_path = file_path
 
-    # Transcribe audio
-    transcription = transcribe_audio(audio_path)
-
-    # Proceed with analysis using the audio_path
-    # Load audio
+def analyze_audio(audio_path: str) -> str:
     y, sr = librosa.load(audio_path, sr=16000)
-
-    words = transcription.split()
-
-    # Calculate speech rate
     duration = librosa.get_duration(y=y, sr=sr)
-    speech_rate = len(words) / (duration / 60.0)  # words per minute
+    if not np.isfinite(duration) or duration <= 0:
+        raise ValueError("Audio duration must be finite and greater than zero.")
+
+    transcription = transcribe_audio(audio_path)
+    speech_rate = len(transcription.split()) / (duration / 60.0)  # words per minute
 
     # Pitch variation
     pitches, magnitudes = librosa.piptrack(y=y, sr=sr)
@@ -122,10 +100,6 @@ def analyze_voice_attributes(file_path: str) -> dict:
     # Volume consistency
     rms = librosa.feature.rms(y=y)[0]
     volume_consistency = np.std(rms)
-
-    # Clean up temporary audio file if created
-    if ext in ['.mp4']:
-        os.remove(audio_path)
 
     return json.dumps({
         "transcription": transcription,

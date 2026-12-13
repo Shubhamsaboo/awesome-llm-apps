@@ -37,10 +37,26 @@ if together_api_key:
             temperature=0.7,
             max_tokens=512,
         )
+        if not response.choices or not response.choices[0].message.content:
+            raise ValueError("The model returned no answer.")
         return model, response.choices[0].message.content
 
     async def main():
-        results = await asyncio.gather(*[run_llm(model) for model in reference_models])
+        outcomes = await asyncio.gather(
+            *[run_llm(model) for model in reference_models], return_exceptions=True
+        )
+        results = []
+        for model, outcome in zip(reference_models, outcomes):
+            if isinstance(outcome, asyncio.CancelledError):
+                raise outcome
+            elif isinstance(outcome, Exception):
+                st.warning(f"Could not get a response from {model}: {outcome}")
+            else:
+                results.append(outcome)
+
+        if not results:
+            st.error("No reference model returned an answer. Please try again.")
+            return
         
         # Display individual model responses
         st.subheader("Individual Model Responses:")
@@ -50,11 +66,17 @@ if together_api_key:
         
         # Aggregate responses
         st.subheader("Aggregated Response:")
+        reference_answers = "\n\n".join(
+            f"{model}:\n{answer}" for model, answer in results
+        )
         finalStream = client.chat.completions.create(
             model=aggregator_model,
             messages=[
                 {"role": "system", "content": aggregator_system_prompt},
-                {"role": "user", "content": ",".join(response for _, response in results)},
+                {
+                    "role": "user",
+                    "content": f"Original question:\n{user_prompt}\n\nReference answers:\n{reference_answers}",
+                },
             ],
             stream=True,
         )

@@ -19,7 +19,7 @@ The app can run as an interactive ADK agent or as a scheduled backend service. U
 ## How It Works
 
 1. AgentScout collects stories from deterministic sample data or the live Hacker News front page.
-2. It filters for AI agent and LLM app topics.
+2. It filters for AI agent and LLM app topics. Live results must match a title keyword before ranking, so the brief can contain fewer than the requested number of stories.
 3. It ranks the most useful stories for engineers and product builders.
 4. It renders a daily briefing in text and HTML.
 5. ADK Web, an HTTP trigger, or a Pub/Sub push endpoint returns the result.

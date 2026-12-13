@@ -262,16 +262,7 @@ Respond with ONLY two numbers for row and column, e.g. "1 2".""",
                     st.rerun()
                 else:
                     logger.error(f"Invalid move attempt: {message}")
-                    response: RunOutput = current_agent.run(
-                        f"""\
-Invalid move: {message}
-
-Current board state:\n{st.session_state.game_board.get_board_state()}\n
-Available valid moves (row, col): {valid_moves}\n
-Please choose a valid move from the list above.
-Respond with ONLY two numbers for row and column, e.g. "1 2".""",
-                        stream=False,
-                    )
+                    # The rerun asks the same player again with the current board.
                     st.rerun()
 
             except Exception as e:

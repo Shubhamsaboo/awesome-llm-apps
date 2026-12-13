@@ -1,0 +1,128 @@
+import os
+from pathlib import Path
+import tempfile
+import types
+import unittest
+from unittest.mock import Mock, patch
+
+import fitz
+import numpy as np
+import streamlit as st
+from streamlit.proto.Common_pb2 import FileURLs
+from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
+from streamlit.testing.v1 import AppTest
+
+
+APP = Path(__file__).with_name("vision_rag.py")
+
+
+def pdf_upload(file_id, name, color):
+    with fitz.open() as document:
+        page = document.new_page(width=72, height=72)
+        page.draw_rect(page.rect, color=color, fill=color)
+        record = UploadedFileRec(file_id, name, "application/pdf", document.tobytes())
+    return UploadedFile(record, FileURLs())
+
+
+def fresh_stream(upload):
+    record = UploadedFileRec(upload.file_id, upload.name, upload.type, upload.getvalue())
+    return UploadedFile(record, FileURLs())
+
+
+class PdfRerunTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cohere = types.ModuleType("cohere")
+        cls.cohere.ClientV2 = Mock()
+        cls.cohere.Client = cls.cohere.ClientV2
+        genai = types.ModuleType("google.genai")
+        genai.Client = Mock()
+        cls.sdk_modules = patch.dict("sys.modules", {"cohere": cls.cohere, "google.genai": genai})
+        cls.sdk_modules.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.sdk_modules.stop()
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.previous_cwd = os.getcwd()
+        os.chdir(self.folder.name)
+        st.cache_data.clear()
+
+        self.client = Mock()
+        self.client.embed.return_value = types.SimpleNamespace(
+            embeddings=types.SimpleNamespace(float_=[[1.0, 0.0]])
+        )
+        self.cohere.ClientV2.return_value = self.client
+
+        self.upload = pdf_upload("upload-1", "report.pdf", (1, 0, 0))
+        self.uploader = patch("streamlit.file_uploader", return_value=[self.upload])
+        self.upload_widget = self.uploader.start()
+        self.app = AppTest.from_file(str(APP))
+        self.app.session_state["cohere_key"] = "test-cohere-key"
+        self.app.session_state["google_key"] = "test-google-key"
+
+    def tearDown(self):
+        self.uploader.stop()
+        st.cache_data.clear()
+        os.chdir(self.previous_cwd)
+        self.folder.cleanup()
+
+    def test_question_reruns_reuse_pdf_pages_and_embeddings(self):
+        with patch("fitz.open", wraps=fitz.open) as open_pdf:
+            self.app.run()
+            self.assertFalse(self.app.exception)
+            self.assertEqual([error.value for error in self.app.error], [])
+            paths = list(self.app.session_state["image_paths"])
+            embeddings = self.app.session_state["doc_embeddings"].copy()
+            self.assertEqual(len(paths), 1)
+            self.assertTrue(Path(paths[0]).is_file())
+
+            self.upload_widget.return_value = [fresh_stream(self.upload)]
+            self.app.text_input(key="main_question_input").set_value("What is shown?").run()
+            self.assertFalse(self.app.exception)
+            self.assertEqual([error.value for error in self.app.error], [])
+            self.assertEqual(open_pdf.call_count, 1)
+            self.assertEqual(self.client.embed.call_count, 1)
+            self.assertEqual(self.app.session_state["image_paths"], paths)
+            np.testing.assert_array_equal(self.app.session_state["doc_embeddings"], embeddings)
+
+    def test_failed_pdf_processing_can_retry_the_same_upload(self):
+        real_open = fitz.open
+        attempts = 0
+
+        def fail_once(*args, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise RuntimeError("temporary PDF processing failure")
+            return real_open(*args, **kwargs)
+
+        with patch("fitz.open", side_effect=fail_once):
+            self.app.run()
+            self.assertFalse(self.app.exception)
+            self.assertTrue(self.app.error)
+            self.assertEqual(self.app.session_state["image_paths"], [])
+
+            self.app.run()
+            self.assertFalse(self.app.exception)
+            self.assertEqual([error.value for error in self.app.error], [])
+            self.assertEqual(len(self.app.session_state["image_paths"]), 1)
+            self.assertEqual(attempts, 2)
+
+    def test_new_pdf_is_processed_after_a_previous_upload(self):
+        self.app.run()
+        second = pdf_upload("upload-2", "second.pdf", (0, 0, 1))
+        self.upload_widget.return_value = [fresh_stream(self.upload), second]
+        with patch("fitz.open", wraps=fitz.open) as open_pdf:
+            self.app.run()
+            self.assertFalse(self.app.exception)
+            self.assertEqual([error.value for error in self.app.error], [])
+            self.assertEqual(open_pdf.call_count, 1)
+            self.assertEqual(len(self.app.session_state["image_paths"]), 2)
+            self.assertEqual(self.app.session_state["doc_embeddings"].shape, (2, 2))
+
+
+if __name__ == "__main__":
+    unittest.main()

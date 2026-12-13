@@ -28,7 +28,7 @@ def initialize_faiss_index(dimension=1536, index_path=None, index_type="hnsw", n
         train_size = max(10000, n_list * 10)
         train_vectors = np.random.random((train_size, dimension)).astype(np.float32)
         index.train(train_vectors)
-        index.nprobe = min(10, n_list // 10)
+        index.nprobe = max(1, min(10, n_list // 10))
         return index
     elif index_type == "ivfpq":
         quantizer = faiss.IndexFlatL2(dimension)
@@ -39,7 +39,7 @@ def initialize_faiss_index(dimension=1536, index_path=None, index_type="hnsw", n
         train_size = max(10000, n_list * 10)
         train_vectors = np.random.random((train_size, dimension)).astype(np.float32)
         index.train(train_vectors)
-        index.nprobe = min(10, n_list // 10)
+        index.nprobe = max(1, min(10, n_list // 10))
         return index
     elif index_type == "hnsw":
         m = 32
@@ -56,7 +56,7 @@ def initialize_faiss_index(dimension=1536, index_path=None, index_type="hnsw", n
         train_size = max(10000, n_list * 10)
         train_vectors = np.random.random((train_size, dimension)).astype(np.float32)
         index.train(train_vectors)
-        index.nprobe = min(10, n_list // 10)
+        index.nprobe = max(1, min(10, n_list // 10))
         return index
 
 

@@ -1,6 +1,6 @@
 streamlit
-agno>=2.2.10
-openai
+agno>=3.1.2
+openai>=1.106.0
 python-dotenv
 requests
 ddgs

@@ -5,7 +5,7 @@ from typing import Any, Dict, Optional
 
 import streamlit as st
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.tools.e2b import E2BTools
 from agno.tools.firecrawl import FirecrawlTools
 
@@ -17,7 +17,7 @@ st.set_page_config(
 
 st.title("🛡️ Life Insurance Coverage Advisor")
 st.caption(
-    "Prototype Streamlit app powered by Agno Agents, OpenAI GPT-5, E2B sandboxed code execution, and Firecrawl search."
+    "Prototype Streamlit app powered by Agno Agents, OpenAI GPT-6.1 Terra, E2B sandboxed code execution, and Firecrawl search."
 )
 
 # -----------------------------------------------------------------------------
@@ -156,19 +156,25 @@ def compute_local_breakdown(profile: Dict[str, Any], real_rate: float) -> Dict[s
     }
 
 
-@st.cache_resource(show_spinner=False)
-def get_agent(openai_key: str, firecrawl_key: str, e2b_key: str) -> Optional[Agent]:
-    if not (openai_key and firecrawl_key and e2b_key):
-        return None
+# gpt-5-mini shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.1-terra, only
+# calls tools through the Responses API, and this agent calls E2B and Firecrawl
+# tools, so it uses OpenAIResponses. Set OPENAI_MODEL to use another model.
+DEFAULT_OPENAI_MODEL = "gpt-6.1-terra"
 
-    os.environ["OPENAI_API_KEY"] = openai_key
-    os.environ["FIRECRAWL_API_KEY"] = firecrawl_key
-    os.environ["E2B_API_KEY"] = e2b_key
 
+def get_openai_model_id() -> str:
+    """Model id from OPENAI_MODEL, falling back to the default when unset or blank."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def build_advisor_agent(
+    openai_key: str, firecrawl_key: str, model_id: Optional[str] = None
+) -> Agent:
+    """Create the advisor agent. E2BTools reads E2B_API_KEY and opens a sandbox here."""
     return Agent(
         name="Life Insurance Advisor",
-        model=OpenAIChat(
-            id="gpt-5-mini-2025-08-07",
+        model=OpenAIResponses(
+            id=model_id or get_openai_model_id(),
             api_key=openai_key,
         ),
         tools=[
@@ -178,7 +184,9 @@ def get_agent(openai_key: str, firecrawl_key: str, e2b_key: str) -> Optional[Age
                 enable_search=True,
                 enable_crawl=True,
                 enable_scrape=False,
-                search_params={"limit": 5, "lang": "en"},
+                # firecrawl-py 4.x search() has no `lang` argument and raises
+                # TypeError on it; the client's region is in the prompt instead.
+                search_params={"limit": 5},
             ),
         ],
         instructions=[
@@ -189,7 +197,7 @@ def get_agent(openai_key: str, firecrawl_key: str, e2b_key: str) -> Optional[Age
             "   - Compute: discounted_income = annual_income * ((1 - (1 + r)**(-income_replacement_years)) / r).",
             "   - Recommended coverage = max(0, discounted_income + total_debt - savings - existing_life_insurance).",
             "   - Print a JSON with keys: coverage_amount, coverage_currency, breakdown, assumptions.",
-            "2. Use Firecrawl `search` followed by optional `scrape_website` calls to gather up-to-date term life insurance options for the client's region.",
+            "2. Use Firecrawl `search_web` followed by optional `crawl_website` calls to gather up-to-date term life insurance options for the client's region.",
             "3. Respond ONLY with JSON containing the following top-level keys: coverage_amount, coverage_currency, breakdown, assumptions, recommendations, research_notes, timestamp.",
             "   - `coverage_amount`: integer of total recommended coverage.",
             "   - `coverage_currency`: 3-letter currency code.",
@@ -202,6 +210,18 @@ def get_agent(openai_key: str, firecrawl_key: str, e2b_key: str) -> Optional[Age
         ],
         markdown=False,
     )
+
+
+@st.cache_resource(show_spinner=False)
+def get_agent(openai_key: str, firecrawl_key: str, e2b_key: str) -> Optional[Agent]:
+    if not (openai_key and firecrawl_key and e2b_key):
+        return None
+
+    os.environ["OPENAI_API_KEY"] = openai_key
+    os.environ["FIRECRAWL_API_KEY"] = firecrawl_key
+    os.environ["E2B_API_KEY"] = e2b_key
+
+    return build_advisor_agent(openai_key, firecrawl_key)
 
 
 # -----------------------------------------------------------------------------

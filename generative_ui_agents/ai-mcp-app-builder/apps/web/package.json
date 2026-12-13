@@ -11,7 +11,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test:download-kit": "node ./test/test-download-full-kit.mjs",
-    "test:e2b-download": "node ./test/test-e2b-download.mjs"
+    "test:e2b-download": "node ./test/test-e2b-download.mjs",
+    "test:workspace-export": "node --experimental-strip-types --test test/test-workspace-export.mjs"
   },
   "dependencies": {
     "@ag-ui/client": "^0.0.48",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from typing import Any, Dict, List, Optional
 
 from ag_ui_adk import ADKAgent, add_adk_fastapi_endpoint
@@ -322,9 +323,10 @@ def _normalize_category(key: str) -> str:
 
 
 def _ensure_financial_data(tool_context: ToolContext) -> Dict[str, Any]:
-    fd = tool_context.state.get("financial_data")
+    # Work on a private copy so failed edits cannot partially change the profile.
+    fd = deepcopy(tool_context.state.get("financial_data"))
     if not isinstance(fd, dict):
-        fd = dict(DEFAULT_FINANCIAL_DATA)
+        fd = deepcopy(DEFAULT_FINANCIAL_DATA)
     fd.setdefault("monthly_income", 0)
     fd.setdefault("dependants", 0)
     if not isinstance(fd.get("manual_expenses"), dict):
@@ -354,6 +356,7 @@ def update_financial_data(
     Returns:
         A summary describing what changed and the updated financial_data.
     """
+    previous = tool_context.state.get("financial_data")
     fd = _ensure_financial_data(tool_context)
     changes: List[str] = []
 
@@ -410,6 +413,10 @@ def update_financial_data(
             changes.append(f"-{removed} debt(s) removed: {', '.join(remove_debt_names)}")
 
     tool_context.state["financial_data"] = fd
+    if fd != previous:
+        # Explicit nulls propagate through ADK/AG-UI to clear completed reports.
+        for key in ("budget_analysis", "savings_strategy", "debt_reduction"):
+            tool_context.state[key] = None
 
     return {
         "status": "updated",

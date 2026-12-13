@@ -57,7 +57,7 @@ Everything runs locally: one plain-Python file, stdlib only, zero network calls,
 Prove it works before installing, from a clone of this repo:
 
 ```bash
-python3 agent_skills/evals/project-graveyard/test_graveyard.py   # 24 checks, ~10 seconds
+python3 agent_skills/evals/project-graveyard/test_graveyard.py   # 30 checks, ~10 seconds
 ```
 
 Limits: no git means no autopsy (counted, not diagnosed). "Dead" is 45+ days silent, tunable with `--days`. Tested on macOS and Linux.

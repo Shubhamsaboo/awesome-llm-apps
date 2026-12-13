@@ -312,6 +312,21 @@ def test_shared_json_parser_accepts_fenced_json():
     assert parse_json_object('```json\n{"ok": true}\n```') == {"ok": True}
 
 
+def test_invalid_transcript_segments_do_not_discard_valid_neighbors():
+    import json
+
+    segments = parse_transcribed_segments(json.dumps({"segments": [
+        {"start": 0, "duration": 1, "text": "First"},
+        {"start": -1, "duration": 2, "text": "Negative start"},
+        {"start": "NaN", "duration": 1, "text": "Non-finite start"},
+        {"start": 1, "duration": "Infinity", "text": "Non-finite duration"},
+        {"start": 1, "duration": -1, "text": "Negative duration"},
+        {"start": 2, "duration": 1, "text": None},
+        {"start": 3, "duration": 1, "text": "Last"},
+    ]}))
+    assert [segment.text for segment in segments] == ["First", "Last"]
+
+
 def test_signal_score_ignores_short_terms_inside_other_words():
     # "said", "remain", "maintain" contain "ai"; "steps" and "keeps" contain "eps".
     boilerplate = "As I said, we remain focused and maintain our steps. It keeps going."

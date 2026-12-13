@@ -1,4 +1,4 @@
-import { EventConfig, Handlers } from 'motia'
+import type { EventConfig, Handlers } from 'motia'
 import { OpenAI } from 'openai'
 import { z } from 'zod'
 // import { AzureOpenAI } from 'openai'
@@ -31,12 +31,12 @@ export const handler: Handlers['AiResponse'] = async (input, context) => {
   //   apiVersion: '2024-12-01-preview'
   // })
 
-  const openai = new OpenAI({ 
-    apiKey: process.env.OPENAI_API_KEY,
-    baseURL: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'
-  })
-
   try {
+    const openai = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
+      baseURL: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1'
+    })
+
     await streams.conversation.set(conversationId, assistantMessageId, {
       message: '',
       from: 'assistant',

@@ -37,7 +37,7 @@ Learn how to create agents that work with **different AI models** using OpenRout
 - **Features**: Fun fact tool with OpenAI personality
 
 ### **Anthropic Agent** (`2_2_anthropic_adk_agent/`)
-- **Model**: Claude 4 Sonnet via OpenRouter
+- **Model**: Claude Sonnet 5.5 via OpenRouter by default (`OPENROUTER_ANTHROPIC_MODEL` to override)
 - **Agent Name**: `root_agent` (required by ADK)
 - **Features**: Fun fact tool with Claude personality
 
@@ -58,6 +58,8 @@ OPENROUTER_API_KEY=your_openrouter_api_key_here
 **In `2_2_anthropic_adk_agent/.env`:**
 ```bash
 OPENROUTER_API_KEY=your_openrouter_api_key_here
+# Optional: override the default Anthropic model
+# OPENROUTER_ANTHROPIC_MODEL=anthropic/claude-sonnet-5.5
 ```
 
 ### 3. **Install Dependencies**
@@ -81,6 +83,11 @@ adk web
 Then select the 2_2_anthropic_adk_agent in the ADK web UI
 - Try asking: "Tell me a fun fact!"
 - Compare with the GPT-4 response style
+
+Run the offline tests for the Anthropic agent:
+```bash
+cd 2_2_anthropic_adk_agent && python -m unittest test_agent -v
+```
 
 ## 💡 Key Code Pattern
 
@@ -126,7 +133,7 @@ By the end of this tutorial, you'll understand:
 
 - OpenRouter charges per token usage
 - GPT-4o: More expensive but very capable
-- Claude 4 Sonnet: Balanced cost and performance
+- Claude Sonnet 5.5 (default): Balanced cost and performance
 - You can set spending limits in your OpenRouter dashboard
 - Free tier available for testing
 

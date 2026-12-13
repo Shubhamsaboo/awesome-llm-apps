@@ -189,7 +189,11 @@ def build_career_orchestrator() -> LlmAgent:
 
 
 async def ensure_session(session_service, user_id, session_id):
-    await session_service.create_session(app_name=APP_NAME, user_id=user_id, session_id=session_id)
+    session = await session_service.get_session(
+        app_name=APP_NAME, user_id=user_id, session_id=session_id)
+    if session is None:
+        await session_service.create_session(
+            app_name=APP_NAME, user_id=user_id, session_id=session_id)
 
 
 async def call_agent(runner, user_id, session_id, message_text) -> str:

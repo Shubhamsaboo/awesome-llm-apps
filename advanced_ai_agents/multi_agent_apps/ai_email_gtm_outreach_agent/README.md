@@ -3,7 +3,7 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-email-gtm-outreach-agent-team) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-An end-to-end, multi-agent Streamlit app that automates B2B outreach using GPT-5 and Exa. It discovers relevant companies, finds the right contacts (Founder's Office, GTM/Sales leadership, Partnerships/BD, Product Marketing), researches website + Reddit insights, and drafts tailored emails in your selected style.
+An end-to-end, multi-agent Streamlit app that automates B2B outreach using OpenAI GPT-6.2 Sol and Exa. It discovers relevant companies, finds the right contacts (Founder's Office, GTM/Sales leadership, Partnerships/BD, Product Marketing), researches website + Reddit insights, and drafts tailored emails in your selected style.
 
 ## Features
 
@@ -11,7 +11,7 @@ An end-to-end, multi-agent Streamlit app that automates B2B outreach using GPT-5
   - **Company Finder**: Uses Exa to discover companies matching your targeting and offering.
   - **Contact Finder**: Finds 2–3 relevant decision makers per company and emails (marks inferred emails clearly if needed).
   - **Researcher**: Pulls 2–4 interesting insights per company from their website and Reddit to enable genuine personalization.
-  - **Email Writer**: Uses GPT-5 to produce concise, structured outreach emails.
+  - **Email Writer**: Uses GPT-6.2 Sol to produce concise, structured outreach emails.
 
 - **Operator controls**:
   - **Number of companies** to target (1–10)
@@ -34,6 +34,10 @@ Required environment variables (set via sidebar or your shell):
 - `OPENAI_API_KEY`
 - `EXA_API_KEY`
 
+Optional:
+
+- `OPENAI_MODEL`: the model for the company finder, researcher and email writer. Defaults to `gpt-6.2-sol`. The contact finder stays on `gpt-4o`.
+
 ## How to Run
 
 ```bash
@@ -50,8 +54,18 @@ streamlit run advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent/ai
 
 ## Notes
 
-- The app uses the `gpt-5` model via OpenAI. If unavailable in your account, switch the model in `ai_email_gtm_outreach_agent.py` to one you have access to.
+- The app uses `gpt-6.2-sol` through OpenAI's Responses API, which that model needs for tool calling. Set `OPENAI_MODEL` to use a different model. `gpt-5` shuts down on Dec 11, 2026, so do not set it back.
 - Exa is used for web discovery; ensure your `EXA_API_KEY` is valid.
+
+## Tests
+
+The offline tests check the model id, the endpoint and the tools on every request, with no API key or network:
+
+```bash
+cd advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent
+pip install -r requirements.txt pytest
+pytest -v
+```
 
 ## Troubleshooting
 

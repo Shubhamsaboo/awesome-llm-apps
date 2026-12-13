@@ -78,6 +78,23 @@ python agent.py
 
 The backend will start on `http://localhost:8000`
 
+Negotiation state belongs to the current ADK session. Separate conversation
+threads keep their own scenario, offers, and outcome; configuring a new battle
+does not reset another thread's negotiation.
+
+### Backend Regression Tests
+
+From `backend`, after installing its requirements:
+
+```bash
+pip install pytest
+python -m pytest -q test_turn_validation.py test_session_state.py
+```
+
+These tests run the real ADK tools and session runner with a deterministic test
+model. They cover turn validation, interleaved sessions, and restoring a
+JSON-serialized session snapshot. No Google API key or model request is needed.
+
 ### 3. Set Up Frontend
 
 ```bash

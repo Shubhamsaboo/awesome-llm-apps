@@ -50,6 +50,18 @@ def main():
     check("skim surfaces fixation numbers", "4,100" in out)
     check("skim states read time and screens", "phone screens" in out)
 
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "cjk.md"
+        for lang, first, second in [
+            ("ja", "これは最初の文です。", "次の文は見せません。"),
+            ("zh", "这是第一句话！", "后面的内容不该出现。"),
+            ("cjk", "これが問題です？", "これは後続の文です。"),
+        ]:
+            draft.write_text(first + second, encoding="utf-8")
+            skimmed = run("skim.py", draft, "--lang", lang).stdout
+            check(f"skim stops at the first {lang} sentence without spaces",
+                  first in skimmed and second not in skimmed)
+
     # --- signals.py: fixtures must separate on the costly/portable axes ---
     sig = lambda f: json.loads(run("signals.py", f, "--json").stdout)
     h, d = sig(human), sig(hollow)
@@ -64,6 +76,14 @@ def main():
           and h["costly"]["admissions_against_interest"]["count"] >= 1)
     check("unit-bearing specifics counted (v2.3, 48MB class)",
           sig(FIXTURES / "tiny.md")["costly"]["numbers"]["count"] >= 3)
+
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "numbers.txt"
+        draft.write_text("We used 4 workers, paid $3M and tested v2.3 with 48MB in 2:47am runs.", encoding="utf-8")
+        measured = sig(draft)["costly"]["numbers"]
+        check("single-digit and currency specifics retain complete tokens",
+              measured["count"] == 5 and measured["sample"] == ["4", "$3M", "v2.3", "48MB", "2:47am"],
+              str(measured))
 
     # --- feed.py: the arrow of time is actually enforced -------------------
     with tempfile.TemporaryDirectory() as td:
@@ -85,6 +105,22 @@ def main():
         q = run("recall.py", s).stdout
         check("recall bundle contains quiz and log", "SAYBACK" in q and "needle=+1" in q)
         check("recall bundle withholds unread draft text", "Cheap question" not in q)
+
+        run("feed.py", "quit", s, "--log", "needle=-2 final: still stopped at the same passage")
+        state = json.loads((s / "state.json").read_text())
+        check("a later file-mode reaction preserves the original quit point",
+              state["quit_at"] == 2 and "quit at chunk 2" in run("recall.py", s).stdout)
+
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "short.md"
+        draft.write_text("A short piece that fits in one passage.")
+        session = Path(td) / "session"
+        run("feed.py", "start", draft, "--session", session)
+        run("feed.py", "next", session, "--log", "needle=1 the short piece reached its ending here")
+        run("feed.py", "quit", session, "--log", "needle=1 final: the ending was clear and complete")
+        entries = [json.loads(line) for line in (session / "log.jsonl").read_text().splitlines()]
+        check("file-mode final reaction after END belongs to the last passage",
+              entries[-1]["chunk"] == 1 and not entries[-1]["quit"])
 
     # --- feed.py served mode: no-lookahead as mechanism ---------------------
     with tempfile.TemporaryDirectory() as td:
@@ -123,6 +159,13 @@ def main():
             bad = rd("start", env=dict(os.environ, READER_FEED=addr["base"] + "/notatoken"))
             check("served: an unknown token gets nothing", bad.returncode != 0 and "zebra" not in bad.stdout)
             rd("quit", "--log", "needle=0 final: the end, nothing more to say here")
+            env_b = dict(os.environ, READER_FEED=addr["readers"]["b"])
+            rd("start", env=env_b)
+            rd("quit", "--log", "needle=-2 I am stopping before the second passage", env=env_b)
+            rd("quit", "--log", "needle=-2 final: my reading stopped in passage one", env=env_b)
+            progress = json.loads(rd("progress", "--admin", addr["admin"]).stdout)
+            check("served: later reactions preserve an early stop",
+                  progress["b"]["quit_at"] == 1)
             rd("close", "--admin", addr["admin"])
             time.sleep(0.5)
             check("served: close writes state.json in the layout room.py expects",
@@ -130,6 +173,11 @@ def main():
                   and len(json.loads((run_dir / "a" / "state.json").read_text())["chunks"]) == 2)
             t = rd("transcript", str(run_dir / "a")).stdout
             check("served: transcript reads back from the closed run", "FINAL" in t and "the end" in t)
+            b_state = json.loads((run_dir / "b" / "state.json").read_text())
+            b_entries = [json.loads(line) for line in (run_dir / "b" / "log.jsonl").read_text().splitlines()]
+            check("served: saved stop and reaction retain the observed passage",
+                  b_state["quit_at"] == 1 and b_entries[-1]["chunk"] == 1
+                  and b_entries[-1]["quit"])
         finally:
             srv.kill()
 

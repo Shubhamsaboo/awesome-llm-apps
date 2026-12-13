@@ -326,27 +326,33 @@ if st.session_state.rag_enabled:
             if uploaded_files:
                 st.write(f"Processing {len(uploaded_files)} PDF file(s)...")
                 all_texts = []
+                pending_files = []
                 for file in uploaded_files:
-                    if file.name not in st.session_state.processed_documents:
+                    if file.name not in st.session_state.processed_documents and file.name not in pending_files:
                         with st.spinner(f"Processing {file.name}... "): 
                             texts = process_pdf(file)
                             if texts: 
                                 all_texts.extend(texts)
-                                st.session_state.processed_documents.append(file.name)
+                                pending_files.append(file.name)
                     else:
                         st.write(f"📄 {file.name} already processed.")
                 
                 if all_texts:
                     with st.spinner("Creating vector store..."):
-                        st.session_state.vector_store = create_vector_store(qdrant_client, all_texts)
+                        vector_store = create_vector_store(qdrant_client, all_texts)
+                        if vector_store is not None:
+                            st.session_state.vector_store = vector_store
+                            st.session_state.processed_documents.extend(pending_files)
 
             if url_input:
                 if url_input not in st.session_state.processed_documents:
                     with st.spinner(f"Scraping and processing {url_input}..."):
                         texts = process_web(url_input)
                         if texts:
-                            st.session_state.vector_store = create_vector_store(qdrant_client, texts)
-                            st.session_state.processed_documents.append(url_input)
+                            vector_store = create_vector_store(qdrant_client, texts)
+                            if vector_store is not None:
+                                st.session_state.vector_store = vector_store
+                                st.session_state.processed_documents.append(url_input)
                 else:
                     st.write(f"🔗 {url_input} already processed.")
                     

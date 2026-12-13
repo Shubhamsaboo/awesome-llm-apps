@@ -492,12 +492,24 @@ function quadCurveHitsAnyBox(p0, p1, curveOffset, boxes, pad = 10) {
   return false;
 }
 
+function claimElementId(requestedId, usedIds, warnings, kind) {
+  let id = requestedId;
+  let suffix = 2;
+  while (usedIds.has(id)) id = `${requestedId}_${suffix++}`;
+  if (id !== requestedId) {
+    warnings.push(`Deduplicated ${kind} id "${requestedId}" -> "${id}".`);
+  }
+  usedIds.add(id);
+  return id;
+}
+
 function routeEdgeList(nodes, rawEdges, opts = {}) {
   const direction = opts.direction === 'TB' ? 'TB' : 'LR';
   const layerOf = opts.layerOf || null;
   const existingArrows = Array.isArray(opts.existingArrows) ? opts.existingArrows : [];
   const warnings = Array.isArray(opts.warnings) ? opts.warnings : [];
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
+  const usedIds = opts.usedIds || new Set([...nodes, ...existingArrows].map(e => e.id));
 
   // Track directed pairs (including existingArrows so patched parallel edges never stack on top of existing ones)
   const dirSet = new Set();
@@ -707,7 +719,7 @@ function routeEdgeList(nodes, rawEdges, opts = {}) {
       }
     }
 
-    const id = String(re.id || `edge_${fromEl.id}_${toEl.id}_${i + 1}`);
+    const id = claimElementId(String(re.id || `edge_${fromEl.id}_${toEl.id}_${i + 1}`), usedIds, warnings, 'edge');
     const strokeStyle = VALID_STROKE_STYLES.has(re.strokeStyle) ? re.strokeStyle : 'solid';
     arrows.push({
       id,
@@ -745,14 +757,7 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
 
   for (let i = 0; i < rawNodes.length; i++) {
     const rn = rawNodes[i];
-    let id = String(rn.id || `n_${i + 1}`);
-    if (usedIds.has(id)) {
-      let n = 2;
-      while (usedIds.has(`${id}_${n}`)) n++;
-      warnings.push(`Deduplicated duplicate node id "${id}" -> "${id}_${n}".`);
-      id = `${id}_${n}`;
-    }
-    usedIds.add(id);
+    const id = claimElementId(String(rn.id || `n_${i + 1}`), usedIds, warnings, 'node');
     const type = normalizeNodeType(rn.type, 'rectangle');
     const text = normalizeNodeText(rn.text || rn.label || rn.title, id, rn.subtitle);
     const strokeColor = normalizeColor(rn.color, palette[i % palette.length]);
@@ -1055,7 +1060,7 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
       }
 
       const color = normalizeColor(rz.color, clusterNodes[0].strokeColor);
-      const zid = String(rz.id || `zone_${i + 1}`) + (ci > 0 ? `_${ci + 1}` : '');
+      const zid = claimElementId(String(rz.id || `zone_${i + 1}`) + (ci > 0 ? `_${ci + 1}` : ''), usedIds, warnings, 'zone');
       zones.push({
         id: zid,
         type: 'zone',
@@ -1077,7 +1082,7 @@ function buildElementsFromSpec(rawNodes = [], rawEdges = [], opts = {}) {
     }
   }
 
-  const arrows = routeEdgeList(nodes, rawEdges, { direction, layerOf: computedLayerOf, warnings });
+  const arrows = routeEdgeList(nodes, rawEdges, { direction, layerOf: computedLayerOf, usedIds, warnings });
   return [...zones, ...nodes, ...arrows];
 }
 
@@ -1674,14 +1679,7 @@ server.registerTool(
 
     // Precompute actual sizes and cumulative prefix sums so heterogeneous multi-node patches NEVER overlap
     const rawAdds = (args.addNodes || []).map((rn, idx) => {
-      let id = String(rn.id || `n_add_${idx + 1}`);
-      if (usedIds.has(id)) {
-        let k = 2;
-        while (usedIds.has(`${id}_${k}`)) k++;
-        warnings.push(`Deduplicated added node id "${id}" -> "${id}_${k}".`);
-        id = `${id}_${k}`;
-      }
-      usedIds.add(id);
+      const id = claimElementId(String(rn.id || `n_add_${idx + 1}`), usedIds, warnings, 'node');
       const normType = normalizeNodeType(rn.type, 'rectangle');
       const normText = normalizeNodeText(rn.text || rn.label || rn.title, id, rn.subtitle);
       const est = estimateNodeSize(normType, normText);
@@ -1730,7 +1728,7 @@ server.registerTool(
           warnings.push(`Skipped zone "${zLabel}": none of nodeIds exist.`);
           continue;
         }
-        const zid = String(rz.id || `zone_${crypto.randomBytes(2).toString('hex')}`);
+        const zid = claimElementId(String(rz.id || `zone_${crypto.randomBytes(2).toString('hex')}`), usedIds, warnings, 'zone');
         const zEl = {
           id: zid,
           type: 'zone',
@@ -1762,7 +1760,7 @@ server.registerTool(
           ...re,
           id: re.id || `edge_${re.from || re.source}_${re.to || re.target}_${crypto.randomBytes(2).toString('hex')}`
         })),
-        { direction: inferredDir, existingArrows, warnings }
+        { direction: inferredDir, existingArrows, usedIds, warnings }
       );
       for (const arr of routedEdges) {
         els.push(arr);

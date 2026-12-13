@@ -37,10 +37,16 @@ ollama pull nomic-embed-text
 python -m streamlit run local_ai_scrapper.py
 ```
 
-**OpenAI-hosted models.** Start the hosted-model app and enter your OpenAI API key in its password field. Choose a model in the app:
+**OpenAI-hosted models.** Start the hosted-model app and enter your OpenAI API key in its password field:
 
 ```bash
 python -m streamlit run ai_scrapper.py
+```
+
+The model picker offers GPT-6.2 Sol by default and GPT-4o as an alternative. GPT-6.2 Sol replaces GPT-5 after its shutdown on December 11, 2026. To change the first choice, set `OPENAI_MODEL` before starting the app:
+
+```bash
+export OPENAI_MODEL="gpt-6.2-sol"
 ```
 
 ---
@@ -78,6 +84,17 @@ prompt = "Find company names, emails, and phone numbers"
 1. Enter the website URL and describe the information you want.
 2. Select **Scrape**. ScrapeGraphAI fetches the page and uses the selected app's model to extract the requested information.
 3. Read the result in the Streamlit app.
+
+---
+
+## 🧪 Tests
+
+The offline tests run a real ScrapeGraphAI graph on a local HTML page against a fake OpenAI endpoint and check the model id and the request. They need no API key or network:
+
+```bash
+pip install -r requirements.txt pytest
+pytest -v test_openai_model.py
+```
 
 ---
 

@@ -10,11 +10,15 @@ from evoagentx.core.module_utils import extract_code_blocks
 load_dotenv() # Loads environment variables from .env file
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY") 
+OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-4o-mini"
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL") or "anthropic/claude-sonnet-5-5"
+if "/" not in ANTHROPIC_MODEL:
+    ANTHROPIC_MODEL = f"anthropic/{ANTHROPIC_MODEL}"
 
 def main():
 
     # LLM configuration
-    openai_config = OpenAILLMConfig(model="gpt-4o-mini", openai_key=OPENAI_API_KEY, stream=True, output_response=True, max_tokens=16000)
+    openai_config = OpenAILLMConfig(model=OPENAI_MODEL, openai_key=OPENAI_API_KEY, stream=True, output_response=True, max_tokens=16000)
     # Initialize the language model
     llm = OpenAILLM(config=openai_config)
 
@@ -38,7 +42,7 @@ def main():
     output = workflow.execute()
     
     # verfiy the code
-    verification_llm_config = LiteLLMConfig(model="anthropic/claude-3-7-sonnet-20250219", anthropic_key=ANTHROPIC_API_KEY, stream=True, output_response=True, max_tokens=20000)
+    verification_llm_config = LiteLLMConfig(model=ANTHROPIC_MODEL, anthropic_key=ANTHROPIC_API_KEY, stream=True, output_response=True, max_tokens=64000)
     verification_llm = LiteLLM(config=verification_llm_config)
     
     code_verifier = CodeVerification()

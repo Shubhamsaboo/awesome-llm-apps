@@ -66,9 +66,13 @@ if st.button("🔍 Match Resume with Job Description"):
                 response = requests.post(
                     "http://localhost:11434/api/generate",
                     json={"model": "llama3", "prompt": prompt, "stream": False},
+                    timeout=(10, 600),
                 )
+                response.raise_for_status()
                 data = response.json()
-                output = data.get("response", "⚠️ No response from model.")
+                output = data.get("response") if isinstance(data, dict) else None
+                if not isinstance(output, str) or not output.strip():
+                    raise ValueError("Ollama returned no usable analysis. Please try again.")
 
             # Show Results
             st.subheader("📌 Match Analysis")

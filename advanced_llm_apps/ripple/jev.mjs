@@ -121,7 +121,19 @@ export async function evaluate(input, { signal, timeoutMs = 75000 } = {}) {
                 `Jev could not complete this check (${response.status}).`,
             );
           const data = await response.json();
-          Object.assign(answers, data.answers);
+          const batchAnswers = data?.answers;
+          const requestedIds = new Set(batch.map(([id]) => id));
+          if (
+            !batchAnswers ||
+            typeof batchAnswers !== "object" ||
+            Array.isArray(batchAnswers) ||
+            Object.keys(batchAnswers).length !== batch.length ||
+            Object.keys(batchAnswers).some((id) => !requestedIds.has(id))
+          )
+            throw new Error(
+              "Jev returned incomplete or unexpected batch results. Nothing has been marked resolved.",
+            );
+          Object.assign(answers, batchAnswers);
         }
       } catch (error) {
         failure ??= sharedSignal.aborted ? sharedSignal.reason : error;

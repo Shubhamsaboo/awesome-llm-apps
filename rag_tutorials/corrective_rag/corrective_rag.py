@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 import streamlit as st
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_community.document_loaders import PyPDFLoader, TextLoader, WebBaseLoader
-from langchain_community.tools import TavilySearchResults
+from tavily import TavilyClient
 from langchain_community.vectorstores import Qdrant
 from langchain_openai import OpenAIEmbeddings, ChatOpenAI
 from langchain_core.messages import HumanMessage        
@@ -79,21 +79,26 @@ client = QdrantClient(
 )
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
-def execute_tavily_search(tool, query):
-    return tool.invoke({"query": query})
+def execute_tavily_search(client, query):
+    response = client.search(query=query, max_results=3, search_depth="advanced")
+    return response.get("results", [])
 
 def web_search(state):
     """Web search based on the re-phrased question using Tavily API."""
     print("~-web search-~")
     state_dict = state["keys"]
     question = state_dict["question"]
-    documents = state_dict["documents"]
+    documents = list(state_dict["documents"])
+    query = state_dict.get("search_query")
     
     # Create progress placeholder
     progress_placeholder = st.empty()
     progress_placeholder.info("Initiating web search...")
     
     try:
+        if not query:
+            return {"keys": {"documents": documents, "question": question}}
+
         # Validate Tavily API key
         if not st.session_state.tavily_api_key:
             progress_placeholder.warning("Tavily API key not provided - skipping web search")
@@ -102,41 +107,35 @@ def web_search(state):
         progress_placeholder.info("Configuring search tool...")
         
         # Initialize Tavily search tool
-        tool = TavilySearchResults(
-            api_key=st.session_state.tavily_api_key,
-            max_results=3,
-            search_depth="advanced"
-        )
-        
+        search_client = TavilyClient(api_key=st.session_state.tavily_api_key)
+
         # Execute search with retry logic
         progress_placeholder.info("Executing search query...")
         try:
-            search_results = execute_tavily_search(tool, question)
+            search_results = execute_tavily_search(search_client, query)
         except Exception as search_error:
             progress_placeholder.error(f"Search failed after retries: {str(search_error)}")
             return {"keys": {"documents": documents, "question": question}}
         
-        if not search_results:
-            progress_placeholder.warning("No search results found")
-            return {"keys": {"documents": documents, "question": question}}
-        
-        # Process results
         progress_placeholder.info("Processing search results...")
         web_results = []
         for result in search_results:
-            # Extract and format relevant information
-            content = (
-                f"Title: {result.get('title', 'No title')}\n"
-                f"Content: {result.get('content', 'No content')}\n"
-            )
-            web_results.append(content)
-        
+            if not isinstance(result, dict):
+                continue
+            content = result.get("content")
+            if isinstance(content, str) and content.strip():
+                web_results.append(f"Title: {result.get('title', 'No title')}\nContent: {content.strip()}")
+
+        if not web_results:
+            progress_placeholder.warning("No search results found")
+            return {"keys": {"documents": documents, "question": question}}
+
         # Create document from results
         web_document = Document(
             page_content="\n\n".join(web_results),
             metadata={
                 "source": "tavily_search",
-                "query": question,
+                "query": query,
                 "result_count": len(web_results)
             }
         )
@@ -258,6 +257,14 @@ def generate(state):
     print("~-generate-~")
     state_dict = state["keys"]
     question, documents = state_dict["question"], state_dict["documents"]
+    if not documents:
+        return {
+            "keys": {
+                "documents": documents,
+                "question": question,
+                "generation": "No relevant sources found. Try another document or check web search settings.",
+            }
+        }
     try:
         prompt = PromptTemplate(template="""Based on the following context, please answer the question.
             Context: {context}
@@ -298,6 +305,8 @@ def grade_documents(state):
     state_dict = state["keys"]
     question = state_dict["question"]
     documents = state_dict["documents"]
+    if not documents:
+        return {"keys": {"documents": [], "question": question, "run_web_search": "Yes"}}
 
     llm = ChatAnthropic(model="claude-sonnet-5-5", api_key=st.session_state.anthropic_api_key,
                        max_tokens=1000, model_kwargs={"thinking": {"type": "between_tools"}})
@@ -379,11 +388,13 @@ def transform_query(state):
 
     # Prompt
     chain = prompt | llm | StrOutputParser()
-    better_question = chain.invoke({"question": question})
+    try:
+        query = chain.invoke({"question": question}).strip()
+    except Exception:
+        st.warning("Query rewriting failed. Skipping web search.")
+        query = ""
 
-    return {
-        "keys": {"documents": documents, "question": better_question}
-    }
+    return {"keys": {"documents": documents, "question": question, "search_query": query}}
 
 
 def decide_to_generate(state):
@@ -391,8 +402,7 @@ def decide_to_generate(state):
     state_dict = state["keys"]
     search = state_dict["run_web_search"]
 
-    if search == "Yes":
-     
+    if search == "Yes" and st.session_state.tavily_api_key:
         print("~-decision: transform query and run web search-~")
         return "transform_query"
     else:

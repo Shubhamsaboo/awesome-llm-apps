@@ -68,3 +68,22 @@ Six specialized agents work together to create comprehensive travel plans:
 4. **💰 Budget Agent** - Handles cost optimization and financial planning
 5. **✈️ Flight Search Agent** - Plans air travel routes and comparisons
 6. **📅 Itinerary Specialist** - Creates detailed day-by-day schedules with optimal timing
+
+## Offline persistence checks
+
+From this project's `backend` directory, run the database lifecycle and saved-plan
+replacement regressions without provider credentials or a running PostgreSQL server:
+
+```bash
+uv run --no-project --with 'sqlalchemy[asyncio]>=2.0.41' --with aiosqlite \
+  --with 'cuid2>=2.0.1' --with 'loguru>=0.7.3' --with 'pydantic>=2.11.5' \
+  python -m unittest -v test_db_lifecycle test_trip_plan_replacement
+```
+
+The replacement tests run the actual generation service and repository against a
+temporary SQLite database. Research and model responses are fixed offline inputs.
+They check that serialization errors or a rejected replacement insert preserve a
+previously saved itinerary, while a successful replacement leaves one new output
+and does not change other trips. The previous itinerary is replaced in the same
+transaction that inserts the new one; this does not serialize concurrent requests
+for the same trip.

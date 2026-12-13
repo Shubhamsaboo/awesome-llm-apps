@@ -19,17 +19,21 @@ st.caption("This app allows you to chat with Substack newsletter using OpenAI AP
 openai_access_token = st.text_input("OpenAI API Key", type="password")
 
 if openai_access_token:
-    # Create a temporary directory to store the database
-    db_path = tempfile.mkdtemp()
-    # Create an instance of Embedchain App
-    app = embedchain_bot(db_path, openai_access_token)
-
     # Get the Substack blog URL from the user
     substack_url = st.text_input("Enter Substack Newsletter URL", type="default")
 
     if substack_url:
-        # Add the Substack blog to the knowledge base
-        app.add(substack_url, data_type='substack')
+        source = (openai_access_token, substack_url)
+        reload_requested = st.button("Reload newsletter")
+        if st.session_state.get("substack_source") != source or reload_requested:
+            db_path = tempfile.mkdtemp()
+            app = embedchain_bot(db_path, openai_access_token)
+            app.add(substack_url, data_type='substack')
+            # Cache only successfully loaded indexes in this user's session.
+            st.session_state.substack_app = app
+            st.session_state.substack_source = source
+
+        app = st.session_state.substack_app
         st.success(f"Added {substack_url} to knowledge base!")
 
         # Ask a question about the Substack blog

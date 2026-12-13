@@ -648,10 +648,17 @@ function generateConfirmationNumber(): string {
  * Calculate number of nights between two dates.
  */
 function calculateNights(checkIn: string, checkOut: string): number {
-  const start = new Date(checkIn);
-  const end = new Date(checkOut);
-  const diffTime = Math.abs(end.getTime() - start.getTime());
-  return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+  const calendarTime = (value: string): number => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new Error("Dates must use YYYY-MM-DD format");
+    }
+    const time = Date.parse(`${value}T00:00:00Z`);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== value) {
+      throw new Error("Enter valid calendar dates");
+    }
+    return time;
+  };
+  return (calendarTime(checkOut) - calendarTime(checkIn)) / (1000 * 60 * 60 * 24);
 }
 
 /**

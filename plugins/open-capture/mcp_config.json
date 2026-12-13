@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "open-capture": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/src/cli/index.mjs",
+        "mcp"
+      ]
+    }
+  }
+}

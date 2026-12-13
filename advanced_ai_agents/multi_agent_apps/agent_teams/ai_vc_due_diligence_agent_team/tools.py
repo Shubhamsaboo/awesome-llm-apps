@@ -38,6 +38,7 @@ async def generate_financial_chart(
     Returns:
         dict with status and artifact info
     """
+    fig = None
     try:
         import matplotlib.pyplot as plt
         import matplotlib
@@ -49,7 +50,8 @@ async def generate_financial_chart(
         bull = [float(x.strip()) for x in bull_rates.split(",")]
         
         # Calculate projections
-        years = list(range(2025, 2025 + len(base) + 1))
+        current_year = datetime.now().year
+        years = list(range(current_year, current_year + len(base) + 1))
         
         def project_arr(start, rates):
             arr = [start]
@@ -87,7 +89,8 @@ async def generate_financial_chart(
         plt.savefig(buffer, format='png', dpi=150, bbox_inches='tight', facecolor='white')
         buffer.seek(0)
         image_bytes = buffer.read()
-        plt.close()
+        plt.close(fig)
+        fig = None
         
         # Save as ADK artifact (MUST await)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -116,6 +119,9 @@ async def generate_financial_chart(
     except Exception as e:
         logger.error(f"Error generating chart: {e}")
         return {"status": "error", "message": str(e)}
+    finally:
+        if fig is not None:
+            plt.close(fig)
 
 
 async def generate_html_report(

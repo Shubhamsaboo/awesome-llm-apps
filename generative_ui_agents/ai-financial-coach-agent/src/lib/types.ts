@@ -82,9 +82,9 @@ export type FinancialData = {
 
 export type AgentState = {
   financial_data: FinancialData;
-  budget_analysis?: BudgetAnalysis;
-  savings_strategy?: SavingsStrategy;
-  debt_reduction?: DebtReduction;
+  budget_analysis?: BudgetAnalysis | null;
+  savings_strategy?: SavingsStrategy | null;
+  debt_reduction?: DebtReduction | null;
 };
 
 export const DEFAULT_FINANCIAL_DATA: FinancialData = {

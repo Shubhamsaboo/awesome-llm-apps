@@ -39,7 +39,10 @@ if prompt := st.chat_input("What is your message?"):
         message_placeholder = st.empty()
         response = client.chat.completions.create(
             model="router-mf-0.11593",
-            messages=[{"role": "user", "content": prompt}]
+            messages=[
+                {"role": message["role"], "content": message["content"]}
+                for message in st.session_state.messages
+            ]
         )
         message_content = response.choices[0].message.content
         model_name = response.model

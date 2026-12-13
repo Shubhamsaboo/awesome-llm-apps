@@ -45,9 +45,10 @@ def fetch_arxiv_papers(limit: int = 5) -> List[Dict[str, Any]]:
             id_elem = entry.find("atom:id", ns)
             published_elem = entry.find("atom:published", ns)
             
-            title = title_elem.text.strip() if title_elem is not None else "Untitled"
-            summary = summary_elem.text.strip() if summary_elem is not None else ""
-            arxiv_id = id_elem.text.strip() if id_elem is not None else ""
+            title = (title_elem.text or "").strip() if title_elem is not None else ""
+            title = title or "Untitled"
+            summary = (summary_elem.text or "").strip() if summary_elem is not None else ""
+            arxiv_id = (id_elem.text or "").strip() if id_elem is not None else ""
             published = published_elem.text if published_elem is not None else ""
             
             # Get PDF link

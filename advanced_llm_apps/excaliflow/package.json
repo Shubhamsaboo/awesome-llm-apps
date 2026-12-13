@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node verify.js"
+    "test": "node verify.js && node --test test-ai-proxy.cjs"
   },
   "engines": {
     "node": ">=18.0.0"

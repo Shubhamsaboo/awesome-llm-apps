@@ -439,7 +439,8 @@
     </div>
 
     <script>
-        const { ipcRenderer } = require('electron');
+        // preload.js exposes only the IPC channels this page uses; the page has no Node access.
+        const api = window.thinkpathApi;
         
         let isConnected = false;
         let isLoading = false;
@@ -449,7 +450,7 @@
 
         async function checkOllamaConnection() {
             try {
-                const result = await ipcRenderer.invoke('send-to-llm', 'test');
+                const result = await api.invoke('send-to-llm', 'test');
                 isConnected = result.success;
                 updateStatus();
             } catch (error) {
@@ -489,18 +490,19 @@
         let currentPaths = [];
         let conversationContext = [];
         let lastBotResponse = '';
+        let thinkingPathsVersion = 0;
 
         // Window control functions
         async function closeWindow() {
-            await ipcRenderer.invoke('window-close');
+            await api.invoke('window-close');
         }
 
         async function minimizeWindow() {
-            await ipcRenderer.invoke('window-minimize');
+            await api.invoke('window-minimize');
         }
 
         async function toggleMaximize() {
-            await ipcRenderer.invoke('window-maximize');
+            await api.invoke('window-maximize');
         }
 
         async function sendMessage() {
@@ -510,6 +512,9 @@
             const message = input.value.trim();
             
             if (!message) return;
+
+            // A new question supersedes pending automatic continuations.
+            thinkingPathsVersion += 1;
             
             // Store current query
             currentQuery = message;
@@ -525,7 +530,7 @@
             
             try {
                 // Generate thinking paths
-                const pathsResult = await ipcRenderer.invoke('generate-thinking-paths', message);
+                const pathsResult = await api.invoke('generate-thinking-paths', message);
                 
                 if (pathsResult.success && pathsResult.paths.length > 0) {
                     currentPaths = pathsResult.paths;
@@ -550,7 +555,7 @@
         function showThinkingIndicator(message) {
             const thinkingPathsEl = document.getElementById('thinkingPaths');
             thinkingPathsEl.innerHTML = `
-                <div class="thinking-indicator">${message}</div>
+                <div class="thinking-indicator">${escapeHtml(message)}</div>
                 <div class="input-container">
                     <input type="text" class="chat-input" id="chatInput" placeholder="Type your question..." onkeypress="handleKeyPress(event)">
                     <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
@@ -588,7 +593,7 @@
             paths.forEach((path, pathIndex) => {
                 pathsHTML += `
                     <div class="thinking-path">
-                        <div class="path-header">${path.name}</div>
+                        <div class="path-header">${escapeHtml(path.name)}</div>
                         <ul class="path-steps">
                 `;
                 
@@ -597,7 +602,7 @@
                         <li class="path-step" 
                             data-step="${stepIndex + 1}"
                             onclick="executeThinkingPath(${pathIndex}, ${stepIndex + 1})">
-                            ${step}
+                            ${escapeHtml(step)}
                         </li>
                     `;
                 });
@@ -616,15 +621,29 @@
             thinkingPathsEl.innerHTML = pathsHTML;
         }
 
+        // Model output is untrusted. Every value interpolated into an HTML string must pass
+        // through here so text like <img onerror=...> renders as text instead of markup.
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
         async function autoUpdateThinkingPaths(pathName, stepsExecuted) {
+            const version = thinkingPathsVersion;
             try {
-                const pathsResult = await ipcRenderer.invoke('generate-updated-paths', {
+                const pathsResult = await api.invoke('generate-updated-paths', {
                     originalQuery: currentQuery,
                     lastResponse: lastBotResponse,
                     conversationContext: conversationContext,
                     lastPathName: pathName,
                     lastStepsExecuted: stepsExecuted
                 });
+
+                if (version !== thinkingPathsVersion) return;
                 
                 if (pathsResult.success && pathsResult.paths.length > 0) {
                     currentPaths = pathsResult.paths;
@@ -640,6 +659,8 @@
             
             const path = currentPaths[pathIndex];
             if (!path) return;
+
+            const version = ++thinkingPathsVersion;
             
             // Show loading
             isLoading = true;
@@ -651,7 +672,7 @@
             const loadingEl = addMessage(`Following "${path.name}" approach through step ${stepNumber}...`, false, true);
             
             try {
-                const result = await ipcRenderer.invoke('execute-thinking-path', {
+                const result = await api.invoke('execute-thinking-path', {
                     query: currentQuery,
                     pathName: path.name,
                     steps: path.steps,
@@ -676,7 +697,9 @@
                     
                     // Auto-generate new thinking paths based on the response
                     setTimeout(() => {
-                        autoUpdateThinkingPaths(result.pathName, result.stepsExecuted);
+                        if (version === thinkingPathsVersion) {
+                            autoUpdateThinkingPaths(result.pathName, result.stepsExecuted);
+                        }
                     }, 1000); // Small delay for better UX
                     
                     isConnected = true;
@@ -722,7 +745,7 @@
             messageEl.className = 'message bot-message response-with-path';
             messageEl.innerHTML = `
                 <div class="path-info">
-                    🧠 Following "${pathName}" approach - Steps 1-${stepsExecuted} executed
+                    🧠 Following "${escapeHtml(pathName)}" approach - Steps 1-${escapeHtml(stepsExecuted)} executed
                 </div>
                 <div class="response-content">${formattedContent}</div>
             `;
@@ -734,8 +757,9 @@
         }
 
         function formatThinkingResponse(content) {
-            // Convert the response to show clear thinking steps with better formatting
-            let formatted = content;
+            // Escape first so the replacements below only ever add the fixed tags they spell out;
+            // nothing the model wrote can become markup.
+            let formatted = escapeHtml(content);
             
             // Format step headers (e.g., "Step 1:", "**Step 1:**", etc.)
             formatted = formatted.replace(/\*\*Step (\d+):(.*?)\*\*/g, '<div class="thinking-step"><h4>🔹 Step $1:$2</h4>');
@@ -762,7 +786,7 @@
             formatted = formatted.replace(/Summary:/g, '</div><h3>📋 Summary:</h3>');
             
             // Handle approach headers
-            formatted = formatted.replace(/\*\*Following "(.*?)" Approach:\*\*/g, '<h3>🎯 Following "$1" Approach:</h3>');
+            formatted = formatted.replace(/\*\*Following &quot;(.*?)&quot; Approach:\*\*/g, '<h3>🎯 Following &quot;$1&quot; Approach:</h3>');
             
             // Format scenario headers (like "Optimistic Scenario", "Moderate Scenario", etc.)
             formatted = formatted.replace(/\*\*([A-Z][a-z]+ Scenario[^*]*)\*\*/g, '<h4><strong>$1</strong></h4>');
@@ -789,13 +813,15 @@
 
         async function updateThinkingPaths() {
             if (isLoading) return;
+
+            thinkingPathsVersion += 1;
             
             isLoading = true;
             document.getElementById('updatePathsBtn').disabled = true;
             document.getElementById('updatePathsBtn').textContent = '🔄 Generating...';
             
             try {
-                const pathsResult = await ipcRenderer.invoke('generate-updated-paths', {
+                const pathsResult = await api.invoke('generate-updated-paths', {
                     originalQuery: currentQuery,
                     lastResponse: lastBotResponse,
                     conversationContext: conversationContext,

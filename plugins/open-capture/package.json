@@ -1,0 +1,56 @@
+{
+  "name": "open-capture",
+  "version": "0.1.0",
+  "description": "Zero-dependency open-source screen capture, declarative screenplay renderer, screenshot annotator, MCP server, and universal coding-agent plugin.",
+  "license": "MIT",
+  "author": "Shubham Saboo",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Shubhamsaboo/awesome-llm-apps.git",
+    "directory": "plugins/open-capture"
+  },
+  "homepage": "https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/plugins/open-capture#readme",
+  "bugs": {
+    "url": "https://github.com/Shubhamsaboo/awesome-llm-apps/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./src/cli/index.mjs",
+    "./cdp-recorder": "./src/helpers/cdp-recorder.mjs"
+  },
+  "bin": {
+    "open-capture": "./src/cli/index.mjs"
+  },
+  "files": [
+    "src/",
+    "skills/",
+    "assets/",
+    "plugin.json",
+    "mcp_config.json",
+    ".mcp.json",
+    ".claude-plugin/",
+    ".cursor-plugin/",
+    ".codex-plugin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "keywords": [
+    "capture",
+    "screen-recording",
+    "screenplay",
+    "demo-video",
+    "ffmpeg",
+    "mcp",
+    "agent-skills",
+    "claude-code",
+    "codex",
+    "cursor",
+    "antigravity"
+  ]
+}

@@ -1,0 +1,35 @@
+# OS & Editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Dependencies & logs
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Local captures, rendered media, and temporary scratch outputs
+*.webm
+*.mp4
+!assets/demo.mp4
+*.mov
+*.gif
+*.mkv
+.tmp/
+tmp/
+scratch/
+captures/
+recordings/
+out/
+dist/
+coverage/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example

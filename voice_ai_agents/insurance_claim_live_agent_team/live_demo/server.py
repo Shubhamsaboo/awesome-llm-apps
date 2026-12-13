@@ -514,21 +514,13 @@ def _policy_fields(session: IntakeSession, counted) -> dict[str, dict[str, str]]
 
 
 def _find_text(claim: ClaimNarrative, needles: list[str]) -> str:
-    text = " | ".join(
-        [claim.loss_description, *claim.evidence_available, *claim.documents_mentioned, *claim.parties_involved]
-    )
-    lower = text.lower()
-    if any(needle in lower for needle in needles):
-        return text
-    return "not specified"
+    items = dict.fromkeys([*claim.evidence_available, *claim.documents_mentioned, *claim.parties_involved])
+    return _items_containing(list(items), needles, "not specified")
 
 
 def _find_report(claim: ClaimNarrative) -> str:
-    text = " | ".join([*claim.evidence_available, *claim.documents_mentioned, claim.loss_description])
-    lower = text.lower()
-    if any(term in lower for term in ["police", "report", "case number", "incident"]):
-        return text
-    return "not specified"
+    items = dict.fromkeys([*claim.evidence_available, *claim.documents_mentioned])
+    return _items_containing(list(items), ["police", "report", "case number", "incident"], "not specified")
 
 
 def _state_from_workflow(session: IntakeSession, workflow: dict[str, Any]) -> dict[str, Any]:

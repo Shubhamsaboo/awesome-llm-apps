@@ -96,7 +96,7 @@ async def edit_landing_page_image(tool_context: ToolContext, inputs: EditLanding
 
     try:
         client = genai.Client()
-        inputs = EditLandingPageInput(**inputs)
+        inputs = EditLandingPageInput.model_validate(inputs)
         
         # Load the existing landing page image
         logger.info(f"Loading artifact: {inputs.artifact_filename}")
@@ -164,15 +164,15 @@ Make the improvements look natural and professional.
             contents=contents,
             config=generate_content_config,
         ):
-            if (
-                chunk.candidates is None
-                or chunk.candidates[0].content is None
-                or chunk.candidates[0].content.parts is None
-            ):
+            if not chunk.candidates or not chunk.candidates[0].content:
                 continue
-            
-            if chunk.candidates[0].content.parts[0].inline_data and chunk.candidates[0].content.parts[0].inline_data.data:
-                inline_data = chunk.candidates[0].content.parts[0].inline_data
+            # Text and thought previews can precede the actual image, either
+            # in this chunk or in earlier chunks of the stream.
+            inline_data = next((
+                part.inline_data for part in (chunk.candidates[0].content.parts or [])
+                if not part.thought and part.inline_data and part.inline_data.data
+            ), None)
+            if inline_data is not None:
                 
                 # Create a Part object from the inline data
                 edited_image_part = types.Part(inline_data=inline_data)
@@ -230,7 +230,7 @@ async def generate_improved_landing_page(tool_context: ToolContext, inputs: Gene
     
     try:
         client = genai.Client()
-        inputs = GenerateImprovedLandingPageInput(**inputs)
+        inputs = GenerateImprovedLandingPageInput.model_validate(inputs)
         
         # Note: Reference images from the conversation are automatically available to agents
         # This parameter is kept for backwards compatibility with saved artifacts
@@ -311,15 +311,15 @@ Create a professional UI/UX design that would be magazine-quality.
             contents=contents,
             config=generate_content_config,
         ):
-            if (
-                chunk.candidates is None
-                or chunk.candidates[0].content is None
-                or chunk.candidates[0].content.parts is None
-            ):
+            if not chunk.candidates or not chunk.candidates[0].content:
                 continue
-            
-            if chunk.candidates[0].content.parts[0].inline_data and chunk.candidates[0].content.parts[0].inline_data.data:
-                inline_data = chunk.candidates[0].content.parts[0].inline_data
+            # Text and thought previews can precede the actual image, either
+            # in this chunk or in earlier chunks of the stream.
+            inline_data = next((
+                part.inline_data for part in (chunk.candidates[0].content.parts or [])
+                if not part.thought and part.inline_data and part.inline_data.data
+            ), None)
+            if inline_data is not None:
                 
                 image_part = types.Part(inline_data=inline_data)
                 

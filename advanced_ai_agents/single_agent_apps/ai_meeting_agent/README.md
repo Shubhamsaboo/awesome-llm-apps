@@ -28,6 +28,7 @@ pip install -r requirements.txt
 3. Get your Anthropic API Key
 
 - Sign up for an [Anthropic account](https://console.anthropic.com) (or the LLM provider of your choice) and obtain your API key.
+- The app uses `claude-sonnet-5-5` by default; set `ANTHROPIC_MODEL` to use another Claude model.
 
 4. Get your SerpAPI Key
 

@@ -13,8 +13,8 @@ FAISS_INDEX_PATH, FAIS_MAPPING_PATH = get_faiss_db_path()
 
 
 def l2_distance_to_cosine_similarity(distance: float) -> float:
-    """Convert FAISS L2 distance to cosine similarity for unit-normalized embeddings."""
-    similarity = 1.0 - (float(distance) ** 2) / 2.0
+    """Convert FAISS squared L2 distance to cosine similarity for unit vectors."""
+    similarity = 1.0 - float(distance) / 2.0
     return float(max(0.0, min(1.0, similarity)))
 
 
