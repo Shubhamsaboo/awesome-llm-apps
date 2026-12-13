@@ -40,7 +40,7 @@ HUNK_RE = re.compile(
 )
 REQUIREMENTS_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
 JSON_PROPERTY_RE = re.compile(r'^\s*"([A-Za-z0-9@/_.-]+)"\s*:\s*(.+?)[,]?\s*$')
-PYPROJECT_STRING_RE = re.compile(r'^\s*["\']([A-Za-z0-9][A-Za-z0-9_.-]*)[^"\']*["\']\s*,?\s*$')
+PYPROJECT_STRING_RE = re.compile(r'^\s*["\']([A-Za-z0-9][A-Za-z0-9_.-]*)[^"\']*["\']\s*,?\s*(?:\]\s*)?(?:#.*)?$')
 PYPROJECT_ASSIGN_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*=\s*(.+)$")
 
 
@@ -229,11 +229,13 @@ def pyproject_dependencies(file_change, marker):
             if section == "project" and re.match(r"^\s*dependencies\s*=\s*\[", line):
                 in_project_list = True
                 continue
-            if in_project_list and re.match(r"^\s*\]", line):
+            project_dependency_line = in_project_list
+            unquoted_line = re.sub(r'"(?:\\.|[^"\\])*"|\'[^\']*\'', "", line).split("#", 1)[0]
+            if in_project_list and "]" in unquoted_line:
                 in_project_list = False
             if entry["marker"] != marker:
                 continue
-            if in_project_list:
+            if project_dependency_line:
                 match = PYPROJECT_STRING_RE.match(line)
                 if match:
                     dependencies.append((match.group(1).lower().replace("_", "-"), line.strip()))

@@ -81,6 +81,7 @@ def build_repo(root):
         "]\n",
     )
     write(root, ".gitattributes", "*.bin diff=scope-eval-textconv\n")
+    write(root, "inline/pyproject.toml", "[project]\n")
     write(root, "assets/sample.bin", "before\x00data\n")
     write(root, "src/format_only.py", "answer=42\n")
     write(
@@ -139,6 +140,17 @@ def build_repo(root):
         "]\n",
     )
     write(root, "assets/sample.bin", "after\x00data\n")
+    write(
+        root,
+        "inline/pyproject.toml",
+        "[project]\n"
+        "dependencies = [\n"
+        "  \"httpx[http2]==0.27.0\", # an extras bracket ] is not an array closer\n"
+        "  'rich==13.7.1']\n"
+        "classifiers = [\n"
+        "  \"Programming Language :: Python :: 3\",\n"
+        "]\n",
+    )
     marker = os.path.join(root, "textconv-ran")
     helper = os.path.join(root, "textconv.py")
     write(
@@ -236,6 +248,10 @@ def main():
             deps,
         )
         check("git textconv command is not executed", not os.path.exists(marker), marker)
+        inline_deps = {item.get("name") for item in deps if item.get("path") == "inline/pyproject.toml"}
+        check("extras and comments do not close the inline fixture list", "httpx" in inline_deps, inline_deps)
+        check("dependency on the inline closing line is detected", "rich" in inline_deps, inline_deps)
+        check("classifiers after an inline closer are not dependencies", inline_deps == {"httpx", "rich"}, inline_deps)
         check("dependency file is likely creep", "requirements.txt" in creep, sorted(creep))
         check(
             "public API rename is detected",
