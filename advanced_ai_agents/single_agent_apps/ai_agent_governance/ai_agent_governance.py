@@ -162,9 +162,23 @@ class NetworkPolicy(PolicyRule):
         if not url:
             return None  # Rule doesn't apply
         
+        # Reject ambiguous characters before the URL parser can discard them.
+        if not isinstance(url, str) or re.search(r"[\\\s\x00-\x1f\x7f-\x9f]", url):
+            return PolicyResult(
+                decision=Decision.DENY,
+                reason="Network target contains invalid characters",
+                policy_name=self.name,
+            )
+
         # Compare the URL authority, never query/fragment text or userinfo.
         try:
             parsed = urlsplit(url if "://" in url else "//" + url)
+            if parsed.username is not None:
+                return PolicyResult(
+                    decision=Decision.DENY,
+                    reason="Network target must not contain user information",
+                    policy_name=self.name,
+                )
             domain = (parsed.hostname or "").lower().rstrip(".")
         except (TypeError, ValueError):
             domain = ""
