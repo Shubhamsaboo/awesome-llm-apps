@@ -143,6 +143,8 @@ exceeds the scheduler's one-hour timeout, the shell and its child processes in
 that group are stopped together, so inherited output pipes do not keep the
 scheduler worker waiting. The execution is recorded as failed and can run again
 on its next schedule. Windows retains direct-process timeout cleanup.
+Ctrl-C or SIGTERM also sends SIGTERM to the active POSIX task groups before the
+scheduler waits for its workers to finish.
 
 The scheduler's offline regression tests use temporary SQLite databases and local
 fixture commands; they do not run the news or podcast pipeline:

@@ -1,8 +1,11 @@
 import os
 import shlex
+import signal
 import sqlite3
 import subprocess
 import sys
+import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -91,3 +94,60 @@ def test_non_posix_timeout_keeps_direct_process_cleanup(task_database, monkeypat
     process.kill.assert_called_once_with()
     assert popen.call_args.kwargs.get("start_new_session", False) is False
     assert executions(task_database)[0]["status"] == "failed"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX scheduler shutdown signals")
+@pytest.mark.parametrize("shutdown_signal", [signal.SIGINT, signal.SIGTERM])
+def test_shutdown_stops_running_task_groups(task_database, tmp_path, shutdown_signal):
+    started = tmp_path / "child-started"
+    completed = tmp_path / "child-completed"
+    worker = tmp_path / "worker.py"
+    worker.write_text(
+        "import os, pathlib, time\n"
+        f"pathlib.Path({str(started.with_suffix('.tmp'))!r}).write_text(str(os.getpgrp()))\n"
+        f"os.replace({str(started.with_suffix('.tmp'))!r}, {str(started)!r})\n"
+        "time.sleep(3)\n"
+        f"pathlib.Path({str(completed)!r}).write_text('finished')\n"
+    )
+    command = f"{shlex.quote(sys.executable)} {shlex.quote(str(worker))}; exit $?"
+    task = {"id": 1, "name": "shutdown regression", "command": command, "last_run": None}
+    launcher = (
+        "import signal, scheduler\n"
+        "signal.signal(signal.SIGINT, scheduler.signal_handler)\n"
+        "signal.signal(signal.SIGTERM, scheduler.signal_handler)\n"
+        f"scheduler.get_pending_tasks = lambda _path: [{task!r}]\n"
+        "scheduler.check_for_tasks()\n"
+    )
+    runner = subprocess.Popen(
+        [sys.executable, "-c", launcher],
+        cwd=Path(scheduler.__file__).parent,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while not started.exists() and runner.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert started.exists(), "the scheduler did not start the test task"
+        runner.send_signal(shutdown_signal)
+        try:
+            stdout, stderr = runner.communicate(timeout=1.5)
+        except subprocess.TimeoutExpired:
+            pytest.fail("scheduler shutdown waited for the detached task to finish")
+        assert runner.returncode == 0, stdout + stderr
+        [execution] = executions(task_database)
+        assert execution["status"] == "failed"
+        assert execution["end_time"]
+        assert not completed.exists(), "the task kept running after scheduler shutdown"
+    finally:
+        # Always clean up the local fixture, including when the regression fails.
+        if started.exists():
+            try:
+                os.killpg(int(started.read_text()), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        if runner.poll() is None:
+            runner.kill()
+        runner.communicate()
