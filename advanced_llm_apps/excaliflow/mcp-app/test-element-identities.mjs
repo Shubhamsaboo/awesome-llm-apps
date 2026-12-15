@@ -150,3 +150,38 @@ test('a renamed added node keeps existing bindings and resolves a new endpoint b
   assert.equal(edge.endBinding.elementId, archive.id);
   assert.deepEqual(elements.find(element => element.id === 'archive-zone').memberIds, [archive.id]);
 });
+
+test('manual elbow adjustments survive MCP saves, patches, and the browser bridge', async () => {
+  const drawn = await call('draw_diagram', {
+    nodes,
+    edges: [{ id: 'elbow', from: 'a', to: 'c', curveType: 'elbow' }]
+  });
+  const diagram = structuredClone(drawn.diagram);
+  const arrow = diagram.elements.find(element => element.id === 'elbow');
+  const points = [{ x: 250, y: -160 }, { x: 750, y: -160 }];
+  arrow.elbowPoints = points;
+  diagram.canvasBg = '#000000';
+  const saved = await call('app_save_diagram', {
+    diagramId: drawn.diagramId, expectedRevision: drawn.revision, diagram
+  });
+  assert.equal(saved.staleRejected, false);
+  const loaded = await call('app_load_diagram', { diagramId: drawn.diagramId });
+  assert.deepEqual(loaded.diagram.elements.find(element => element.id === 'elbow').elbowPoints, points);
+  const patched = await call('patch_diagram', {
+    diagramId: drawn.diagramId, updateNodes: [{ id: 'b', text: 'Renamed Worker' }]
+  });
+  assert.deepEqual(patched.diagram.elements.find(element => element.id === 'elbow').elbowPoints, points);
+
+  const url = new URL(`/api/diagram/${drawn.diagramId}`, loaded.openUrl);
+  const browserRecord = await (await fetch(url)).json();
+  assert.deepEqual(browserRecord.diagram.elements.find(element => element.id === 'elbow').elbowPoints, points);
+  const browserPoints = [{ x: 250, y: -240 }, { x: 750, y: -240 }];
+  browserRecord.diagram.elements.find(element => element.id === 'elbow').elbowPoints = browserPoints;
+  const response = await fetch(url, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expectedRevision: browserRecord.revision, diagram: browserRecord.diagram })
+  });
+  assert.equal(response.status, 200);
+  const synced = await call('app_load_diagram', { diagramId: drawn.diagramId });
+  assert.deepEqual(synced.diagram.elements.find(element => element.id === 'elbow').elbowPoints, browserPoints);
+});
