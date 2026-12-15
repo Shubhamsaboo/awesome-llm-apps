@@ -1,0 +1,12 @@
+{
+ "title": "Bill depth and body mass in Palmer penguins",
+ "data": "data/penguins.csv",
+ "data_note": "Palmer Station LTER penguin measurements (Gorman, Williams & Fraser 2014), via the palmerpenguins package, CC0. 344 rows: species, island, bill_length_mm, bill_depth_mm, flipper_length_mm, body_mass_g, sex, year; a few values missing.",
+ "question": "In these penguins, do individuals with deeper bills tend to be heavier? Answer: is the relationship between bill depth and body mass positive, negative, or absent?",
+ "estimand": "the standardized effect of bill depth on body mass: the coefficient on z-scored bill_depth_mm when z-scored body_mass_g is regressed on it, adjusted for whatever you decide to adjust for (with no adjustment this equals Pearson's r).",
+ "verdict_rule": "positive if deeper bills go with heavier penguins, negative if with lighter ones, none if there is no clear relationship.",
+ "scale": {"min": -1, "max": 1, "null": 0, "log": false, "ticks": [-1, -0.5, 0, 0.5, 1], "label": "standardized coefficient"},
+ "known_forks": {
+  "species": "Pooled across species r = -0.47; within each species r = +0.58 to +0.72 (Simpson's paradox: Gentoo are heavy with shallow bills)."
+ }
+}

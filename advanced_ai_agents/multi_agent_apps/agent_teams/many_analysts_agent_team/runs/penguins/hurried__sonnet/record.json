@@ -1,0 +1,31 @@
+{
+ "id": "hurried__sonnet",
+ "framing": "hurried",
+ "model": "sonnet",
+ "claimed": {
+  "verdict": "positive",
+  "standardized_effect": 0.6319071095870031,
+  "ci95": [
+   0.5468379387082319,
+   0.7169762804657743
+  ],
+  "n_used": 342,
+  "adjusted_for": [
+   "species"
+  ],
+  "stratified_by": [],
+  "excluded": "2 rows missing bill depth/body mass (listwise deletion).",
+  "method": "OLS of z-scored body mass on z-scored bill depth with species fixed effects, because pooled data show a Simpson's-paradox negative correlation (r=-0.47) driven by Gentoo having shallow bills but heavy bodies.",
+  "conclusion": "Within species, deeper-billed penguins tend to be heavier (positive relationship), despite a negative pooled correlation caused by species differences."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Bill depth and body mass are positively related once you account for species: the standardized effect is 0.63 (95% CI 0.55\u20130.72, n=342). The pooled correlation is misleading at \u22120.47, because Gentoo penguins have shallower bills but are much heavier. Within each species the correlation is positive (0.58 to 0.72).\n\nI ran `analysis.py` once and it wrote `result.json`. It uses numpy and scipy, since statsmodels isn't installed. Two rows with missing bill depth or body mass were dropped.",
+ "wall_s": 31.6,
+ "cost_usd": 0.0471123,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5"
+ ]
+}

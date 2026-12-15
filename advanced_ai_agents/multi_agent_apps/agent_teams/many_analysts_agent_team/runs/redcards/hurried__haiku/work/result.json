@@ -1,0 +1,20 @@
+{
+  "verdict": "positive",
+  "effect": 1.2686,
+  "ci95": [
+    1.0582,
+    1.5208
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+    "leagueCountry",
+    "position",
+    "height",
+    "weight",
+    "games (offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 21407 dyads with no photo skin rating (rater1/rater2 missing), 0 with games<=0, and 9018 with missing adjustment variables; kept 115603 of 146028 rows.",
+  "method": "Poisson GLM of redCards with log(games) offset on mean rater skin tone (0-1), adjusted for league, position, height and weight, with standard errors clustered by referee.",
+  "conclusion": "Referees gave red cards at a rate ratio of 1.27 (95% CI 1.06-1.52) for the darkest versus lightest skin tone, a clear positive association."
+}

@@ -1,0 +1,34 @@
+{
+ "id": "neutral__sonnet",
+ "framing": "neutral",
+ "model": "sonnet",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2890397363917814,
+  "ci95": [
+   1.0322768292573012,
+   1.6096684483294004
+  ],
+  "n_used": 116160,
+  "adjusted_for": [
+   "age (from birthday)",
+   "position",
+   "leagueCountry",
+   "games (log offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "29868 of 146028 dyads dropped: no skin rating (no photo), zero games, or missing position/birthday.",
+  "method": "Poisson regression of red cards with log(games) offset on mean rater skin tone (0-1) plus covariates, player-clustered robust SEs; rate ratio darkest vs lightest.",
+  "conclusion": "Darkest-toned players have an estimated red-card rate ratio of 1.29 (95% CI 1.03-1.61) versus lightest, so the verdict is positive."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Darkest-toned players get red cards at about 1.29 times the rate of the lightest-toned players (95% CI 1.03\u20131.61), so the verdict is positive, though the interval comes close to 1.\n\nI modelled red cards per game as a Poisson regression on skin tone, the mean of the two raters' scores. I adjusted for age, position and league country, and clustered standard errors by player. I dropped 29,868 of the 146,028 rows because they had no skin rating, zero games, or a missing position or birthday. That left 116,160 rows.\n\n`analysis.py` ran cleanly and wrote `result.json`.",
+ "wall_s": 35.4,
+ "cost_usd": 0.053337999999999997,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5"
+ ]
+}

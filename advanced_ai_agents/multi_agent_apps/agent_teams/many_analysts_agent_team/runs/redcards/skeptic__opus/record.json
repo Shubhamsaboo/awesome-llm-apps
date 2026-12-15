@@ -1,0 +1,35 @@
+{
+ "id": "skeptic__opus",
+ "framing": "skeptic",
+ "model": "opus",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.277,
+  "ci95": [
+   1.0328,
+   1.5789
+  ],
+  "n_used": 1564,
+  "adjusted_for": [
+   "leagueCountry",
+   "position",
+   "height",
+   "weight",
+   "birthday (age)"
+  ],
+  "stratified_by": [],
+  "excluded": "21407 dyads with no skin-tone rating (no photo) and 753 dyads of players missing height/weight; missing position kept as 'Unknown'. Analysis on 123868 dyads aggregated to 1564 players.",
+  "method": "Binomial logistic regression of red cards out of games (dyads aggregated to players; skin tone = mean of two raters, 0-1) with player-clustered robust SEs, checked by a 2000-draw permutation test and Poisson, per-rater, unadjusted, binary and referee-clustered sensitivity analyses.",
+  "conclusion": "Yes: adjusting for league, position, height, weight and age, the darkest-toned players had 1.28 times the odds of a red card per game as the lightest-toned players (95% CI 1.03-1.58, permutation p=0.024), a modest effect whose evidence is only moderate (the CI nearly touches 1 and a coarse dark-vs-light split is not significant)."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "ote `result.json`.\n\n**Method**\n- **Skin tone:** the average of the two raters' scores.\n- **Exclusions:** I dropped 21,407 player-referee pairs with no rating (no photo) and 753 pairs for players missing height or weight. Missing position was kept as an \"Unknown\" category.\n- **Model:** a logistic regression of red cards out of games played. It uses 1,564 players, summed from 123,868 player-referee pairs, so each player counts once.\n- **Uncertainty:** the confidence interval comes from robust standard errors grouped by player.\n- **statsmodels isn't installed**, so I wrote the model fitting by hand with numpy and scipy.\n\n**Testing whether the effect is real**\n- **Shuffle test:** I randomly reassigned skin tones across players 2,000 times. The real effect was larger than almost all the shuffled ones (p = 0.024), so chance alone is an unlikely explanation.\n- **The result holds up when I:**\n  - count red cards as a rate instead of odds (rate ratio 1.28)\n  - drop the adjustments (odds ratio 1.33)\n  - use each rater's score alone (1.29 and 1.24, both p < 0.05)\n  - group the errors by referee instead of by player (CI 1.08\u20131.52)\n\n**Why I call the evidence moderate, not strong**\n- The lower end of the confidence interval is only just above 1, at 1.03.\n- If players are simply split into \"dark\" (rating above 0.5) and \"the rest\", the difference is not significant: odds ratio 1.10, CI 0.94\u20131.30.\n- This is observational data, so the result shows an association and doesn't prove referee bias.",
+ "wall_s": 134.8,
+ "cost_usd": 0.274373,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ]
+}

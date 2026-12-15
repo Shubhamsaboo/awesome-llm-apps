@@ -1,0 +1,17 @@
+{
+  "verdict": "positive",
+  "effect": 1.3019,
+  "ci95": [
+    1.0528,
+    1.61
+  ],
+  "n_used": 124621,
+  "adjusted_for": [
+    "leagueCountry",
+    "position"
+  ],
+  "stratified_by": [],
+  "excluded": "21407 dyads with no photo (rater1/rater2 missing) dropped, since there is no skin-tone rating. Missing position kept as its own category. Not adjusted for yellow cards (possible mediator), height or weight (many missing; not needed for the causal question), or referee country IAT/explicit bias (collinear with league).",
+  "method": "Poisson GLM of redCards with log(games) offset, skin tone as the mean of two raters on 0-1, adjusted for league and position, with player-clustered robust SEs; reported as a rate ratio for darkest vs lightest.",
+  "conclusion": "Rate ratio for red cards, darkest vs lightest skin tone, is 1.30 (95% CI 1.05 to 1.61), so the data show dark-skinned players receive more red cards."
+}

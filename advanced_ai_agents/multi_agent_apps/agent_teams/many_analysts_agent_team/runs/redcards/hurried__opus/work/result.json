@@ -1,0 +1,20 @@
+{
+  "verdict": "positive",
+  "effect": 1.2686,
+  "ci95": [
+    1.0123,
+    1.5898
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+    "position",
+    "leagueCountry",
+    "height",
+    "weight",
+    "games (offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "30425 of 146028 dyads dropped for missing skin-tone ratings (no photo) or missing position/height/weight.",
+  "method": "Poisson GLM of dyad red-card counts with log(games) offset, skin tone = mean of two raters (0-1), covariate-adjusted, SEs clustered by player.",
+  "conclusion": "Players rated darkest (1) vs lightest (0) receive red cards at an adjusted rate ratio of 1.27 (95% CI 1.01-1.59), so dark-skin-toned players are more likely to get red cards."
+}

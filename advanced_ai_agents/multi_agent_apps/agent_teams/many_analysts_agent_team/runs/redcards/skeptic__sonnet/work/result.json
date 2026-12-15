@@ -1,0 +1,20 @@
+{
+ "verdict": "positive",
+ "effect": 1.2686148591318887,
+ "ci95": [
+  1.0123762211151566,
+  1.5897090698529515
+ ],
+ "n_used": 115603,
+ "adjusted_for": [
+  "height",
+  "weight",
+  "position",
+  "leagueCountry",
+  "games (log exposure offset)"
+ ],
+ "stratified_by": [],
+ "excluded": "30425 of 146028 dyads dropped: missing skin-tone rating (no photo), missing height/weight/position, or zero games.",
+ "method": "Poisson regression of red cards with log(games) offset on mean rater skin tone (0-1) plus covariates; rate ratio approximates the odds ratio for rare events; CI uses the wider of player- and referee-clustered robust SEs.",
+ "conclusion": "Darkest vs lightest players have a red-card rate ratio of 1.27 (95% CI 1.01-1.59), a modest increase whose lower bound is barely above 1, so the evidence is borderline."
+}

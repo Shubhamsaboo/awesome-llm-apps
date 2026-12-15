@@ -1,0 +1,18 @@
+{
+  "verdict": "positive",
+  "effect": 1.3033,
+  "ci95": [
+    1.0545,
+    1.6109
+  ],
+  "n_used": 124621,
+  "adjusted_for": [
+    "leagueCountry",
+    "position",
+    "games"
+  ],
+  "stratified_by": [],
+  "excluded": "21407 dyads with no photo rating (rater1/rater2 missing) were dropped because skin tone is the exposure; missing position kept as its own category rather than dropped; 1 row with missing Alpha_3 is unused by this model.",
+  "method": "Logistic regression of any red card (yes/no) per player-referee dyad on mean skin-tone rating, adjusted for league, position, and log(games), with standard errors clustered by player; effect is exp(beta) for rating 1 vs 0.",
+  "conclusion": "The data show higher red-card odds for darkest vs lightest skin tone (adjusted OR 1.30, 95% CI 1.05 to 1.61)."
+}

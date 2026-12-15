@@ -1,0 +1,6 @@
+# downloaded by fetch_data.py (29 MB)
+data/redcards/redcards.csv
+data/redcards/*.part
+runs/*/*/work_rerun/
+__pycache__/
+.venv/

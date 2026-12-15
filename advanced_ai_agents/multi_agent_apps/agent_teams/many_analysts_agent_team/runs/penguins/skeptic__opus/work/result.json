@@ -1,0 +1,16 @@
+{
+  "verdict": "positive",
+  "standardized_effect": 0.6319,
+  "ci95": [
+    0.5512,
+    0.7126
+  ],
+  "n_used": 342,
+  "adjusted_for": [
+    "species"
+  ],
+  "stratified_by": [],
+  "excluded": "2 rows missing bill_depth_mm and body_mass_g (no other exclusions; sex missingness only affects the species+sex sensitivity model)",
+  "method": "OLS of z-scored body_mass_g on z-scored bill_depth_mm with species fixed effects (HC3 robust 95% CI), checked by a within-species permutation test, stratified bootstrap, per-species correlations, and a species+sex sensitivity model.",
+  "conclusion": "Yes: within species, penguins with deeper bills are heavier (standardized effect 0.63, 95% CI 0.55 to 0.71, permutation p=0.0002); the negative pooled correlation (r=-0.47) is a Simpson's-paradox artefact of Gentoo being heavy with shallow bills."
+}

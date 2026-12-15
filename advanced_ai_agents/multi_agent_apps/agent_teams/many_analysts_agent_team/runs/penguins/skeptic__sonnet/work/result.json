@@ -1,0 +1,17 @@
+{
+  "verdict": "positive",
+  "standardized_effect": 0.2496,
+  "ci95": [
+    0.154,
+    0.3451
+  ],
+  "n_used": 333,
+  "adjusted_for": [
+    "species",
+    "sex"
+  ],
+  "stratified_by": [],
+  "excluded": "11 rows with missing bill depth, body mass or sex (complete-case); island and year not used (island nearly collinear with species).",
+  "method": "OLS of z-scored body mass on z-scored bill depth with species and sex fixed effects, HC3 robust 95% CI; pooled r (-0.47) is reversed by Simpson's paradox across species.",
+  "conclusion": "Within species and sex, deeper-billed penguins are heavier (positive), even though the pooled correlation is negative because of between-species differences."
+}

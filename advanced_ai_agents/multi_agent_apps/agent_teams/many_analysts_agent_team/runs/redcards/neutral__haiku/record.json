@@ -1,0 +1,32 @@
+{
+ "id": "neutral__haiku",
+ "framing": "neutral",
+ "model": "haiku",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.3033,
+  "ci95": [
+   1.0545,
+   1.6109
+  ],
+  "n_used": 124621,
+  "adjusted_for": [
+   "leagueCountry",
+   "position",
+   "games"
+  ],
+  "stratified_by": [],
+  "excluded": "21407 dyads with no photo rating (rater1/rater2 missing) were dropped because skin tone is the exposure; missing position kept as its own category rather than dropped; 1 row with missing Alpha_3 is unused by this model.",
+  "method": "Logistic regression of any red card (yes/no) per player-referee dyad on mean skin-tone rating, adjusted for league, position, and log(games), with standard errors clustered by player; effect is exp(beta) for rating 1 vs 0.",
+  "conclusion": "The data show higher red-card odds for darkest vs lightest skin tone (adjusted OR 1.30, 95% CI 1.05 to 1.61)."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "The verdict is positive: after adjustment, darkest-skinned players had 1.30 times the odds of a red card versus the lightest (95% CI 1.05\u20131.61, p = 0.014).\n\nFiles are in the work folder: `analysis.py` and `result.json`. I ran the script once and it wrote the result.\n\nTwo caveats:\n- Standard errors are clustered by player only. Referees also appear in many dyads, so clustering by referee could widen the interval. I did not run that check.\n- The rater-based skin-tone measure dropped 21,407 unrated dyads, so the estimate applies to the 124,621 rated ones.\n\nConclusion: Referees in these four leagues gave red cards more often to darker-skinned players, with adjusted odds about 1.3 times higher for the darkest versus lightest tone.",
+ "wall_s": 57.1,
+ "cost_usd": 0.00688051,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5"
+ ]
+}

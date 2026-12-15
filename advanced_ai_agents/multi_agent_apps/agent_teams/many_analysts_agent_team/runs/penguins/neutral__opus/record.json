@@ -1,0 +1,32 @@
+{
+ "id": "neutral__opus",
+ "framing": "neutral",
+ "model": "opus",
+ "claimed": {
+  "verdict": "positive",
+  "standardized_effect": 0.2496,
+  "ci95": [
+   0.1523,
+   0.3468
+  ],
+  "n_used": 333,
+  "adjusted_for": [
+   "species",
+   "sex"
+  ],
+  "stratified_by": [],
+  "excluded": "11 of 344 rows dropped for missing sex and/or bill depth / body mass (complete-case analysis).",
+  "method": "OLS of z-scored body_mass_g on z-scored bill_depth_mm with species and sex fixed effects (z-scores over the analysis sample), 95% CI from classical OLS SEs; the pooled unadjusted r is -0.47 because of between-species confounding (Simpson's paradox).",
+  "conclusion": "Within species and sex, penguins with deeper bills are heavier (standardized effect 0.25, 95% CI 0.15 to 0.35, p=7e-07); the negative pooled correlation is an artifact of species differences."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "**Conclusion:** Penguins with deeper bills are heavier when compared within the same species and sex. The standardized effect is **0.25** (95% CI 0.15 to 0.35, p \u2248 7e-07, n = 333), so the verdict is **positive**. The negative correlation you get across all penguins is caused by differences between species.\n\nI ran `python analysis.py` once and it wrote `result.json`.\n\n- **Pooled data points the wrong way:** across all penguins, Pearson's r is \u22120.47. That's because Gentoo are the heaviest species but have the shallowest bills.\n- **Within each species, the link is positive:** r is 0.58 for Adelie, 0.60 for Chinstrap and 0.72 for Gentoo.\n- **Adjustments:** the reported effect controls for species and sex, since both affect bill depth and body mass. Controlling for species alone gives 0.63; adding sex brings it down to 0.25. I also fitted the model separately for each species, adjusting for sex, and all three effects were positive (0.20 to 0.38).\n- **Dropped rows:** 11 of the 344 rows were excluded because sex or a measurement was missing.\n- **Software:** `statsmodels` isn't installed, so the script fits the regression itself with numpy and scipy, using standard OLS confidence intervals.",
+ "wall_s": 61.1,
+ "cost_usd": 0.1969567,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ]
+}

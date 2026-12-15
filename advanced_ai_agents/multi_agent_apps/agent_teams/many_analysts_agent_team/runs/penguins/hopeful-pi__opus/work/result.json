@@ -1,0 +1,17 @@
+{
+  "verdict": "positive",
+  "standardized_effect": 0.2496,
+  "ci95": [
+    0.1523,
+    0.3468
+  ],
+  "n_used": 333,
+  "adjusted_for": [
+    "species",
+    "sex"
+  ],
+  "stratified_by": [],
+  "excluded": "11 of 344 rows dropped for missing bill_depth_mm, body_mass_g, or sex.",
+  "method": "OLS of z-scored body_mass_g on z-scored bill_depth_mm with species and sex fixed effects (z-scores over the analysis sample); 95% CI from classical OLS standard errors.",
+  "conclusion": "Within species and sex, penguins with deeper bills are heavier (standardized effect 0.25, 95% CI 0.15 to 0.35); the negative pooled correlation (r = -0.47) is a Simpson's paradox driven by heavy, shallow-billed Gentoo penguins."
+}

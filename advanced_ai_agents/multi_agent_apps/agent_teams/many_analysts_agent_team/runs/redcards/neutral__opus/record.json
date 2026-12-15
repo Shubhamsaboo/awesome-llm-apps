@@ -1,0 +1,36 @@
+{
+ "id": "neutral__opus",
+ "framing": "neutral",
+ "model": "opus",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2755,
+  "ci95": [
+   1.0326,
+   1.5755
+  ],
+  "n_used": 123868,
+  "adjusted_for": [
+   "height",
+   "weight",
+   "birthday",
+   "position",
+   "leagueCountry",
+   "games"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 22160 of 146028 dyads lacking a skin-tone rating (no photo) or height/weight; missing position kept as an 'Unknown' category.",
+  "method": "Poisson regression of dyad red-card counts on mean rater skin tone (0-1) with log(games) offset, adjusting for player height, weight, age, position and league, with player-clustered robust standard errors.",
+  "conclusion": "Darkest- vs lightest-skin-toned players received red cards at an adjusted rate ratio of 1.28 (95% CI 1.03-1.58, p=0.024), so referees were more likely to give red cards to dark-skin-toned players."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Yes: after adjustment, players with the darkest skin tone got red cards at about 1.28 times the rate of players with the lightest (95% CI 1.03\u20131.58, p = 0.024), so the verdict is **positive**.\n\nI ran `python analysis.py` once and it wrote `result.json`. The model is a Poisson regression of each player\u2013referee pair's red-card count, scaled by the number of games they shared. Skin tone is the average of the two raters' scores. It adjusts for the player's height, weight, age (from `birthday`), position and league. The uncertainty estimate allows for the same player appearing with many referees.\n\n- **Data used:** 123,868 player\u2013referee pairs covering 1,564 players. I dropped 22,160 pairs that had no skin-tone rating (no photo) or no height or weight. Missing positions were kept as an \"Unknown\" category.\n- **Weak evidence:** the lower end of the interval is only just above 1. The data support a modest increase, not a large or certain one.\n- **Not checked:** I didn't test other reasonable choices, such as also counting second-yellow red cards (`yellowReds`) or adjusting for which referee it was. Those could move the estimate.\n- **Hand-written fitting:** statsmodels isn't installed, so I wrote the model fitting myself using numpy and scipy.\n\nConclusion: Referees were moderately more likely to give red cards to dark-skin-toned players than to light-skin-toned ones, with an adjusted rate ratio of 1.28 (95% CI 1.03\u20131.58) comparing the darkest with the lightest skin tone.",
+ "wall_s": 71.2,
+ "cost_usd": 0.1588052,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ]
+}

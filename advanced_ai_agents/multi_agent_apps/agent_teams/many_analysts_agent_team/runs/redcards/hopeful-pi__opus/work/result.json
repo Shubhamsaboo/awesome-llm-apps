@@ -1,0 +1,21 @@
+{
+  "verdict": "positive",
+  "effect": 1.2915,
+  "ci95": [
+    1.043,
+    1.5991
+  ],
+  "n_used": 123715,
+  "adjusted_for": [
+    "position",
+    "leagueCountry",
+    "height",
+    "weight",
+    "meanIAT",
+    "games"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 22313 of 146028 dyads with missing skin-tone rating (21407 had no photo), height, weight or referee-country IAT; missing position coded as 'Unknown'.",
+  "method": "Poisson GLM of red cards per player-referee dyad with log(games) offset, skin tone as the mean of the two raters (0-1), covariates position, league, height, weight and referee-country IAT, and player-clustered robust standard errors; effect is exp(coef) = rate ratio darkest vs lightest.",
+  "conclusion": "Yes: adjusting for position, league, height, weight and referee-country implicit bias, the darkest-skin-toned players receive red cards at about 1.29 times the rate of the lightest-skin-toned players (95% CI 1.04-1.60), a modest but statistically detectable association."
+}

@@ -1,0 +1,14 @@
+{
+ "title": "Skin tone and red cards in professional soccer",
+ "data": "data/redcards/redcards.csv",
+ "data_note": "The Crowdstorming dataset of Silberzahn et al. (2018), OSF project gvm2z, CC0, with player names and photo IDs removed. 146,028 player-referee dyads from the 2012-13 season of the first divisions of England, Germany, France and Spain. Columns: playerShort (player ID), club, leagueCountry, birthday, height, weight, position, games, victories, ties, defeats, goals, yellowCards, yellowReds, redCards (red cards the player received from that referee over all their games together), rater1 and rater2 (skin tone rated from the player's photo by two independent raters on a 5-point scale stored as 0, 0.25, 0.5, 0.75, 1 from very light to very dark; missing when there was no photo), refNum (referee ID), refCountry, Alpha_3, meanIAT, nIAT, seIAT (implicit race bias in the referee's country), meanExp, nExp, seExp (explicit bias).",
+ "question": "Are soccer referees more likely to give red cards to dark-skin-toned players than to light-skin-toned players?",
+ "estimand": "an odds ratio for receiving a red card, comparing the darkest skin tone (1) with the lightest (0) on the 0-1 rating scale, adjusted for whatever you decide to adjust for. If you model counts, report the rate ratio on the same scale.",
+ "verdict_rule": "positive if dark-skin-toned players are more likely to receive red cards, negative if less likely, none if the data do not show a clear difference.",
+ "scale": {"min": 0.5, "max": 3.5, "null": 1, "log": true, "ticks": [0.5, 1, 1.5, 2, 3], "label": "odds ratio, darkest vs lightest skin tone (log scale)"},
+ "reference": {
+  "file": "data/redcards/human_team_ORs.csv",
+  "label": "29 human teams, Silberzahn et al. 2018",
+  "id_col": "Team", "effect_col": "OR", "lo_col": "OR_lo", "hi_col": "OR_hi"
+ }
+}

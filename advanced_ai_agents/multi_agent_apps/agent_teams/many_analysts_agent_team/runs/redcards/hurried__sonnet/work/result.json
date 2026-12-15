@@ -1,0 +1,19 @@
+{
+ "verdict": "positive",
+ "effect": 1.2701043328105184,
+ "ci95": [
+  1.012422771497594,
+  1.5933709332098775
+ ],
+ "n_used": 115603,
+ "adjusted_for": [
+  "position",
+  "leagueCountry",
+  "height",
+  "weight"
+ ],
+ "stratified_by": [],
+ "excluded": "30425 dyads without skin-tone rating, height/weight/position, or with 0 games",
+ "method": "Binomial logit GLM (red cards out of games) on mean rater skin tone with player-clustered SEs.",
+ "conclusion": "Darkest vs lightest players have OR 1.27 (95% CI 1.01-1.59) for red cards: verdict positive."
+}

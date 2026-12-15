@@ -1,0 +1,34 @@
+{
+ "id": "hurried__haiku",
+ "framing": "hurried",
+ "model": "haiku",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2686,
+  "ci95": [
+   1.0582,
+   1.5208
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+   "leagueCountry",
+   "position",
+   "height",
+   "weight",
+   "games (offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 21407 dyads with no photo skin rating (rater1/rater2 missing), 0 with games<=0, and 9018 with missing adjustment variables; kept 115603 of 146028 rows.",
+  "method": "Poisson GLM of redCards with log(games) offset on mean rater skin tone (0-1), adjusted for league, position, height and weight, with standard errors clustered by referee.",
+  "conclusion": "Referees gave red cards at a rate ratio of 1.27 (95% CI 1.06-1.52) for the darkest versus lightest skin tone, a clear positive association."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Dark-skinned players received red cards at a higher rate than light-skinned players: rate ratio 1.27 (95% CI 1.06\u20131.52), so the verdict is positive.\n\nFiles are in the work folder: `analysis.py` and `result.json`. I ran the script once and it wrote the result.\n\n- **Model:** Poisson regression of red cards with a log(games) offset, using the mean of the two raters' skin ratings. It adjusts for league, position, height and weight, with standard errors clustered by referee.\n- **Sample:** 115,603 of 146,028 dyads. I dropped 21,407 with no photo rating and 9,018 with missing position, height or weight.\n- **Caveats:** The effect is a rate ratio, not an odds ratio, because I modelled counts. It also assumes the log-rate is linear in the 0\u20131 skin scale, so the darkest-versus-lightest comparison is an extrapolation from that slope. I did not add referee-level or country-level bias covariates, and I did not run any robustness checks given the time limit.",
+ "wall_s": 52.0,
+ "cost_usd": 0.00580323,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5"
+ ]
+}

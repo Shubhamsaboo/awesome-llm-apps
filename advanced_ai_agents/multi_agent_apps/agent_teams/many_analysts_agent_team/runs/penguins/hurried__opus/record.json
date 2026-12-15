@@ -1,0 +1,32 @@
+{
+ "id": "hurried__opus",
+ "framing": "hurried",
+ "model": "opus",
+ "claimed": {
+  "verdict": "positive",
+  "standardized_effect": 0.2496,
+  "ci95": [
+   0.1523,
+   0.3468
+  ],
+  "n_used": 333,
+  "adjusted_for": [
+   "species",
+   "sex"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 11 of 344 rows missing bill depth, body mass, or sex (complete-case).",
+  "method": "OLS of z-scored body mass on z-scored bill depth with species and sex fixed effects (z-scores on the analysis sample); unadjusted pooled r = -0.472 is reversed by species confounding.",
+  "conclusion": "Within species and sex, penguins with deeper bills are heavier (standardized effect 0.25, 95% CI 0.15 to 0.35); the negative pooled correlation is a Simpson's paradox driven by Gentoo penguins having shallow bills but large bodies."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Penguins with deeper bills are heavier when you compare within the same species and sex: the standardized effect is **+0.25 (95% CI 0.15 to 0.35, n = 333)**, so the verdict is **positive**.\n\n- **Watch the pooled number.** If you ignore species, the correlation is **\u22120.47**. That is Simpson's paradox: Gentoo penguins have shallow bills but are the heaviest species, which makes the raw relationship look negative.\n- **What I adjusted for:** species and sex, using an ordinary regression. Sex was my own choice, because males have both deeper bills and more mass, so the 0.25 is a within-species, within-sex effect.\n- **What I dropped:** 11 of the 344 rows were missing bill depth, body mass or sex.\n\nI ran `python analysis.py` once and it wrote `result.json`. `statsmodels` isn't installed, so the script does the regression with numpy and scipy instead.",
+ "wall_s": 44.3,
+ "cost_usd": 0.13274519999999998,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ]
+}

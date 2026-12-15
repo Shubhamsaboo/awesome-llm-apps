@@ -1,0 +1,19 @@
+{
+ "verdict": "positive",
+ "effect": 1.2890397363917814,
+ "ci95": [
+  1.0322768292573012,
+  1.6096684483294004
+ ],
+ "n_used": 116160,
+ "adjusted_for": [
+  "age (from birthday)",
+  "position",
+  "leagueCountry",
+  "games (log offset)"
+ ],
+ "stratified_by": [],
+ "excluded": "29868 of 146028 dyads dropped: no skin rating (no photo), zero games, or missing position/birthday.",
+ "method": "Poisson regression of red cards with log(games) offset on mean rater skin tone (0-1) plus covariates, player-clustered robust SEs; rate ratio darkest vs lightest.",
+ "conclusion": "Darkest-toned players have an estimated red-card rate ratio of 1.29 (95% CI 1.03-1.61) versus lightest, so the verdict is positive."
+}

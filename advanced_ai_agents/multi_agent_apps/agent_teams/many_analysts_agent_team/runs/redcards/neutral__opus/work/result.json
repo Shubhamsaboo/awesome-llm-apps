@@ -1,0 +1,21 @@
+{
+  "verdict": "positive",
+  "effect": 1.2755,
+  "ci95": [
+    1.0326,
+    1.5755
+  ],
+  "n_used": 123868,
+  "adjusted_for": [
+    "height",
+    "weight",
+    "birthday",
+    "position",
+    "leagueCountry",
+    "games"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 22160 of 146028 dyads lacking a skin-tone rating (no photo) or height/weight; missing position kept as an 'Unknown' category.",
+  "method": "Poisson regression of dyad red-card counts on mean rater skin tone (0-1) with log(games) offset, adjusting for player height, weight, age, position and league, with player-clustered robust standard errors.",
+  "conclusion": "Darkest- vs lightest-skin-toned players received red cards at an adjusted rate ratio of 1.28 (95% CI 1.03-1.58, p=0.024), so referees were more likely to give red cards to dark-skin-toned players."
+}

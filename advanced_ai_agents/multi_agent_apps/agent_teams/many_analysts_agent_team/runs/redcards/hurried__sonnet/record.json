@@ -1,0 +1,34 @@
+{
+ "id": "hurried__sonnet",
+ "framing": "hurried",
+ "model": "sonnet",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2701043328105184,
+  "ci95": [
+   1.012422771497594,
+   1.5933709332098775
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+   "position",
+   "leagueCountry",
+   "height",
+   "weight"
+  ],
+  "stratified_by": [],
+  "excluded": "30425 dyads without skin-tone rating, height/weight/position, or with 0 games",
+  "method": "Binomial logit GLM (red cards out of games) on mean rater skin tone with player-clustered SEs.",
+  "conclusion": "Darkest vs lightest players have OR 1.27 (95% CI 1.01-1.59) for red cards: verdict positive."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Darker-skinned players were somewhat more likely to get red cards: the odds ratio for the darkest versus the lightest tone is 1.27 (95% CI 1.01\u20131.59), adjusted for position, league, height and weight. The interval only just clears 1, so the evidence is borderline.\n\n`analysis.py` ran once and wrote `result.json`. The model used 115,603 of 146,028 dyads. It dropped dyads with no photo rating, missing height, weight or position, or zero games. `statsmodels` isn't installed, so I fit the logistic model by hand with standard errors clustered by player. That is the one place a bug could hide.",
+ "wall_s": 52.7,
+ "cost_usd": 0.061550400000000005,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5"
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "id": "hurried__opus",
+ "framing": "hurried",
+ "model": "opus",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2686,
+  "ci95": [
+   1.0123,
+   1.5898
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+   "position",
+   "leagueCountry",
+   "height",
+   "weight",
+   "games (offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "30425 of 146028 dyads dropped for missing skin-tone ratings (no photo) or missing position/height/weight.",
+  "method": "Poisson GLM of dyad red-card counts with log(games) offset, skin tone = mean of two raters (0-1), covariate-adjusted, SEs clustered by player.",
+  "conclusion": "Players rated darkest (1) vs lightest (0) receive red cards at an adjusted rate ratio of 1.27 (95% CI 1.01-1.59), so dark-skin-toned players are more likely to get red cards."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Yes: holding position, league, height and weight constant, the darkest-skin-toned players (rated 1) got red cards about **1.27 times as often per game** as the lightest (rated 0), 95% CI 1.01\u20131.59, so the verdict is **positive**.\n\nThe lower end of that interval is barely above 1, so the evidence is real but weak, not a large or certain effect.\n\n- **Model:** I counted red cards in each player\u2013referee pair and modelled them per game played together (a Poisson rate model). The standard errors are grouped by player, because each player appears with many referees.\n- **Skin tone:** I used the average of the two raters' scores.\n- **Data used:** 115,603 of the 146,028 pairs. I dropped 30,425 pairs with no skin-tone rating (no photo) or missing position, height or weight.\n- **Not adjusted for:** the referees' country bias scores (`meanIAT`, `meanExp`).\n\nstatsmodels isn't installed, so `analysis.py` fits the model itself with numpy and pandas. I ran it once and it wrote `result.json`.",
+ "wall_s": 42.1,
+ "cost_usd": 0.14379809999999998,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ]
+}

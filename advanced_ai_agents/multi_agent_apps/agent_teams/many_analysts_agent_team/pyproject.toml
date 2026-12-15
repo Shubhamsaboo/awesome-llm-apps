@@ -1,0 +1,24 @@
+[project]
+name = "many-analysts-agent-team"
+version = "0.1.0"
+description = "One dataset, one question, N isolated Claude Code analysts; every answer re-run and compared."
+requires-python = ">=3.10"
+license = "Apache-2.0"
+# The orchestrator (many_analysts.py, fetch_data.py) is standard library only.
+# These are what the AI analysts' own analysis.py scripts import.
+dependencies = [
+    "pandas>=2.0",
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+# Widens the methods analysts can use (mixed models, GLMs with standard errors).
+# The published runs below were made without it.
+wide = ["statsmodels>=0.14"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false

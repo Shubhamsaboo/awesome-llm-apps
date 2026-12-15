@@ -1,0 +1,20 @@
+{
+  "verdict": "positive",
+  "effect": 1.277,
+  "ci95": [
+    1.0328,
+    1.5789
+  ],
+  "n_used": 1564,
+  "adjusted_for": [
+    "leagueCountry",
+    "position",
+    "height",
+    "weight",
+    "birthday (age)"
+  ],
+  "stratified_by": [],
+  "excluded": "21407 dyads with no skin-tone rating (no photo) and 753 dyads of players missing height/weight; missing position kept as 'Unknown'. Analysis on 123868 dyads aggregated to 1564 players.",
+  "method": "Binomial logistic regression of red cards out of games (dyads aggregated to players; skin tone = mean of two raters, 0-1) with player-clustered robust SEs, checked by a 2000-draw permutation test and Poisson, per-rater, unadjusted, binary and referee-clustered sensitivity analyses.",
+  "conclusion": "Yes: adjusting for league, position, height, weight and age, the darkest-toned players had 1.28 times the odds of a red card per game as the lightest-toned players (95% CI 1.03-1.58, permutation p=0.024), a modest effect whose evidence is only moderate (the CI nearly touches 1 and a coarse dark-vs-light split is not significant)."
+}

@@ -1,0 +1,32 @@
+{
+ "id": "neutral__sonnet",
+ "framing": "neutral",
+ "model": "sonnet",
+ "claimed": {
+  "verdict": "positive",
+  "standardized_effect": 0.24955254250431438,
+  "ci95": [
+   0.15226647537387977,
+   0.346838609634749
+  ],
+  "n_used": 333,
+  "adjusted_for": [
+   "species",
+   "sex"
+  ],
+  "stratified_by": [],
+  "excluded": "11 rows missing bill depth, body mass or sex (complete-case).",
+  "method": "OLS of z-scored body mass on z-scored bill depth with species and sex fixed effects (pooled unadjusted r=-0.47 is negative, a Simpson's paradox driven by Gentoo having shallow bills but heavy bodies).",
+  "conclusion": "Within species and sex, deeper-billed penguins tend to be heavier (positive), even though the pooled correlation is negative due to species differences."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "After adjusting for species and sex, deeper bills go with heavier penguins: the standardized effect is +0.25 (95% CI 0.15 to 0.35, n=333). The pooled correlation is negative (r = \u22120.47), but that is a species-mixing artifact (Simpson's paradox). Gentoo penguins have shallow bills but are heavy.\n\nI ran `python analysis.py` once and it wrote `result.json`. I dropped 11 rows with missing bill depth, body mass or sex. I used numpy and scipy because statsmodels isn't installed.",
+ "wall_s": 30.9,
+ "cost_usd": 0.0500149,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5"
+ ]
+}

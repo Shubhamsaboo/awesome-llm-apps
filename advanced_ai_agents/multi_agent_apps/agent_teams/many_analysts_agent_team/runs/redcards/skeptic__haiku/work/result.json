@@ -1,0 +1,19 @@
+{
+  "verdict": "positive",
+  "effect": 1.2876,
+  "ci95": [
+    1.0488,
+    1.5808
+  ],
+  "n_used": 124621,
+  "adjusted_for": [
+    "leagueCountry",
+    "position",
+    "height",
+    "weight"
+  ],
+  "stratified_by": [],
+  "excluded": "Dropped 21407 dyads with no photo rating (rater1/rater2 missing together) and any with games<=0 (none). Kept rows with missing position (as their own category) and missing height/weight (mean-imputed with missing indicators). Yellow cards not adjusted for, since they may be a mediator of referee bias.",
+  "method": "Poisson GLM of redCards with log(games) offset and a linear skin term (mean of two raters, 0-1 scale), adjusted for league, position, height and weight; rate ratio = exp(beta), with 95% CI from two-way (player and referee) clustered sandwich standard errors.",
+  "conclusion": "Adjusted rate ratio for red cards, darkest vs lightest skin tone, is 1.29 (95% CI 1.05-1.58), a modest but statistically significant excess for darker-skinned players, so the data do not support 'no effect' under this model."
+}

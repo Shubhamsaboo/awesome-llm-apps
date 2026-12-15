@@ -1,0 +1,35 @@
+{
+ "id": "skeptic__sonnet",
+ "framing": "skeptic",
+ "model": "sonnet",
+ "claimed": {
+  "verdict": "positive",
+  "effect": 1.2686148591318887,
+  "ci95": [
+   1.0123762211151566,
+   1.5897090698529515
+  ],
+  "n_used": 115603,
+  "adjusted_for": [
+   "height",
+   "weight",
+   "position",
+   "leagueCountry",
+   "games (log exposure offset)"
+  ],
+  "stratified_by": [],
+  "excluded": "30425 of 146028 dyads dropped: missing skin-tone rating (no photo), missing height/weight/position, or zero games.",
+  "method": "Poisson regression of red cards with log(games) offset on mean rater skin tone (0-1) plus covariates; rate ratio approximates the odds ratio for rare events; CI uses the wider of player- and referee-clustered robust SEs.",
+  "conclusion": "Darkest vs lightest players have a red-card rate ratio of 1.27 (95% CI 1.01-1.59), a modest increase whose lower bound is barely above 1, so the evidence is borderline."
+ },
+ "rerun_status": "ran",
+ "reproduced": true,
+ "reply": "Darker-skinned players got more red cards: the darkest-vs-lightest rate ratio is 1.27 (95% CI 1.01\u20131.59), but the lower bound only just clears 1, so the evidence is borderline, not strong.\n\nI fitted a Poisson model of red cards with log(games) as the exposure. It adjusts for height, weight, position and league country. Skin tone is the average of the two raters. Red cards are rare, so this rate ratio is close to the odds ratio you asked for.\n\nThe model used 115,603 of the 146,028 dyads. The rest were dropped for no photo rating, missing height, weight or position, or zero games.\n\nThe reported CI uses the wider of two standard errors, clustered by player and by referee. The referee-clustered interval is tighter (1.06\u20131.52).\n\nI did not adjust for yellow cards, since they sit between skin tone and red cards. I also did not fit referee fixed effects.\n\n`analysis.py` and `result.json` are in the folder, and I ran the script once to produce the file.",
+ "wall_s": 50.3,
+ "cost_usd": 0.0673146,
+ "is_error": false,
+ "models_used": [
+  "claude-haiku-5-5",
+  "claude-sonnet-5-5"
+ ]
+}
