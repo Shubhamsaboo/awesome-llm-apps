@@ -202,6 +202,7 @@ streamlit run travel_agent.py
 *   [🎮 AI 3D Pygame Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_3dpygame_r1/) - DeepSeek R1 writes PyGame code, browser agents run it live
 *   [♜ AI Chess Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent/) - Agent White vs Agent Black with validated moves
 *   [🎲 AI Tic-Tac-Toe Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent/) - Two different LLMs battle it out, move by move
+*   [⚔️ Battle Training Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/battle_training_agent/) - Scout the battle.training arena ladder, bot profiles, and replay links; run unrated scrimmages for your own bot
 
 ### ♾️ MCP AI Agents
 
