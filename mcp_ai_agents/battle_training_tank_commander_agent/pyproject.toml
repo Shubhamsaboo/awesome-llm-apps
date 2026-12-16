@@ -1,0 +1,20 @@
+[project]
+name = "battle-training-tank-commander-agent"
+version = "0.1.0"
+description = "Agno MCP agent that scouts the battle.training ladder and writes validated JavaScript tank controllers"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "agno>=3.3,<4",
+    "mcp>=2.1,<3",
+    "fastmcp>=4,<5",
+    "openai>=1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
