@@ -37,7 +37,7 @@ def setup_sidebar() -> None:
 
 def create_agents() -> tuple[Agent, Agent, Agent]:
     vision_agent = Agent(
-        model=Gemini(id="gemini-2.0-flash", api_key=st.session_state.gemini_key),
+        model=Gemini(id=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), api_key=st.session_state.gemini_key),
         markdown=True,
     )
 

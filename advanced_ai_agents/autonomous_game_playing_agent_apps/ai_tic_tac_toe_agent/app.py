@@ -68,8 +68,8 @@ def main():
             "gpt-5.6-sol": "openai:gpt-5.6-sol",
             "claude-sonnet-5.5": "anthropic:claude-sonnet-5-5",
             "claude-sonnet-5.5-thinking": "anthropic:claude-sonnet-5-5-thinking",
-            "gemini-flash": "google:gemini-2.0-flash",
-            "gemini-pro": "google:gemini-2.0-pro-exp-02-05",
+            "gemini-flash": f"google:{os.getenv('GEMINI_MODEL', 'gemini-3.6-flash')}",
+            "gemini-pro": f"google:{os.getenv('GEMINI_PRO_MODEL', 'gemini-3.1-pro-preview')}",
             "llama-3.3": "groq:llama-3.3-70b-versatile",
         }
         ################################################################

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 def initialize_agents(api_key: str) -> tuple[Agent, Agent, Agent]:
     try:
-        model = Gemini(id="gemini-2.0-flash-exp", api_key=api_key)
+        model = Gemini(id=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), api_key=api_key)
         
         vision_agent = Agent(
             model=model,
