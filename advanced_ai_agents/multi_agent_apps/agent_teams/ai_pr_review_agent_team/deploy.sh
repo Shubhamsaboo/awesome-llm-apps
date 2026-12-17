@@ -2,6 +2,7 @@
 # Deploy the ADK PR review team to Cloud Run. Reads OPENBOT_AGENT_KEY from .env (never printed).
 # The model is Gemini (ADK_MODEL, default gemini-4-neon) on Agent Platform, called with the service
 # account, so there is no model key. With ADK_MODEL=openai/<model> it reads OPENAI_API_KEY from .env.
+# A GITHUB_TOKEN in .env is stored as a secret too; without one, GitHub allows 60 requests an hour.
 set -euo pipefail
 P=${PROJECT:?Set PROJECT to your Google Cloud project id}; R=${REGION:-us-central1}; S=${SERVICE:-pr-review-adk}
 M=${ADK_MODEL:-gemini-4-neon}
@@ -22,6 +23,12 @@ SECRETS=OPENBOT_AGENT_KEY=$S-agent-key:latest
 if [[ $M == openai/* ]]; then
   secret $S-openai-key OPENAI_API_KEY
   SECRETS=$SECRETS,OPENAI_API_KEY=$S-openai-key:latest
+fi
+if grep -q '^GITHUB_TOKEN=.' .env; then
+  secret $S-github-token GITHUB_TOKEN
+  SECRETS=$SECRETS,GITHUB_TOKEN=$S-github-token:latest
+else
+  echo "No GITHUB_TOKEN in .env: the service will call GitHub unauthenticated (60 requests an hour)." >&2
 fi
 # One instance: in-memory ADK sessions and the shared verdicts must see every run of every Bot.
 gcloud run deploy $S --source . --region $R --project $P --service-account $SA --no-invoker-iam-check \

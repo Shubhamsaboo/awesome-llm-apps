@@ -3,9 +3,17 @@
 import asyncio
 import json
 
+import httpx
 import pytest
 
 from pr_review import board_ui, github, security, verdicts
+
+
+@pytest.fixture(autouse=True)
+def fresh_reviews():
+    verdicts.REVIEWS.clear()
+    yield
+    verdicts.REVIEWS.clear()
 
 
 class FakeResponse:
@@ -28,7 +36,7 @@ def test_list_week_prs_puts_urgent_fixes_first_and_keeps_order_within_a_level(mo
     items = [
         _pr(5, "Add a travel agent"),
         _pr(4, "fix: broken link in README"),
-        _pr(3, "Patch security issue in upload"),
+        _pr(3, "fix(security): escape the upload path"),
         _pr(2, "New RAG tutorial", labels=["bug"]),
         _pr(1, "Docs tweak"),
     ]
@@ -45,6 +53,53 @@ def test_list_week_prs_puts_urgent_fixes_first_and_keeps_order_within_a_level(mo
     assert "repo:o/r is:pr is:open" in seen["q"] and "draft:false" in seen["q"]
     assert [p["number"] for p in out["prs"]] == [3, 2, 4, 5]
     assert [p["priority"] for p in out["prs"]] == ["high", "high", "medium", "normal"]
+
+
+@pytest.mark.parametrize("title,labels,priority", [
+    # A new app with "security" in its name is not an urgent fix.
+    ("Add AI Security Audit Agent", (), "normal"),
+    ("New vulnerability scanner app", (), "normal"),
+    ("Repo hygiene: security headers in docs", (), "normal"),
+    # Leading tags and CVE ids are.
+    ("security: validate the slug", (), "high"),
+    ("Security(upload): validate the slug", (), "high"),
+    ("fix(security): validate the slug", (), "high"),
+    ("[hotfix] restore the login page", (), "high"),
+    ("Bump requests for CVE-2024-35195", (), "high"),
+    ("Fix crash on empty upload", (), "medium"),
+    ("fix(rag): wrong chunk size", (), "medium"),
+    ("Fixture data for the travel agent", (), "normal"),
+    # Labels match whole names only.
+    ("Add a travel agent", ("bug",), "high"),
+    ("Add a travel agent", ("Security",), "high"),
+    ("Add a travel agent", ("debug",), "normal"),
+    ("Add a travel agent", ("low-priority",), "normal"),
+    ("Add a travel agent", ("priority",), "normal"),
+])
+def test_priority_matches_tags_and_whole_labels(title, labels, priority):
+    assert github._priority(_pr(1, title, labels))[1] == priority
+
+
+@pytest.mark.parametrize("status,hint", [
+    (403, "rate limited"), (404, "not found"), (502, "GitHub had a problem"),
+])
+def test_github_errors_come_back_as_results(monkeypatch, status, hint):
+    def failing_get(path, **params):
+        request = httpx.Request("GET", f"https://api.github.com{path}")
+        response = httpx.Response(status, request=request)
+        raise httpx.HTTPStatusError("boom", request=request, response=response)
+
+    monkeypatch.setattr(github, "_get", failing_get)
+    for out in (github.list_week_prs(repo="o/r"), github.get_pr(7, repo="o/r")):
+        assert str(status) in out["error"] and hint in out["error"]
+
+
+def test_github_unreachable_comes_back_as_a_result(monkeypatch):
+    def failing_get(path, **params):
+        raise httpx.ConnectTimeout("slow")
+
+    monkeypatch.setattr(github, "_get", failing_get)
+    assert "Could not reach GitHub" in github.get_pr(7, repo="o/r")["error"]
 
 
 def test_get_pr_reports_areas_and_failing_checks(monkeypatch):
@@ -71,23 +126,92 @@ def test_get_pr_reports_areas_and_failing_checks(monkeypatch):
     assert out["clone"] == {"repo_url": "https://github.com/o/r.git", "fetch_ref": "pull/7/head"}
 
 
-def test_wait_for_review_returns_only_this_runs_verdicts(monkeypatch):
-    verdicts.STATE.update(verdicts={}, done_at=0.0)
-    verdicts.record_verdict(1, "pass", "old", "a", "u", "green", "x")
-    verdicts.STATE["verdicts"][1]["at"] = 0  # recorded before this review started
+def _run_review(monkeypatch, while_waiting, max_minutes=1):
+    """Start a review, then run wait_for_review with `while_waiting` standing in for the Engineer."""
+    review_id = verdicts.start_review()["review_id"]
 
     async def run():
         async def fake_sleep(_):
-            verdicts.record_verdict(9, "fail because tests", "t", "a", "u", "green", "tests", "broke")
-            verdicts.record_verdict(10, "PASS", "t", "a", "u", "green", "tests")
-            verdicts.mark_review_done()
+            while_waiting(review_id)
 
         monkeypatch.setattr(verdicts.asyncio, "sleep", fake_sleep)
-        return await verdicts.wait_for_review(max_minutes=1)
+        return await verdicts.wait_for_review(review_id, max_minutes=max_minutes)
 
-    out = asyncio.run(run())
-    assert out["finished"] is True
+    return review_id, asyncio.run(run())
+
+
+def test_wait_for_review_returns_this_reviews_verdicts(monkeypatch):
+    other = verdicts.start_review()["review_id"]
+    verdicts.record_verdict(1, "pass", "other review", "a", "u", "green", "x", review_id=other)
+    verdicts.record_verdict(2, "pass", "no review", "a", "u", "green", "x")
+
+    def engineer(rid):
+        verdicts.record_verdict(9, "fail because tests", "t", "a", "u", "green", "tests", "broke", review_id=rid)
+        verdicts.record_verdict(10, "PASS", "t", "a", "u", "green", "tests", review_id=rid)
+        verdicts.mark_review_done(rid)
+
+    _, out = _run_review(monkeypatch, engineer)
+    assert out["finished"] is True and out["pending"] == []
     assert [(v["number"], v["verdict"]) for v in out["verdicts"]] == [(10, "PASS"), (9, "FAIL")]
+
+
+def test_a_finished_review_does_not_end_a_later_ones_wait(monkeypatch):
+    earlier = verdicts.start_review()["review_id"]
+    verdicts.mark_review_done(earlier)
+    sleeps = []
+
+    def engineer(rid):
+        sleeps.append(rid)
+        if len(sleeps) == 3:
+            verdicts.mark_review_done(rid)
+
+    _, out = _run_review(monkeypatch, engineer)
+    assert len(sleeps) == 3 and out["finished"] is True
+
+
+def test_wait_reports_pending_prs_when_time_runs_out():
+    rid = verdicts.start_review()["review_id"]
+    verdicts.expect_prs(rid, [3, 2, 1])
+    verdicts.record_verdict(3, "PASS", "t", "a", "u", "green", "tests", review_id=rid)
+
+    out = asyncio.run(verdicts.wait_for_review(rid, max_minutes=0))
+    assert out["finished"] is False
+    assert [v["number"] for v in out["verdicts"]] == [3] and out["pending"] == [2, 1]
+
+
+def test_list_week_prs_notes_the_reviews_prs(monkeypatch):
+    monkeypatch.setattr(github, "_get", lambda path, **p: FakeResponse({"items": [_pr(4, "a"), _pr(3, "b")]}))
+    rid = verdicts.start_review()["review_id"]
+    github.list_week_prs(repo="o/r", review_id=rid)
+    assert verdicts.REVIEWS[rid]["expected"] == [4, 3]
+    assert "No review" in github.list_week_prs(repo="o/r", review_id="nope")["error"]
+
+
+@pytest.mark.parametrize("verdict", ["", "   ", "maybe"])
+def test_record_verdict_refuses_a_bad_verdict(verdict):
+    out = verdicts.record_verdict(1, verdict, "t", "a", "u", "green", "x")
+    assert "PASS, FAIL or BLOCKED" in out["error"]
+
+
+def test_unknown_review_ids_are_refused():
+    assert "No review" in verdicts.record_verdict(1, "PASS", "t", "a", "u", "green", "x", review_id="nope")["error"]
+    assert "No review" in verdicts.mark_review_done("nope")["error"]
+    assert "No review" in asyncio.run(verdicts.wait_for_review("nope"))["error"]
+
+
+def test_a_tool_error_goes_back_to_the_model(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "offline-test")
+    from pr_review import agents
+
+    engineer = agents.build("engineer", client_tools=False)
+    assert engineer.on_tool_error_callback is agents.tool_error_as_result
+
+    class Tool:
+        name = "get_pr"
+
+    out = agents.tool_error_as_result(Tool(), {}, None, KeyError("head"))
+    assert out == {"error": "get_pr failed: KeyError: 'head'"}
+    assert agents.tool_error_as_result(Tool(), {}, None, asyncio.CancelledError()) is None
 
 
 @pytest.mark.parametrize("header,ok", [
@@ -134,10 +258,11 @@ def test_health_is_open_and_bot_paths_need_the_key(monkeypatch):
 
     client = TestClient(server.create_app())
     health = client.get("/health").json()
-    assert health["bots"] == ["/product-manager", "/engineer", "/reporter"]
+    assert health == {"ok": True, "bots": ["/product-manager", "/engineer", "/reporter"]}
     run = {"threadId": "t", "runId": "r", "state": {}, "messages": [], "tools": [],
            "context": [], "forwardedProps": {}}
     assert client.post("/engineer", json=run).status_code == 401
     assert client.get("/engineer/capabilities").status_code == 401
     ok = client.get("/engineer/capabilities", headers={"Authorization": "Bearer s3cret"})
     assert ok.status_code == 200
+    assert client.get("/tester/capabilities", headers={"Authorization": "Bearer s3cret"}).status_code == 404

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 
@@ -10,7 +11,7 @@ from google.genai import types
 from pr_review import roles
 from pr_review.board_ui import pr_board_ui
 from pr_review.github import get_pr, list_week_prs
-from pr_review.verdicts import mark_review_done, record_verdict, wait_for_review
+from pr_review.verdicts import mark_review_done, record_verdict, start_review, wait_for_review
 
 # A Gemini model id ("gemini-4-neon") runs on ADK's native Gemini support (google-genai): keyless on
 # Agent Platform with GOOGLE_GENAI_USE_ENTERPRISE=true, GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION,
@@ -66,10 +67,22 @@ def with_context(text: str):
     return instruction
 
 
+def tool_error_as_result(tool, args, tool_context, error):
+    """Hand a failed tool call back to the model as a result, so one error does not end the run.
+
+    Without this callback ADK re-raises a tool's exception and the whole review stops: the other
+    PRs go untested and the Product Manager waits out its full timeout. A cancelled call is left
+    alone, since ADK never recovers those.
+    """
+    if isinstance(error, asyncio.CancelledError):
+        return None
+    return {"error": f"{tool.name} failed: {type(error).__name__}: {error}"}
+
+
 def build(role: str, *, client_tools: bool = True, llm=None) -> Agent:
     spec = {
         "product-manager": ("product_manager", "Runs the weekly PR review: hands it to the Engineer, waits, shows the board.",
-                            roles.PRODUCT_MANAGER, [wait_for_review, pr_board_ui]),
+                            roles.PRODUCT_MANAGER, [start_review, wait_for_review, pr_board_ui]),
         "engineer": ("engineer", "Finds the week's PRs, clones and tests each one, records a verdict.",
                      roles.ENGINEER, [list_week_prs, get_pr, record_verdict, mark_review_done]),
         "reporter": ("reporter", "Saves the verdicts as a sheet artifact and a Notion page.", roles.REPORTER, []),
@@ -78,7 +91,8 @@ def build(role: str, *, client_tools: bool = True, llm=None) -> Agent:
     if client_tools:
         tools = [*tools, AGUIToolset()]  # OpenBot's tools: computer, message_bot, tables, artifacts, apps
     return Agent(name=name, model=llm or model(), description=description,
-                 instruction=with_context(text), tools=tools)
+                 instruction=with_context(text), tools=tools,
+                 on_tool_error_callback=tool_error_as_result)
 
 
 # What `adk web src` loads.

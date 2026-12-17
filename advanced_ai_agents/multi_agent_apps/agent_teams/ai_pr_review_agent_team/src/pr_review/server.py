@@ -11,8 +11,6 @@ from pr_review.openbot import OpenBotADKAgent
 from pr_review.security import openbot_is_caller
 
 ROLES = ("product-manager", "engineer", "reporter")
-# Old paths, still served so Bots set up before the rename keep working.
-ALIASES = {"chief": "product-manager", "tester": "engineer"}
 CONTEXT_TOKENS = int(os.environ.get("MODEL_CONTEXT_TOKENS", "400000"))
 
 
@@ -25,7 +23,7 @@ def create_app(llm=None, session_service=None) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return {"ok": True, "bots": [f"/{r}" for r in ROLES], "aliases": {f"/{a}": f"/{r}" for a, r in ALIASES.items()}}
+        return {"ok": True, "bots": [f"/{r}" for r in ROLES]}
 
     for role in ROLES:
         adk_app = App(
@@ -46,9 +44,7 @@ def create_app(llm=None, session_service=None) -> FastAPI:
             capabilities={"custom": {"openbot.contextWindow": {"tokens": CONTEXT_TOKENS}}},
             execution_timeout_seconds=3300,
         )
-        for path in (role, *[a for a, r in ALIASES.items() if r == role]):
-            # An alias serves the same agent, so a thread keeps its session whichever path it uses.
-            add_adk_fastapi_endpoint(app, agent, path=f"/{path}", authorize_guidance=openbot_is_caller)
+        add_adk_fastapi_endpoint(app, agent, path=f"/{role}", authorize_guidance=openbot_is_caller)
     return app
 
 

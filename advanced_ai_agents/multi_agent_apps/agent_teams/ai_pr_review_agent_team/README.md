@@ -21,7 +21,8 @@ the board. You can also run the agents on their own and talk to them over
   Reporter documents. None of them can comment on, approve or change anything on GitHub.
 - **Real tests, not a read of the diff.** For each PR the Engineer clones the branch and runs
   what fits the files it touches: install, compile, `pytest`, a 40 second start for a Streamlit
-  app, a pnpm build and type check, or a link check for docs.
+  app, an npm or pnpm install with the app's test, build and type check scripts, or a link
+  check for docs.
 - **Most important PRs first.** Security, regression and bug fixes come before other fixes and
   new apps.
 - **Fair verdicts.** PASS, FAIL or BLOCKED. FAIL means the PR broke something; a check that fails
@@ -46,21 +47,24 @@ the board. You can also run the agents on their own and talk to them over
  Review board in chat: Ready to merge · Needs a look · Couldn't test
 ```
 
-1. The Product Manager sends the Engineer one message, "Review this week's PRs.", and calls
-   `wait_for_review`.
+1. The Product Manager calls `start_review` for a review id, sends the Engineer one message,
+   "Review this week's PRs. Review id: <id>.", and calls `wait_for_review` with that id.
 2. The Engineer calls `list_week_prs` (open, non-draft PRs updated in the last `PR_DAYS` days, top
    `PR_LIMIT` by priority), then for each PR calls `get_pr`, tests it on its computer, deletes the
-   clone and calls `record_verdict`. At the end it calls `mark_review_done`.
-3. `wait_for_review` returns every verdict. The Product Manager sends them to the Reporter, then
-   calls `pr_board_ui` and OpenBot's `generateSandboxedUi` to draw the board.
+   clone and calls `record_verdict`. At the end it calls `mark_review_done`. If a GitHub call
+   fails, the tool returns the error instead of stopping the run, and the Engineer marks that PR
+   BLOCKED and moves on.
+3. `wait_for_review` returns every verdict, or after 50 minutes the verdicts so far and the PRs
+   still pending. The Product Manager sends them to the Reporter, then calls `pr_board_ui` and
+   OpenBot's `generateSandboxedUi` to draw the board.
 
 Handoffs between Bots in OpenBot are one-way, so the Engineer writes verdicts into shared memory on
 the server (`verdicts.py`) and the Product Manager waits on it. That is why the three agents run in
-one process.
+one process. Each review keeps its verdicts under its own id, so two reviews at once never mix.
 
 | Bot | Path | Tools |
 |---|---|---|
-| Product Manager | `/product-manager` | `wait_for_review`, `pr_board_ui`, OpenBot's `message_bot` and `generateSandboxedUi` |
+| Product Manager | `/product-manager` | `start_review`, `wait_for_review`, `pr_board_ui`, OpenBot's `message_bot` and `generateSandboxedUi` |
 | Engineer | `/engineer` | `list_week_prs`, `get_pr`, `record_verdict`, `mark_review_done`, OpenBot's computer |
 | Reporter | `/reporter` | OpenBot's sheet artifacts and Notion app |
 
@@ -73,7 +77,7 @@ The instructions for each Bot are in [`src/pr_review/roles.py`](src/pr_review/ro
 - Python 3.12 or 3.13 and [uv](https://docs.astral.sh/uv/)
 - Gemini access: a [Gemini API key](https://aistudio.google.com/apikey), or a Google Cloud
   project with the Agent Platform (Vertex AI) API on
-- Optional: a `GITHUB_TOKEN` to raise the GitHub API rate limit (all GitHub calls only read)
+- Recommended: a `GITHUB_TOKEN` to raise the GitHub API rate limit (all GitHub calls only read)
 
 ## Quick start with OpenBot
 
@@ -174,7 +178,7 @@ between Bots, and the board in chat.
 | `PR_REPO` | `Shubhamsaboo/awesome-llm-apps` | The repo to review, as `owner/name`. |
 | `PR_LIMIT` | `10` | The most PRs in one review. |
 | `PR_DAYS` | `7` | Look at PRs updated in the last N days. |
-| `GITHUB_TOKEN` | none | Raises the GitHub API rate limit. |
+| `GITHUB_TOKEN` | none | Raises the GitHub API rate limit. Recommended: without it GitHub allows 60 requests an hour. `deploy.sh` stores it in Secret Manager. |
 | `DEBUG_RUNS` | `false` | Logs what OpenBot sends on each run. |
 
 ## Tests
