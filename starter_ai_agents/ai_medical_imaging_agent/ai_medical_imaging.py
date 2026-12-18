@@ -6,6 +6,54 @@ from agno.run.agent import RunOutput
 import streamlit as st
 from agno.tools.duckduckgo import DuckDuckGoTools
 from agno.media import Image as AgnoImage
+import io
+import numpy as np
+import pydicom
+from pydicom.pixels import apply_modality_lut, apply_voi_lut
+
+def convert_dicom_to_image(uploaded_file):
+    # Read the DICOM file
+    dicom_data = pydicom.dcmread(io.BytesIO(uploaded_file.getvalue()))
+
+    # Extract pixel data
+    image_array = dicom_data.pixel_array
+
+    # For now, support single-frame grayscale images only
+    if image_array.ndim != 2:
+        raise ValueError(
+            "Only single-frame grayscale DICOM images are currently supported."
+        )
+
+    # Apply the DICOM pixel-value transformation
+    image_array = apply_modality_lut(image_array, dicom_data)
+
+    # Apply the display window if the DICOM file contains one
+    if "VOILUTSequence" in dicom_data or (
+        "WindowCenter" in dicom_data and "WindowWidth" in dicom_data
+    ):
+        image_array = apply_voi_lut(image_array, dicom_data)
+
+    # Convert pixel values into the 0–255 display range
+    image_array = image_array.astype(np.float32)
+
+    min_value = image_array.min()
+    max_value = image_array.max()
+
+    if max_value == min_value:
+        image_array = np.zeros(image_array.shape, dtype=np.uint8)
+    else:
+        image_array = (
+            (image_array - min_value)
+            / (max_value - min_value)
+            * 255
+        ).astype(np.uint8)
+
+    # Invert the image if it uses MONOCHROME1
+    if dicom_data.PhotometricInterpretation == "MONOCHROME1":
+        image_array = 255 - image_array
+
+    # Convert the array into a Pillow image
+    return PILImage.fromarray(image_array)
 
 if "GOOGLE_API_KEY" not in st.session_state:
     st.session_state.GOOGLE_API_KEY = None
@@ -103,16 +151,19 @@ analysis_container = st.container()
 
 with upload_container:
     uploaded_file = st.file_uploader(
-        "Upload Medical Image",
-        type=["jpg", "jpeg", "png", "dicom"],
-        help="Supported formats: JPG, JPEG, PNG, DICOM"
+    "Upload Medical Image",
+    type=["jpg", "jpeg", "png", "dcm", "dicom"],
+    help="Supported formats: JPG, JPEG, PNG, DCM, DICOM"
     )
 
 if uploaded_file is not None:
     with image_container:
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:
-            image = PILImage.open(uploaded_file)
+            if uploaded_file.name.lower().endswith((".dcm", ".dicom")):
+                image = convert_dicom_to_image(uploaded_file)
+            else:
+                image = PILImage.open(uploaded_file)
             width, height = image.size
             aspect_ratio = width / height
             new_width = 500
