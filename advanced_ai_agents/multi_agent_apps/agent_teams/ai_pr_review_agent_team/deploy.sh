@@ -13,9 +13,14 @@ SA=$S@$P.iam.gserviceaccount.com
 gcloud iam service-accounts describe $SA --project $P >/dev/null 2>&1 || gcloud iam service-accounts create $S --display-name="PR review team (ADK)" --project $P --quiet
 # Lets the service call Gemini on Agent Platform without a key.
 gcloud projects add-iam-policy-binding $P --member=serviceAccount:$SA --role=roles/aiplatform.user --condition=None --quiet >/dev/null
+# A variable's value from .env, read the way a local run reads it (`set -a; . ./.env`), so inline
+# comments, quotes and `export` come out right. Only .env counts, not the variable in your shell.
+envval() { ( set +eu; unset "$1"; . ./.env >/dev/null 2>&1; printf '%s' "${!1:-}" ); }
 secret() {  # name, .env variable
+  local value; value=$(envval "$2")
+  [[ -n $value ]] || { echo "Set $2 in .env first." >&2; exit 1; }
   gcloud secrets describe $1 --project $P >/dev/null 2>&1 || gcloud secrets create $1 --project $P --replication-policy=automatic --quiet
-  grep "^$2=" .env | cut -d= -f2- | tr -d '\n' | gcloud secrets versions add $1 --data-file=- --project $P --quiet >/dev/null
+  printf '%s' "$value" | gcloud secrets versions add $1 --data-file=- --project $P --quiet >/dev/null
   gcloud secrets add-iam-policy-binding $1 --member=serviceAccount:$SA --role=roles/secretmanager.secretAccessor --project $P --quiet >/dev/null
 }
 secret $S-agent-key OPENBOT_AGENT_KEY
@@ -24,7 +29,7 @@ if [[ $M == openai/* ]]; then
   secret $S-openai-key OPENAI_API_KEY
   SECRETS=$SECRETS,OPENAI_API_KEY=$S-openai-key:latest
 fi
-if grep -q '^GITHUB_TOKEN=.' .env; then
+if [[ -n $(envval GITHUB_TOKEN) ]]; then
   secret $S-github-token GITHUB_TOKEN
   SECRETS=$SECRETS,GITHUB_TOKEN=$S-github-token:latest
 else

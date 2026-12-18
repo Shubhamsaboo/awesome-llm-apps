@@ -2,6 +2,9 @@
 
 import asyncio
 import json
+import re
+import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
@@ -266,3 +269,46 @@ def test_health_is_open_and_bot_paths_need_the_key(monkeypatch):
     ok = client.get("/engineer/capabilities", headers={"Authorization": "Bearer s3cret"})
     assert ok.status_code == 200
     assert client.get("/tester/capabilities", headers={"Authorization": "Bearer s3cret"}).status_code == 404
+
+
+# deploy.sh stores .env values as Cloud Run secrets. It must read them the way a local run does
+# (`set -a; . ./.env`), so the comment that .env.example keeps after GITHUB_TOKEN never ends up in
+# the secret. The test runs the script's own envval function in bash.
+ENVVAL = re.search(r"^envval\(\) \{.*\}$", (Path(__file__).parent.parent / "deploy.sh").read_text(), re.M).group(0)
+
+
+def _envval(tmp_path, env_text, name, shell_env=None):
+    (tmp_path / ".env").write_text(env_text)
+    out = subprocess.run(["bash", "-c", f'set -euo pipefail; {ENVVAL}; printf "[%s]" "$(envval {name})"'],
+                         cwd=tmp_path, env={"PATH": "/usr/bin:/bin", **(shell_env or {})},
+                         capture_output=True, text=True, check=True)
+    return out.stdout
+
+
+@pytest.mark.parametrize("env_text,value", [
+    ("GITHUB_TOKEN=ghp_abc123                 # recommended: raises the GitHub API rate limit (deploy.sh stores it as a secret)\n", "ghp_abc123"),
+    ("GITHUB_TOKEN=ghp_abc123\n", "ghp_abc123"),
+    ('GITHUB_TOKEN="ghp_abc123"   # quoted\n', "ghp_abc123"),
+    ("GITHUB_TOKEN='ghp_a#b'\n", "ghp_a#b"),
+    ("export GITHUB_TOKEN=ghp_abc123\n", "ghp_abc123"),
+    ("GITHUB_TOKEN=old\nGITHUB_TOKEN=new\n", "new"),
+    ("# GITHUB_TOKEN=                 # recommended: raises the GitHub API rate limit\n", ""),
+    ("GITHUB_TOKEN=                 # recommended: raises the GitHub API rate limit\n", ""),
+    ("OPENBOT_AGENT_KEY=abc\n", ""),
+    ("", ""),
+])
+def test_deploy_reads_env_values_like_a_local_run(tmp_path, env_text, value):
+    assert _envval(tmp_path, env_text, "GITHUB_TOKEN") == f"[{value}]"
+
+
+def test_deploy_ignores_a_token_set_only_in_the_shell(tmp_path):
+    # A GITHUB_TOKEN exported in your terminal (for gh, say) must not be deployed by accident.
+    assert _envval(tmp_path, "OPENBOT_AGENT_KEY=abc\n", "GITHUB_TOKEN", {"GITHUB_TOKEN": "personal"}) == "[]"
+    assert _envval(tmp_path, "GITHUB_TOKEN=from_env_file\n", "GITHUB_TOKEN", {"GITHUB_TOKEN": "personal"}) == "[from_env_file]"
+
+
+def test_deploy_reads_the_example_env_values(tmp_path):
+    example = (Path(__file__).parent.parent / ".env.example").read_text()
+    assert _envval(tmp_path, example, "PR_REPO") == "[Shubhamsaboo/awesome-llm-apps]"
+    assert _envval(tmp_path, example, "GOOGLE_GENAI_USE_ENTERPRISE") == "[true]"
+    assert _envval(tmp_path, example, "GITHUB_TOKEN") == "[]"
