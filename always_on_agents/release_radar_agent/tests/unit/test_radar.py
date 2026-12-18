@@ -2,6 +2,7 @@ import json
 
 from always_on_agents.release_radar_agent.radar import (
     Dependency,
+    KNOWN_NPM_GITHUB_REPOS,
     build_release_candidates,
     parse_manifest,
     run_release_radar,
@@ -63,6 +64,48 @@ def test_version_delta_distinguishes_release_sizes():
     assert version_delta("1.4.2", "1.4.3") == "patch"
     assert version_delta("1.4.2", "1.4.2") == "same"
     assert version_delta(None, "1.4.3") == "unknown"
+
+
+def test_package_ecosystem_selects_the_correct_sdk_repository(tmp_path):
+    npm_manifest = tmp_path / "package.json"
+    npm_manifest.write_text(json.dumps({"dependencies": {
+        "openai": "^4.0.0", "@anthropic-ai/sdk": "^0.20.0", "langchain": "^0.3.0",
+    }}))
+    python_manifest = tmp_path / "requirements.txt"
+    python_manifest.write_text("openai==1.0.0\nanthropic==0.20.0\nlangchain==0.3.0\n")
+
+    assert [item.github_repo for item in parse_manifest(npm_manifest)] == [
+        "openai/openai-node", "anthropics/anthropic-sdk-typescript", "langchain-ai/langchainjs",
+    ]
+    assert [item.github_repo for item in parse_manifest(python_manifest)] == [
+        "openai/openai-python", "anthropics/anthropic-sdk-python", "langchain-ai/langchain",
+    ]
+
+
+def test_explicit_repository_overrides_ecosystem_defaults(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {"openai": "github:example/sdk#v1.2.3"}}))
+    assert parse_manifest(manifest)[0].github_repo == "example/sdk"
+
+
+def test_dotted_npm_names_match_package_tags_and_keep_registry_lookup(tmp_path, monkeypatch):
+    monkeypatch.setitem(KNOWN_NPM_GITHUB_REPOS, "lodash.merge", "lodash/lodash")
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {"lodash.merge": "^4.6.1"}}))
+    dependencies = parse_manifest(manifest)
+    assert dependencies[0].github_repo == "lodash/lodash"
+
+    candidates, errors = build_release_candidates(dependencies, {
+        "lodash/lodash": [
+            {"tag_name": "lodash.merge@4.6.2"},
+            {"tag_name": "lodash.pick@4.8.0"},
+        ],
+    })
+
+    assert errors == []
+    assert [(item.dependency, item.release_version) for item in candidates] == [
+        ("lodash-merge", "4.6.2"),
+    ]
 
 
 def test_sample_candidates_include_version_context_and_skip_prereleases():
