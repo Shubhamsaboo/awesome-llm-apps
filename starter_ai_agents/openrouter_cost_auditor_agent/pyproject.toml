@@ -1,0 +1,11 @@
+[project]
+name = "openrouter-cost-auditor-agent"
+version = "0.1.0"
+description = "Zero-dependency OpenRouter vs Jarbird live cost auditor and privacy-aware chat/completions split-routing demo."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+openrouter-cost-audit = "audit:main"
