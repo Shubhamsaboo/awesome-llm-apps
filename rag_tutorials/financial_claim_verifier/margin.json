@@ -1,0 +1,9 @@
+{
+  "formula": "(revenue - cogs) / revenue",
+  "inputs": {
+    "revenue": {"page": 2, "printed": "480"},
+    "cogs": {"page": 2, "printed": "360"}
+  },
+  "result": "25",
+  "unit": "%"
+}
