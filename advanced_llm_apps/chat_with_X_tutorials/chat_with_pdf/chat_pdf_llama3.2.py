@@ -1,10 +1,10 @@
 # Import necessary libraries
-import os
 import tempfile
 import streamlit as st
 from embedchain import App
 import base64
 from streamlit_chat import message
+from pdf_session import add_pdf
 
 # Define the embedchain_bot function
 def embedchain_bot(db_path):
@@ -25,12 +25,10 @@ def display_pdf(file):
 st.title("Chat with PDF using Llama 3.2")
 st.caption("This app allows you to chat with a PDF using Llama 3.2 running locally with Ollama!")
 
-# Define the database path
-db_path = tempfile.mkdtemp()
-
 # Create a session state to store the app instance and chat history
 if 'app' not in st.session_state:
-    st.session_state.app = embedchain_bot(db_path)
+    st.session_state.pdf_database = tempfile.TemporaryDirectory(prefix="chat-pdf-index-", ignore_cleanup_errors=True)
+    st.session_state.app = embedchain_bot(st.session_state.pdf_database.name)
 if 'messages' not in st.session_state:
     st.session_state.messages = []
 
@@ -45,10 +43,7 @@ with st.sidebar:
         
         if st.button("Add to Knowledge Base"):
             with st.spinner("Adding PDF to knowledge base..."):
-                with tempfile.NamedTemporaryFile(delete=False, suffix=".pdf") as f:
-                    f.write(pdf_file.getvalue())
-                    st.session_state.app.add(f.name, data_type="pdf_file")
-                os.remove(f.name)
+                add_pdf(st.session_state.app, pdf_file.getvalue())
             st.success(f"Added {pdf_file.name} to knowledge base!")
 
 # Chat interface
