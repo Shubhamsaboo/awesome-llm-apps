@@ -121,6 +121,15 @@ jobs:
             pythonpath: "."
             command: pytest -v test_openai_model.py
 
+          - name: ai-pr-review-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team
+            python_version: "3.12"
+            installer: uv
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/uv.lock
+            extra_deps: ""
+            pythonpath: "."
+            command: uv run --frozen --python 3.12 pytest tests -v
+
           - name: ai-email-gtm-outreach-agent
             working_dir: advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent
             python_version: "3.11"
