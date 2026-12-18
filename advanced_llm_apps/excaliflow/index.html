@@ -1344,6 +1344,7 @@
           <svg class="glyph-svg" viewBox="0 0 24 14"><line x1="3" y1="10" x2="20" y2="4"/><polyline points="16 2.8 20.5 4 17.8 7.6"/></svg>
         </button>
       </div>
+      <button id="btnResetElbowRoute" class="ui-btn" title="Remove manual elbow route adjustments">Reset route</button>
     </div>
 
     <!-- Typography (Context-Aware) -->
@@ -1434,6 +1435,7 @@
       <button class="ui-btn" data-hud-curve="curved">Curved</button>
       <button class="ui-btn" data-hud-curve="elbow">Elbow</button>
       <button class="ui-btn" data-hud-curve="straight">Straight</button>
+      <button id="hudResetElbowRouteBtn" class="ui-btn" title="Remove manual elbow route adjustments">Reset route</button>
       <button id="hudArrowFlowBtn" class="ui-btn">Flow ON</button>
       <button id="hudFlipArrowBtn" class="ui-btn ui-btn-icon" title="Reverse Arrow Direction" aria-label="Reverse Arrow Direction">
         <svg class="ui-icon-sm" viewBox="0 0 24 24"><polyline points="17 2 21 6 17 10"/><line x1="3" y1="6" x2="21" y2="6"/><polyline points="7 22 3 18 7 14"/><line x1="21" y1="18" x2="3" y2="18"/></svg>
@@ -1529,6 +1531,10 @@
 
   <!-- Toast Status Pill -->
   <div id="studioToast" class="glass-panel" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="elbowRoutingWarning" class="glass-panel" role="status" aria-live="polite"
+    style="display:none;position:fixed;bottom:64px;left:50%;transform:translateX(-50%);padding:8px 12px;z-index:50;font-size:12px;pointer-events:none">
+    Route blocked. Move blocks or adjust arrow endpoints.
+  </div>
 
   <!-- Optional Ghost Tab AI Settings Modal (Native <dialog>) -->
   <dialog id="aiSettingsModal" class="glass-panel" closedby="any" aria-labelledby="aiModalTitle">
@@ -2431,6 +2437,242 @@
       return map;
     }
 
+    const ELBOW_CLEARANCE = 24;
+    const elbowRouteCache = new WeakMap();
+
+    function sanitizeElbowPoints(points) {
+      if (!Array.isArray(points)) return [];
+      return points.slice(0, 128)
+        .filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y))
+        .map(p => ({ x: p.x, y: p.y }));
+    }
+
+    function simplifyElbowPath(points) {
+      const out = [];
+      for (const p of points) {
+        const last = out[out.length - 1];
+        if (last && Math.hypot(p.x - last.x, p.y - last.y) < 0.001) continue;
+        const prev = out[out.length - 2];
+        if (prev && ((Math.abs(prev.x - last.x) < 0.001 && Math.abs(last.x - p.x) < 0.001 &&
+                      (last.y - prev.y) * (p.y - last.y) >= 0) ||
+                     (Math.abs(prev.y - last.y) < 0.001 && Math.abs(last.y - p.y) < 0.001 &&
+                      (last.x - prev.x) * (p.x - last.x) >= 0))) out.pop();
+        out.push({ x: p.x, y: p.y });
+      }
+      return out;
+    }
+
+    function elbowSegmentClear(a, b, boxes) {
+      const eps = 0.00001;
+      const horizontal = Math.abs(a.y - b.y) < eps;
+      const vertical = Math.abs(a.x - b.x) < eps;
+      if (!horizontal && !vertical) return false;
+      return !boxes.some(box => horizontal
+        ? a.y > box.top + eps && a.y < box.bottom - eps &&
+          Math.max(a.x, b.x) > box.left + eps && Math.min(a.x, b.x) < box.right - eps
+        : a.x > box.left + eps && a.x < box.right - eps &&
+          Math.max(a.y, b.y) > box.top + eps && Math.min(a.y, b.y) < box.bottom - eps);
+    }
+
+    function elbowPathClear(points, boxes, startId, endId) {
+      if (points.length < 2) return false;
+      for (let i = 1; i < points.length; i++) {
+        const obstacles = boxes.filter(box => !(i === 1 && box.id === startId) &&
+          !(i === points.length - 1 && box.id === endId));
+        if (!elbowSegmentClear(points[i - 1], points[i], obstacles)) return false;
+      }
+      return true;
+    }
+
+    function getElbowPorts(shape, binding, rawPoint, otherCenter, boxes) {
+      if (!shape) return [{ point: rawPoint, stub: rawPoint, axis: 0 }];
+      const angles = { right: 0, bottom: Math.PI / 2, left: Math.PI, top: -Math.PI / 2 };
+      const fixed = binding?.lockSide === true || binding?.coreCenter === false;
+      const natural = angleToSide(Math.atan2(otherCenter.y - shape.y - shape.height / 2,
+        otherCenter.x - shape.x - shape.width / 2));
+      const sides = fixed ? [binding.side || angleToSide(binding.focusAngle)]
+        : [natural, ...Object.keys(angles).filter(side => side !== natural)];
+      const box = boxes.find(item => item.id === shape.id) || {
+        left: shape.x - ELBOW_CLEARANCE, right: shape.x + shape.width + ELBOW_CLEARANCE,
+        top: shape.y - ELBOW_CLEARANCE, bottom: shape.y + shape.height + ELBOW_CLEARANCE
+      };
+      return sides.map(side => {
+        const point = getBindingBoundaryPoint(shape,
+          fixed ? { ...binding, coreCenter: false, focusAngle: binding.focusAngle ?? angles[side] }
+            : { focusAngle: angles[side], gap: binding?.gap ?? 4 }, otherCenter, 4);
+        const stub = { x: point.x, y: point.y };
+        if (side === 'left') stub.x = Math.min(point.x, box.left);
+        if (side === 'right') stub.x = Math.max(point.x, box.right);
+        if (side === 'top') stub.y = Math.min(point.y, box.top);
+        if (side === 'bottom') stub.y = Math.max(point.y, box.bottom);
+        return { point, stub, axis: side === 'left' || side === 'right' ? 1 : 2, side };
+      }).filter(port => elbowSegmentClear(port.point, port.stub, boxes.filter(item => item.id !== shape.id)));
+    }
+
+    // Search a visibility grid lazily. A direction change costs 32 canvas units, so short routes with fewer bends win.
+    function searchElbowGrid(starts, ends, boxes) {
+      if (!starts.length || !ends.length) return null;
+      const xs = [...new Set([...boxes.flatMap(b => [b.left, b.right]),
+        ...starts.map(p => p.stub.x), ...ends.map(p => p.stub.x)])].sort((a, b) => a - b);
+      const ys = [...new Set([...boxes.flatMap(b => [b.top, b.bottom]),
+        ...starts.map(p => p.stub.y), ...ends.map(p => p.stub.y)])].sort((a, b) => a - b);
+      const xIndex = new Map(xs.map((x, i) => [x, i]));
+      const yIndex = new Map(ys.map((y, i) => [y, i]));
+      const width = xs.length;
+      const keyOf = (x, y, axis) => (y * width + x) * 3 + axis;
+      const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+      const heuristic = point => Math.min(...ends.map(port => distance(point, port.stub) + distance(port.stub, port.point)));
+      const goals = new Map();
+      for (const end of ends) {
+        const key = yIndex.get(end.stub.y) * width + xIndex.get(end.stub.x);
+        if (!goals.has(key)) goals.set(key, []);
+        goals.get(key).push(end);
+      }
+      const heap = [];
+      let sequence = 0;
+      const less = (a, b) => a.priority < b.priority || (a.priority === b.priority && a.order < b.order);
+      const push = entry => {
+        entry.order = sequence++;
+        heap.push(entry);
+        let i = heap.length - 1;
+        while (i > 0) {
+          const parent = (i - 1) >> 1;
+          if (!less(entry, heap[parent])) break;
+          heap[i] = heap[parent];
+          i = parent;
+        }
+        heap[i] = entry;
+      };
+      const pop = () => {
+        const first = heap[0];
+        const tail = heap.pop();
+        if (heap.length) {
+          let i = 0;
+          while (i * 2 + 1 < heap.length) {
+            let child = i * 2 + 1;
+            if (child + 1 < heap.length && less(heap[child + 1], heap[child])) child++;
+            if (!less(heap[child], tail)) break;
+            heap[i] = heap[child];
+            i = child;
+          }
+          heap[i] = tail;
+        }
+        return first;
+      };
+      const records = new Map();
+      for (const port of starts) {
+        const x = xIndex.get(port.stub.x), y = yIndex.get(port.stub.y);
+        const cost = distance(port.point, port.stub);
+        const key = keyOf(x, y, port.axis);
+        if (records.has(key) && records.get(key).cost <= cost) continue;
+        const record = { key, x, y, axis: port.axis, cost, previous: null, port };
+        records.set(key, record);
+        push({ ...record, priority: cost + heuristic(port.stub) });
+      }
+      let best = null;
+      const edgeClear = new Map();
+      while (heap.length) {
+        const current = pop();
+        if (best && current.priority >= best.cost) break;
+        if (records.get(current.key)?.cost !== current.cost) continue;
+        const point = { x: xs[current.x], y: ys[current.y] };
+        for (const end of goals.get(current.y * width + current.x) || []) {
+          const cost = current.cost + distance(point, end.point) +
+            (current.axis && end.axis && current.axis !== end.axis ? 32 : 0);
+          if (!best || cost < best.cost) best = { cost, record: current, end };
+        }
+        for (const [dx, dy, axis] of [[1, 0, 1], [0, 1, 2], [-1, 0, 1], [0, -1, 2]]) {
+          const x = current.x + dx, y = current.y + dy;
+          if (x < 0 || y < 0 || x >= xs.length || y >= ys.length) continue;
+          const nextPoint = { x: xs[x], y: ys[y] };
+          const nodeA = current.y * width + current.x, nodeB = y * width + x;
+          const edgeKey = `${Math.min(nodeA, nodeB)}:${Math.max(nodeA, nodeB)}`;
+          if (!edgeClear.has(edgeKey)) edgeClear.set(edgeKey, elbowSegmentClear(point, nextPoint, boxes));
+          if (!edgeClear.get(edgeKey)) continue;
+          const cost = current.cost + distance(point, nextPoint) + (current.axis && current.axis !== axis ? 32 : 0);
+          const key = keyOf(x, y, axis);
+          if (records.has(key) && records.get(key).cost <= cost) continue;
+          const record = { key, x, y, axis, cost, previous: current, port: current.port };
+          records.set(key, record);
+          push({ ...record, priority: cost + heuristic(nextPoint) });
+        }
+      }
+      if (!best) return null;
+      const points = [best.end.point];
+      let record = best.record;
+      while (record) {
+        points.push({ x: xs[record.x], y: ys[record.y] });
+        if (!record.previous) points.push(record.port.point);
+        record = record.previous;
+      }
+      return simplifyElbowPath(points.reverse());
+    }
+
+    function routeElbowArrow(el, map, startShape, endShape, rawP0, rawP1, legacyPoints) {
+      const boxes = [...map.values()].filter(item => ['rectangle', 'ellipse', 'diamond', 'sticky'].includes(item.type))
+        .map(item => ({ id: item.id, left: item.x - ELBOW_CLEARANCE, right: item.x + item.width + ELBOW_CLEARANCE,
+          top: item.y - ELBOW_CLEARANCE, bottom: item.y + item.height + ELBOW_CLEARANCE }));
+      const center = (shape, fallback) => shape ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : fallback;
+      const starts = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), boxes);
+      const ends = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), boxes);
+      const manual = sanitizeElbowPoints(el.elbowPoints);
+      const preference = JSON.stringify([starts, ends, manual, el.curveOffset]);
+      const signature = JSON.stringify(boxes);
+      const cached = elbowRouteCache.get(el);
+      if (cached?.preference === preference &&
+          (cached.signature === signature || (!cached.blocked && elbowPathClear(cached.points, boxes, startShape?.id, endShape?.id)))) {
+        cached.signature = signature;
+        return cached;
+      }
+      const preferred = manual.length ? manual : (el.curveOffset ? legacyPoints.slice(1, -1) : []);
+      const pins = preferred.filter(p => !boxes.some(b => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom));
+      let points = [];
+      let from = starts;
+      for (let i = 0; i <= pins.length; i++) {
+        const pin = pins[i];
+        const to = pin ? [{ point: pin, stub: pin, axis: 0 }] : ends;
+        const leg = searchElbowGrid(from, to, boxes);
+        if (!leg) { points = []; break; }
+        points.push(...leg);
+        from = to;
+      }
+      // An obstructed manual route is a preference, never permission to cross a block.
+      if (!points.length && pins.length) points = searchElbowGrid(starts, ends, boxes) || [];
+      points = simplifyElbowPath(points);
+      const blocked = points.length < 2 || !elbowPathClear(points, boxes, startShape?.id, endShape?.id);
+      if (blocked) {
+        const a = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), [])[0].point;
+        const b = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), [])[0].point;
+        const y = (a.y + b.y) / 2;
+        points = simplifyElbowPath([a, { x: a.x, y }, { x: b.x, y }, b]);
+        if (points.length < 2) points = [a, b];
+      }
+      const result = { points, blocked, preference, signature };
+      elbowRouteCache.set(el, result);
+      return result;
+    }
+
+    function getElbowSegmentHandles(geom) {
+      return geom.waypoints.slice(1).map((point, index) => {
+        const start = geom.waypoints[index];
+        return { index, point: { x: (start.x + point.x) / 2, y: (start.y + point.y) / 2 },
+          axis: Math.abs(start.x - point.x) < 0.001 ? 'x' : 'y' };
+      });
+    }
+
+    function resetElbowRoute() {
+      const arrows = state.elements.filter(el => state.selectedIds.has(el.id) && el.type === 'arrow' && el.curveType === 'elbow');
+      if (!arrows.length) return;
+      pushHistory();
+      for (const arrow of arrows) {
+        arrow.elbowPoints = [];
+        arrow.curveOffset = 0;
+        elbowRouteCache.delete(arrow);
+      }
+      markStaticDirty(true);
+      syncUIWithSelection({ userEdit: true });
+    }
+
     function getArrowGeometry(el, elementsMap = null) {
       const map = elementsMap || getElementMap();
       const startShape = el.startBinding?.elementId ? map.get(el.startBinding.elementId) : null;
@@ -2450,7 +2692,7 @@
         : rawP1;
 
       let effectiveStartBinding = el.startBinding;
-      if (startShape && el.startBinding && !el.startBinding.lockSide && typeof el.startBinding.focusAngle === 'number') {
+      if (el.curveType !== 'elbow' && startShape && el.startBinding && !el.startBinding.lockSide && typeof el.startBinding.focusAngle === 'number') {
         const natAng = Math.atan2(endCenter.y - startCenter.y, endCenter.x - startCenter.x);
         const diff = Math.abs(Math.atan2(Math.sin(natAng - el.startBinding.focusAngle), Math.cos(natAng - el.startBinding.focusAngle)));
         if (diff > Math.PI * 0.55) {
@@ -2458,7 +2700,7 @@
         }
       }
       let effectiveEndBinding = el.endBinding;
-      if (endShape && el.endBinding && !el.endBinding.lockSide && typeof el.endBinding.focusAngle === 'number') {
+      if (el.curveType !== 'elbow' && endShape && el.endBinding && !el.endBinding.lockSide && typeof el.endBinding.focusAngle === 'number') {
         const natAng = Math.atan2(startCenter.y - endCenter.y, startCenter.x - endCenter.x);
         const diff = Math.abs(Math.atan2(Math.sin(natAng - el.endBinding.focusAngle), Math.cos(natAng - el.endBinding.focusAngle)));
         if (diff > Math.PI * 0.55) {
@@ -2590,7 +2832,20 @@
         } else {
           waypoints[waypoints.length - 1] = { x: p1.x, y: p1.y };
         }
-        var elbowHandleOverride = handlePt;
+        const routed = routeElbowArrow(el, map, startShape, endShape, rawP0, rawP1, waypoints);
+        waypoints = routed.points;
+        p0 = waypoints[0];
+        p1 = waypoints[waypoints.length - 1];
+        var routingBlocked = routed.blocked;
+        const handles = getElbowSegmentHandles({ waypoints });
+        const interior = handles.filter(h => h.index > 0 && h.index < handles.length - 1);
+        const primary = (interior.length ? interior : handles).reduce((best, h) => {
+          const a = waypoints[h.index], b = waypoints[h.index + 1];
+          return !best || Math.hypot(a.x - b.x, a.y - b.y) > best.length
+            ? { ...h, length: Math.hypot(a.x - b.x, a.y - b.y) } : best;
+        }, null);
+        var elbowHandleOverride = primary?.point || handlePt;
+        elbowAxis = primary?.axis || elbowAxis;
       }
 
       const chordDx = p1.x - p0.x;
@@ -2739,6 +2994,7 @@
         curveHandlePt,
         waypoints,
         elbowAxis,
+        routingBlocked: Boolean(routingBlocked),
         elbowBaseMid: elbowBaseMid || { x: midX, y: midY },
         tipAngle,
         samples,
@@ -4903,6 +5159,16 @@
 
       for (const arr of arrows) {
         const geom = getArrowGeometry(arr, elementsMap);
+        if (arr.curveType === 'elbow') {
+          const candidates = [
+            { handle: 'start', point: geom.p0 }, { handle: 'end', point: geom.p1 },
+            ...getElbowSegmentHandles(geom).map(h => ({ handle: `segment:${h.index}`, point: h.point }))
+          ];
+          const nearest = candidates.map(h => ({ ...h, distance: Math.hypot(wx - h.point.x, wy - h.point.y) }))
+            .filter(h => h.distance <= radius).sort((a, b) => a.distance - b.distance)[0];
+          if (nearest) return { elementId: arr.id, handle: nearest.handle, point: nearest.point };
+          continue;
+        }
         if (Math.hypot(wx - geom.p0.x, wy - geom.p0.y) <= radius) {
           return { elementId: arr.id, handle: 'start', point: geom.p0 };
         }
@@ -5016,6 +5282,7 @@
 
       arrow.endBinding = computeBindingForShape(node, geom.p0);
       arrow.curveOffset = 0;
+      arrow.elbowPoints = [];
 
       const newArrow = createElement('arrow', {
         x: nodeCenter.x,
@@ -5125,6 +5392,7 @@
         strokeStyle: props.strokeStyle || d.strokeStyle,
         curveType: props.curveType || d.curveType,
         curveOffset: Number(props.curveOffset) || 0,
+        ...(type === 'arrow' ? { elbowPoints: sanitizeElbowPoints(props.elbowPoints) } : {}),
         text: type === 'arrow' ? '' : (props.text ?? ''),
         seed,
         versionNonce: 1,
@@ -5524,7 +5792,9 @@
         const geom = arrowGeoms.get(el.id) || getArrowGeometry(el);
         const handles = [
           { name: 'start', pt: geom.p0, bound: Boolean(el.startBinding?.elementId) },
-          ...((el.curveType || 'curved') !== 'straight' ? [{ name: 'curve', pt: geom.curveHandlePt, bound: false }] : []),
+          ...(el.curveType === 'elbow'
+            ? getElbowSegmentHandles(geom).map(h => ({ name: `segment:${h.index}`, pt: h.point, bound: false }))
+            : ((el.curveType || 'curved') !== 'straight' ? [{ name: 'curve', pt: geom.curveHandlePt, bound: false }] : [])),
           { name: 'end',   pt: geom.p1, bound: Boolean(el.endBinding?.elementId) }
         ];
 
@@ -5538,7 +5808,7 @@
           ctx.fillStyle = h.bound ? accent : (isDark ? '#18181f' : '#ffffff');
           ctx.strokeStyle = accent;
           ctx.lineWidth = 2 / zoom;
-          if (h.name === 'curve') {
+          if (h.name === 'curve' || h.name.startsWith('segment:')) {
             const d = r * 1.15;
             ctx.moveTo(h.pt.x, h.pt.y - d);
             ctx.lineTo(h.pt.x + d, h.pt.y);
@@ -5692,6 +5962,9 @@
         copy.y = (Number(copy.y) || 0) + offsetY;
         if (typeof copy.x2 === 'number') copy.x2 += offsetX;
         if (typeof copy.y2 === 'number') copy.y2 += offsetY;
+        if (copy.type === 'arrow') {
+          copy.elbowPoints = sanitizeElbowPoints(copy.elbowPoints).map(p => ({ x: p.x + offsetX, y: p.y + offsetY }));
+        }
         copy.seed = Math.floor(Math.random() * 1000000) + 1;
         clones.push(copy);
       }
@@ -5885,7 +6158,8 @@
           state.selectedIds.clear();
           state.selectedIds.add(arrow.id);
           syncUIWithSelection();
-          state.drag = { mode: 'arrow-handle', arrow, handle: handleHit.handle };
+          state.drag = { mode: 'arrow-handle', arrow, handle: handleHit.handle,
+            elbowPath: arrow.curveType === 'elbow' ? getArrowGeometry(arrow).waypoints.map(p => ({ ...p })) : null };
           updateInteractiveCursor();
           return;
         }
@@ -5940,7 +6214,16 @@
             state.selectedIds.add(hitEl.id);
             syncUIWithSelection();
             if (!isStraight) {
-              state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: 'curve' };
+              const segment = hitEl.curveType === 'elbow' ? getElbowSegmentHandles(geom).reduce((best, h) => {
+                const a = geom.waypoints[h.index], b = geom.waypoints[h.index + 1];
+                const x = Math.max(Math.min(a.x, b.x), Math.min(Math.max(a.x, b.x), wx));
+                const y = Math.max(Math.min(a.y, b.y), Math.min(Math.max(a.y, b.y), wy));
+                const distance = Math.hypot(x - wx, y - wy);
+                return !best || distance < best.distance ? { ...h, distance } : best;
+              }, null) : null;
+              state.drag = { mode: 'arrow-handle', arrow: hitEl,
+                handle: segment ? `segment:${segment.index}` : 'curve',
+                elbowPath: segment ? geom.waypoints.map(p => ({ ...p })) : null };
             }
             updateInteractiveCursor();
             return;
@@ -5967,16 +6250,21 @@
               x: item.x,
               y: item.y,
               x2: item.x2,
-              y2: item.y2
+              y2: item.y2,
+              elbowPoints: sanitizeElbowPoints(item.elbowPoints)
             });
           }
         }
         syncUIWithSelection();
+        const connectedRoutePoints = new Map(state.elements.filter(el => el.type === 'arrow' &&
+          !initialPositions.has(el.id) && initialPositions.has(el.startBinding?.elementId) &&
+          initialPositions.has(el.endBinding?.elementId)).map(el => [el.id, sanitizeElbowPoints(el.elbowPoints)]));
         state.drag = {
           mode: 'move',
           startX: wx,
           startY: wy,
-          initialPositions
+          initialPositions,
+          connectedRoutePoints
         };
         updateInteractiveCursor();
         return;
@@ -6126,6 +6414,7 @@
           let endPt = { x: wx, y: wy };
           if (targetShape) {
             binding = computeBindingForShape(targetShape, endPt);
+            if (arrow.curveType === 'elbow' && !d.isNewArrow) binding.lockSide = true;
             endPt = getBindingBoundaryPoint(targetShape, binding, fallbackPt, 4);
             state.snapPreview = { shapeId: targetShape.id, point: endPt, angle: binding.focusAngle };
           } else {
@@ -6160,6 +6449,28 @@
             arrow.endBinding = binding;
             arrow.x2 = endPt.x;
             arrow.y2 = endPt.y;
+          }
+        } else if (d.handle.startsWith('segment:') && d.elbowPath) {
+          const index = Number(d.handle.split(':')[1]);
+          const points = d.elbowPath.map(p => ({ ...p }));
+          const a = points[index], b = points[index + 1];
+          if (a && b) {
+            const vertical = Math.abs(a.x - b.x) < 0.001;
+            const direction = vertical ? Math.sign(b.y - a.y) : Math.sign(b.x - a.x);
+            const escape = Math.min(ELBOW_CLEARANCE + 8, Math.hypot(a.x - b.x, a.y - b.y) / 3);
+            if (index === 0 && arrow.startBinding?.elementId) {
+              if (vertical) a.y += direction * escape;
+              else a.x += direction * escape;
+            }
+            if (index === points.length - 2 && arrow.endBinding?.elementId) {
+              if (vertical) b.y -= direction * escape;
+              else b.x -= direction * escape;
+            }
+            if (vertical) a.x = b.x = wx;
+            else a.y = b.y = wy;
+            arrow.elbowPoints = sanitizeElbowPoints(points.filter((_, i) =>
+              (i > 0 && i < points.length - 1) || i === index || i === index + 1));
+            arrow.curveOffset = 0;
           }
         } else if (d.handle === 'curve') {
           const geom = getArrowGeometry(arrow);
@@ -6241,6 +6552,7 @@
           el.x = initPos.x + dx;
           el.y = initPos.y + dy;
           if (el.type === 'arrow') {
+            el.elbowPoints = (initPos.elbowPoints || []).map(p => ({ x: p.x + dx, y: p.y + dy }));
             if (!el.startBinding?.elementId && typeof initPos.x === 'number') el.x = initPos.x + dx;
             if (!el.endBinding?.elementId && typeof initPos.x2 === 'number') {
               el.x2 = initPos.x2 + dx;
@@ -6255,6 +6567,10 @@
         }
 
         // Re-orient unpinned bindings when connected nodes cross past each other
+        for (const [id, points] of d.connectedRoutePoints || []) {
+          const arrow = state.elements.find(el => el.id === id);
+          if (arrow) arrow.elbowPoints = points.map(p => ({ x: p.x + dx, y: p.y + dy }));
+        }
         for (const el of state.elements) {
           if (el.type !== 'arrow') continue;
           const sId = el.startBinding?.elementId;
@@ -6307,10 +6623,11 @@
           let ex1, ey1, ex2, ey2;
           if (el.type === 'arrow') {
             const g = getArrowGeometry(el, map);
-            ex1 = Math.min(g.p0.x, g.p1.x);
-            ey1 = Math.min(g.p0.y, g.p1.y);
-            ex2 = Math.max(g.p0.x, g.p1.x);
-            ey2 = Math.max(g.p0.y, g.p1.y);
+            const boundsPoints = el.curveType === 'elbow' ? g.waypoints : [g.p0, g.p1];
+            ex1 = Math.min(...boundsPoints.map(p => p.x));
+            ey1 = Math.min(...boundsPoints.map(p => p.y));
+            ex2 = Math.max(...boundsPoints.map(p => p.x));
+            ey2 = Math.max(...boundsPoints.map(p => p.y));
           } else {
             ex1 = el.x;
             ey1 = el.y;
@@ -8124,6 +8441,10 @@
       if (fontDiv) fontDiv.style.display = (isArrowOnly || isFreedrawOnly || isZoneOnly) ? 'none' : '';
 
       if (isArrowOnly) {
+        for (const id of ['hudResetElbowRouteBtn', 'btnResetElbowRoute']) {
+          const reset = document.getElementById(id);
+          if (reset) reset.style.display = selected.some(el => el.curveType === 'elbow') ? '' : 'none';
+        }
         const flowBtn = document.getElementById('hudArrowFlowBtn');
         if (flowBtn) {
           const on = first.flowEnabled !== false;
@@ -8239,6 +8560,8 @@
         for (const el of targets) {
           el[prop] = value;
           if (prop === 'curveType') {
+            el.elbowPoints = [];
+            elbowRouteCache.delete(el);
             if (value === 'straight' || value === 'elbow') {
               el.curveOffset = 0;
             } else if (value === 'curved' && Math.abs(Number(el.curveOffset) || 0) < 2) {
@@ -8616,6 +8939,8 @@
         }
         syncUIWithSelection();
       });
+      document.getElementById('hudResetElbowRouteBtn')?.addEventListener('click', resetElbowRoute);
+      document.getElementById('btnResetElbowRoute')?.addEventListener('click', resetElbowRoute);
       document.getElementById('hudFlipArrowBtn')?.addEventListener('click', () => {
         pushHistory();
         for (const id of state.selectedIds) {
@@ -8628,6 +8953,7 @@
             el.x = el.x2; el.y = el.y2;
             el.x2 = tx; el.y2 = ty;
             el.curveOffset = -(Number(el.curveOffset) || 0);
+            if (el.curveType === 'elbow') el.elbowPoints = sanitizeElbowPoints(el.elbowPoints).reverse();
           }
         }
         syncUIWithSelection();
@@ -8968,6 +9294,8 @@
         const { elementsMap, arrowDepths, arrowGeoms } = getCachedTopology();
 
         if (renderState.staticDirty) {
+          const warning = document.getElementById('elbowRoutingWarning');
+          if (warning) warning.style.display = [...arrowGeoms.values()].some(geom => geom.routingBlocked) ? 'block' : 'none';
           sCtx.save();
           sCtx.setTransform(1, 0, 0, 1, 0, 0);
           sCtx.fillStyle = state.canvasBg;
@@ -9073,6 +9401,8 @@
 
     if (typeof window !== 'undefined') {
       Object.assign(window, {
+        getElbowSegmentHandles,
+        resetElbowRoute,
         state,
         renderState,
         STUDIO_SURFACES,

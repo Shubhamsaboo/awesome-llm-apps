@@ -100,6 +100,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Excalidraw-grade hand-drawn look (100% offline):** Embedded `Excalifont` typography, crisp neutral ink labels, soft pastel fills, hachure textures, and smooth cubic S-curve connectors.
 - **Smart auto-layout & collision-free routing:** Automatically picks horizontal (`LR`) or vertical (`TB`) orientation to fit the viewport, prevents overlapping zones, and routes feedback/skip arrows cleanly around nodes.
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
+- **Elbow arrows that avoid blocks:** Elbow arrows add bends to route around rectangles, ellipses, diamonds, and sticky notes. Drag a segment handle to adjust the route. Use **Reset route** in the arrow toolbar or properties panel to restore automatic routing. Manual endpoint attachments stay fixed, and saved diagrams retain manual route adjustments.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
 - **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
 - **Warm white & dark black canvas + rich export:** Switch between warm white and dark black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
@@ -140,7 +141,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 excaliflow/
 ├── index.html                        Single-file ExcaliFlow engine (shared by standalone + MCP App)
 ├── server.js                         Zero-dependency local server + optional Gemini /api/suggest-next
-├── verify.js                         Standalone automated verification suite (12/12 checks)
+├── verify.js                         Standalone automated verification suite (13 suites)
 ├── package.json                      Standalone scripts (`npm start`, `npm test`)
 ├── README.md
 └── mcp-app/
@@ -172,7 +173,7 @@ excaliflow/
 Run both verification suites after making changes:
 
 ```sh
-# From advanced_llm_apps/excaliflow/ — standalone studio checks (12 suites)
+# From advanced_llm_apps/excaliflow/ — standalone studio checks (13 suites)
 npm test
 
 # Rebuild MCP bundle + run MCP protocol, layout geometry & regression checks
