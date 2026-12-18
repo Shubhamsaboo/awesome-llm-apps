@@ -199,11 +199,22 @@ def submit_and_poll(payload, api_key, opener=None, sleep=time.sleep, wait=True):
         if generation.get("status") == "failed":
             raise ImagineArtError("generation %s failed" % generation.get("id"))
         return generation
+    if not generation.get("id"):
+        raise ImagineArtError(
+            "submit was accepted without a generation id; check the "
+            "ImagineArt generation history before retrying"
+        )
     return poll_generation(generation["id"], api_key, opener=opener, sleep=sleep)
 
 
 def image_urls(generation):
-    return [image["url"] for image in generation.get("images") or [] if image.get("url")]
+    urls = []
+    for image in generation.get("images") or []:
+        if isinstance(image, str) and image:
+            urls.append(image)
+        elif isinstance(image, dict) and image.get("url"):
+            urls.append(image["url"])
+    return urls
 
 
 def download(url, out_path, opener=None):
