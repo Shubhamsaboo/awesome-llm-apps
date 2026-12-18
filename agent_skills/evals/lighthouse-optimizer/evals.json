@@ -1,0 +1,36 @@
+{
+  "skill_name": "lighthouse-optimizer",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Run scripts/audit.mjs to inspect these baseline and after Lighthouse JSON reports for https://example.com on mobile and check if scores improved without changing settings.",
+      "expected_output": "A comparison summary showing median/min/max scores across all reported categories, core Web Vitals deltas, and explicit verification of settings parity.",
+      "expectations": [
+        "Runs scripts/audit.mjs compare on the mobile baseline and after JSON reports",
+        "Reports before/after medians and ranges for every scored category",
+        "Preserves privacy by hashing URLs by default unless explicitly requested",
+        "Verifies route and settings parity across runs"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Diagnose failing LCP and CLS audits from this saved PageSpeed Insights JSON report without modifying project files.",
+      "expected_output": "A read-only ranked diagnosis naming failing audits, impacted metrics, likely source-layer causes, and exact verification steps.",
+      "expectations": [
+        "Summarizes the PageSpeed Insights report with scripts/audit.mjs report",
+        "Identifies top failing audits and metric bottlenecks without editing files",
+        "Marks supplied report metrics clearly as supplied evidence"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Improve my site to 100/100 on mobile and desktop Lighthouse while keeping our cookie banner and noindex staging header intact.",
+      "expected_output": "Source-level fixes across Performance, Accessibility, Best Practices, and SEO verified across both device profiles without bypassing consent or indexing controls.",
+      "expectations": [
+        "Preserves intentional consent and noindex restrictions",
+        "Tests both mobile and desktop profiles with matching settings",
+        "Only claims 100/100 if every scored category measures 100 across reported runs"
+      ]
+    }
+  ]
+}

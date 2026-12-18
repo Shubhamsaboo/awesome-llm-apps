@@ -54,6 +54,19 @@
       "evals_dir": "agent_skills/evals/first-reader"
     },
     {
+      "name": "lighthouse-optimizer",
+      "path": "agent_skills/lighthouse-optimizer",
+      "description": "Audit and improve Google Lighthouse and PageSpeed Insights scores on mobile and desktop across Performance, Accessibility, Best Practices, and SEO. Use when asked to reach 100/100, optimize Core Web Vitals (LCP, INP, CLS), fix failing Lighthouse audits, or diagnose score regressions from source code, a URL, or saved reports. Not for non-web CLI benchmarks or backend profiling.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Mohamed Alaa El-Din",
+        "version": "1.0.0",
+        "source": "https://github.com/M-Alaa-Shanwani/lighthouse-optimizer"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/lighthouse-optimizer",
+      "evals_dir": "agent_skills/evals/lighthouse-optimizer"
+    },
+    {
       "name": "notary",
       "path": "agent_skills/notary",
       "description": "Makes every number in a report traceable. Before stating results, metrics, counts, timings or any other figure, the agent writes a receipt for each one (the file and exact quote, the logged command output, the calculation, or the user's words) and a checker verifies them against the real files and tool output. Unmeasured values are written N/A, never 0. Use when reporting experiment results, benchmarks, metrics, data analysis, test counts, costs or any summary full of numbers, and when the user says \"notary\", \"receipts\", \"show your sources\", \"where does this number come from\", \"don't make up numbers\".",

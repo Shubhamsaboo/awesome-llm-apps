@@ -1,0 +1,42 @@
+{
+  "skill": "lighthouse-optimizer",
+  "purpose": "Trigger behavior spec. CI checks that positive prompts match the skill description more strongly than near-misses.",
+  "cases": [
+    {
+      "id": "lighthouse-100-mobile-desktop",
+      "prompt": "audit Google Lighthouse performance and accessibility scores on mobile and desktop to reach 100/100",
+      "should_trigger": true,
+      "assert": "Audits all Lighthouse categories and implements source-level fixes verified across mobile and desktop."
+    },
+    {
+      "id": "pagespeed-cwv-regression",
+      "prompt": "diagnose a Core Web Vitals regression and failing PageSpeed Insights SEO audits from reports",
+      "should_trigger": true,
+      "assert": "Analyzes PageSpeed Insights JSON reports and ranks failing audits and CWV bottlenecks."
+    },
+    {
+      "id": "fix-failing-lighthouse-audits",
+      "prompt": "fix failing Lighthouse Best Practices audits and improve LCP, INP, and CLS on our web URL",
+      "should_trigger": true,
+      "assert": "Measures baseline Lighthouse runs, applies root-cause fixes, and compares after runs."
+    },
+    {
+      "id": "near-miss-dependencies",
+      "prompt": "check package.json and requirements.txt dependencies for yanked PyPI releases",
+      "should_trigger": false,
+      "assert": "Routes to dependency auditing rather than Lighthouse web audits."
+    },
+    {
+      "id": "near-miss-git-history",
+      "prompt": "explain why this function exists from git commit history",
+      "should_trigger": false,
+      "assert": "Routes to commit archaeology rather than Lighthouse auditing."
+    },
+    {
+      "id": "near-miss-backend-cpu",
+      "prompt": "profile Python backend database query latency in pytest without a web browser",
+      "should_trigger": false,
+      "assert": "Does not trigger for backend-only CLI/database profiling."
+    }
+  ]
+}
