@@ -93,6 +93,19 @@
       "evals_dir": "agent_skills/evals/scope-creep-detector"
     },
     {
+      "name": "shift-brief",
+      "path": "agent_skills/shift-brief",
+      "description": "Packages a local sub-task for a collaborator (usually someone who also works with an AI coding agent) as a self-contained bundle. Traces every file the task needs, sanitizes secrets and absolute paths, writes BRIEF.md and START_HERE.md with acceptance criteria as runnable commands plus a paste-ready prompt for the receiver's agent, then has a fresh agent cold-start from the bundle alone and fixes whatever it got stuck on before anything is sent. Use when the user wants to delegate, hand off or assign part of their work to another person, labmate, student or coauthor, e.g. \"hand this to my labmate\", \"package this task for X\", \"write a task brief\", \"delegate this\". Not for continuing the user's own work in a new session.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "ruijiezh67",
+        "version": "0.2.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/shift-brief",
+      "evals_dir": "agent_skills/evals/shift-brief"
+    },
+    {
       "name": "thinking-out-loud",
       "path": "agent_skills/thinking-out-loud",
       "description": "A contract for what the agent does when a long, messy, stream-of-consciousness ramble arrives (usually voice dictation): act on nothing until the echo brief is approved. The echo audits the entire transfer, mission, locked decisions and constraints, open questions, flips and parked tangents, with the model's inferences and guesses quarantined away from the user's own phrasing, so the user verifies what the model believes, not just what it doubts. Use when the user says \"let me think out loud\" or wants to ramble a bit before building anything, when a message opens with a speech-to-text preamble like \"switching to voice, sorry for typos\", when input is a long weakly punctuated stream with restarts and mid-message reversals (\"actually no, wait, scrap that idea entirely\"), or when the user asks to be interviewed about a fuzzy half-formed idea. Includes an optional capture mode for rambles spread across several messages and an optional targeted interview.",

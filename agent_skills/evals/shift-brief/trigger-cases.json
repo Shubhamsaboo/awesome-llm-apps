@@ -1,0 +1,18 @@
+{
+  "skill": "shift-brief",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {"id": "hand-to-labmate", "prompt": "hand this sub-task to my labmate so their agent can pick it up", "should_trigger": true,
+     "assert": "Builds a bundle with START_HERE.md, BRIEF.md and MANIFEST.md, runs check_bundle.py and a cold-start test before anything is sent."},
+    {"id": "package-for-student", "prompt": "package this task for my student, she works with Claude Code too", "should_trigger": true,
+     "assert": "Traces the files the task needs and lists large data as manifest-only instead of copying it."},
+    {"id": "delegate-brief", "prompt": "write a task brief to delegate the eval rerun to a coauthor", "should_trigger": true,
+     "assert": "Acceptance criteria are commands with expected output, not prose."},
+    {"id": "near-miss-own-handover", "prompt": "save my session context so I can continue tomorrow in a new session", "should_trigger": false,
+     "assert": "Does not trigger for continuing the user's own work."},
+    {"id": "near-miss-pr-summary", "prompt": "summarize this pull request for the reviewers", "should_trigger": false,
+     "assert": "Does not trigger for PR summaries."},
+    {"id": "near-miss-readme", "prompt": "write a README for this repo", "should_trigger": false,
+     "assert": "Does not trigger for general documentation."}
+  ]
+}
