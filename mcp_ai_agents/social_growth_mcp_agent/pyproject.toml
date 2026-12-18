@@ -1,0 +1,34 @@
+[project]
+name = "social-growth-mcp-agent"
+version = "0.1.0"
+description = "Social and Paid Ads Growth MCP Agent connecting to Streamable HTTP MCP servers with OAuth 2.1 PKCE and Draft-and-Confirm write safety"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11,<3.14"
+dependencies = [
+    "httpx>=0.28.1,<1",
+    "openai>=1.68.0,<3",
+    "python-dotenv>=1.1.0,<2",
+    "streamlit>=1.45.0,<2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0,<9",
+]
+
+[project.scripts]
+social-growth-mcp-agent = "social_growth_mcp_agent.cli:main"
+
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["social_growth_mcp_agent"]
+
+[tool.setuptools.package-dir]
+"social_growth_mcp_agent" = "src/social_growth_mcp_agent"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
