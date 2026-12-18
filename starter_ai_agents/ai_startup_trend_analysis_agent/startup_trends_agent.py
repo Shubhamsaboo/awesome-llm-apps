@@ -1,9 +1,13 @@
+import os
+
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.tools.duckduckgo import DuckDuckGoTools
 from agno.models.google import Gemini
 from agno.tools.newspaper4k import Newspaper4kTools
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
 # Setting up Streamlit app
 st.title("AI Startup Trend Analysis Agent 📈")
@@ -19,7 +23,7 @@ if st.button("Generate Analysis"):
         with st.spinner("Processing your request..."):
             try:
                 # Initialize Gemini model
-                gemini_model = Gemini(id="gemini-2.5-flash", api_key=google_api_key)
+                gemini_model = Gemini(id=GEMINI_MODEL, api_key=google_api_key)
 
                 # Define News Collector Agent - DuckDuckGoTools enables an Agent to search the web for information.
                 search_tool = DuckDuckGoTools()
