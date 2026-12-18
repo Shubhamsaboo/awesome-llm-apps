@@ -67,6 +67,15 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
+          - name: social-growth-mcp-agent
+            working_dir: mcp_ai_agents/social_growth_mcp_agent
+            python_version: "3.12"
+            installer: uv
+            cache_file: mcp_ai_agents/social_growth_mcp_agent/uv.lock
+            extra_deps: ""
+            pythonpath: "."
+            command: uv run --frozen --python 3.12 pytest tests -v
+
           - name: insurance-claim-live-agent-py
             working_dir: voice_ai_agents/insurance_claim_live_agent_team
             python_version: "3.11"
