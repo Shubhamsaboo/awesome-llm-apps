@@ -41,6 +41,9 @@ class GeminiEmbedder(Embeddings):
 # Constants
 COLLECTION_NAME = "gemini-thinking-agent-agno"
 
+# Gemini model for all agents (override with the GEMINI_MODEL env var)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
 
 # Streamlit App Initialization
 st.title("🤔 Agentic RAG with Gemini Thinking and Agno")
@@ -234,7 +237,7 @@ def get_query_rewriter_agent() -> Agent:
     """Initialize a query rewriting agent."""
     return Agent(
         name="Query Rewriter",
-        model=Gemini(id="gemini-exp-1206"),
+        model=Gemini(id=GEMINI_MODEL),
         instructions="""You are an expert at reformulating questions to be more precise and detailed. 
         Your task is to:
         1. Analyze the user's question
@@ -259,7 +262,7 @@ def get_web_search_agent() -> Agent:
     """Initialize a web search agent."""
     return Agent(
         name="Web Search Agent",
-        model=Gemini(id="gemini-exp-1206"),
+        model=Gemini(id=GEMINI_MODEL),
         tools=[ExaTools(
             api_key=st.session_state.exa_api_key,
             include_domains=search_domains,
@@ -279,7 +282,7 @@ def get_rag_agent() -> Agent:
     """Initialize the main RAG agent."""
     return Agent(
         name="Gemini RAG Agent",
-        model=Gemini(id="gemini-2.0-flash-thinking-exp-01-21"),
+        model=Gemini(id=GEMINI_MODEL),
         instructions="""You are an Intelligent Agent specializing in providing accurate answers.
         
         When given context from documents:

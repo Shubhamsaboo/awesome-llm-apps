@@ -17,6 +17,20 @@ from utils import (
     show_agent_status,
 )
 
+# Gemini models offered in the player menus (override with env vars)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_PRO_MODEL = os.getenv("GEMINI_PRO_MODEL", "gemini-3.1-pro-preview")
+
+MODEL_OPTIONS = {
+    "gpt-4o": "openai:gpt-4o",
+    "gpt-5.6-sol": "openai:gpt-5.6-sol",
+    "claude-sonnet-5.5": "anthropic:claude-sonnet-5-5",
+    "claude-sonnet-5.5-thinking": "anthropic:claude-sonnet-5-5-thinking",
+    "gemini-flash": f"google:{GEMINI_MODEL}",
+    "gemini-pro": f"google:{GEMINI_PRO_MODEL}",
+    "llama-3.3": "groq:llama-3.3-70b-versatile",
+}
+
 nest_asyncio.apply()
 
 # Page configuration
@@ -63,15 +77,7 @@ def main():
 
     with st.sidebar:
         st.markdown("### Game Controls")
-        model_options = {
-            "gpt-4o": "openai:gpt-4o",
-            "gpt-5.6-sol": "openai:gpt-5.6-sol",
-            "claude-sonnet-5.5": "anthropic:claude-sonnet-5-5",
-            "claude-sonnet-5.5-thinking": "anthropic:claude-sonnet-5-5-thinking",
-            "gemini-flash": "google:gemini-2.0-flash",
-            "gemini-pro": "google:gemini-2.0-pro-exp-02-05",
-            "llama-3.3": "groq:llama-3.3-70b-versatile",
-        }
+        model_options = MODEL_OPTIONS
         ################################################################
         # Model selection
         ################################################################

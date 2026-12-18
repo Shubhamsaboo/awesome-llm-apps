@@ -1,6 +1,8 @@
 # 🤔 Agentic RAG with Gemini Flash Thinking
 
-A RAG Agentic system built with the new Gemini 2.0 Flash Thinking model and gemini-exp-1206, Qdrant for vector storage, and Agno for agent orchestration. This application features intelligent query rewriting, document processing, and web search fallback capabilities to provide comprehensive AI-powered responses.
+A RAG Agentic system built with Gemini 3.6 Flash (reasoning is built into current Flash models), Qdrant for vector storage, and Agno for agent orchestration. This application features intelligent query rewriting, document processing, and web search fallback capabilities to provide comprehensive AI-powered responses.
+
+The Gemini model defaults to `gemini-3.6-flash` and can be overridden with the `GEMINI_MODEL` environment variable.
 
 ## Features
 
@@ -25,7 +27,7 @@ A RAG Agentic system built with the new Gemini 2.0 Flash Thinking model and gemi
   - Query reformulation agent
 
 - **Model Specific Features**
-  - Gemini Thinking 2.0 Flash for chat and reasoning
+  - Gemini 3.6 Flash for chat and reasoning (override with `GEMINI_MODEL`)
   - Gemini Embedding model for vector embeddings
   - Agno Agent framework for orchestration
   - Streamlit-based interactive interface

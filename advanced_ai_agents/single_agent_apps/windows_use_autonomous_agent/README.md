@@ -48,13 +48,17 @@ pip install windows-use
 
 ```python
 # main.py
+import os
+
 from langchain_google_genai import ChatGoogleGenerativeAI
 from windows_use.agent import Agent
 from dotenv import load_dotenv
 
 load_dotenv()
 
-llm=ChatGoogleGenerativeAI(model='gemini-2.0-flash')
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+
+llm=ChatGoogleGenerativeAI(model=GEMINI_MODEL)
 agent = Agent(llm=llm,use_vision=True)
 query=input("Enter your query: ")
 agent_result=agent.invoke(query=query)
