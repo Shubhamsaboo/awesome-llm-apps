@@ -4,6 +4,7 @@ from agno.run.agent import RunOutput
 from agno.tools.serpapi import SerpApiTools
 import streamlit as st
 from agno.models.openai import OpenAIChat
+from planning import generate_financial_plan
 
 # Set up the Streamlit app
 st.title("AI Personal Finance Planner 💰")
@@ -63,6 +64,10 @@ if openai_api_key and serp_api_key:
 
     if st.button("Generate Financial Plan"):
         with st.spinner("Processing..."):
-            # Get the response from the assistant
-            response: RunOutput = planner.run(f"Financial goals: {financial_goals}, Current situation: {current_situation}", stream=False)
-            st.write(response.content)
+            try:
+                response: RunOutput = generate_financial_plan(
+                    researcher, planner, financial_goals, current_situation
+                )
+                st.write(response.content)
+            except (ValueError, RuntimeError) as error:
+                st.error(str(error))
