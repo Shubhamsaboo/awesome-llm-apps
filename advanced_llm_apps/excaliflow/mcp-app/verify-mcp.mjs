@@ -64,7 +64,7 @@ async function run() {
       ],
       edges: [
         { from: 'n1', to: 'n2' },
-        { from: 'n2', to: 'n3' }
+        { from: 'n2', to: 'n3', label: 'routed' }
       ],
       zones: [
         { id: 'z1', label: 'Runtime Layer', nodeIds: ['n2', 'n3'], color: '#7928ca' }
@@ -79,7 +79,10 @@ async function run() {
   const n2 = scDraw.diagram.elements.find(e => e.id === 'n2');
   const n3 = scDraw.diagram.elements.find(e => e.id === 'n3');
   assert(n1.x < n2.x && n2.x < n3.x, 'Auto-layout must arrange nodes left-to-right by depth');
-  console.log('[PASS] 4. draw_diagram auto-layout, zones & animated draw-in verified');
+  const drawnArrows = scDraw.diagram.elements.filter(e => e.type === 'arrow');
+  assert.strictEqual(drawnArrows.find(e => e.endBinding.elementId === 'n3').label, 'routed', 'Edge labels must reach the arrow');
+  assert.strictEqual(drawnArrows.find(e => e.endBinding.elementId === 'n2').label, '', 'Unlabeled edges stay unlabeled');
+  console.log('[PASS] 4. draw_diagram auto-layout, zones, edge labels & animated draw-in verified');
 
   // 5. Verify patch_diagram & pulse_flow live updates
   const patched = await client.callTool({
