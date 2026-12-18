@@ -103,6 +103,7 @@ streamlit run travel_agent.py
 *   [🪡 Needle - A New Way to Find](advanced_llm_apps/needle/) - Search webpages by meaning and highlight the strongest source sentence, using a Chrome extension powered by TypeSafe Jev
 *   [🌀 Ripple - Change One Thing, Find What Else Needs to Change](advanced_llm_apps/ripple/) - Find related inconsistencies and suggested fixes as you edit a Google Doc, using TypeSafe Jev and Gemini
 *   [📺 Take Back Your TV](advanced_llm_apps/take-back-your-tv/) - Give a coding agent one file and it swaps your smart TV's ad-filled home screen for your own photos
+*   [🖥️ Gold VM Manager](https://github.com/wbw20000/gold-vm-manager) <sub>↗ external</sub> - Free open-source macOS VM manager for Apple Silicon: isolated VM sandboxes for Claude Code and other coding agents, one-click templates, instant rebuilds
 
 ### 🌱 Starter AI Agents
 
