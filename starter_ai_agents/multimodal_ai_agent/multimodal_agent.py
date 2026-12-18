@@ -3,9 +3,12 @@ from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.models.google import Gemini
 from agno.media import Video
+import os
 import time
 from pathlib import Path
 import tempfile
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
 
 st.set_page_config(
     page_title="Multimodal AI Agent",
@@ -29,7 +32,7 @@ with st.sidebar:
 def initialize_agent(api_key):
     return Agent(
         name="Multimodal Analyst",
-        model=Gemini(id="gemini-2.5-flash", api_key=api_key),
+        model=Gemini(id=GEMINI_MODEL, api_key=api_key),
         markdown=True,
     )
 
