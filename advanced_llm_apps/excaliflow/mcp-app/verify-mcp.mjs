@@ -534,6 +534,64 @@ async function run() {
   assert(!blankDraw.isError && Array.isArray(blankDraw.structuredContent.diagram.elements), 'draw_diagram with empty nodes[] must cleanly create a blank canvas');
   console.log('[PASS] 11. Single-window draw/patch+pulse & messy cross-LLM prompt resilience (aliases, passthrough, fuzzy node matching, relayout, surface patch, blank canvas) verified');
 
+  // 12. Sequence diagrams and the black-and-white palette
+  const seq = await client.callTool({
+    name: 'draw_diagram',
+    arguments: {
+      title: 'Appeal with human fallback',
+      participants: [
+        { id: 'creator', text: 'Creator', type: 'ellipse' },
+        { id: 'agent', text: 'LLM Agent' },
+        { id: 'ops', text: 'Ops Reviewer' }
+      ],
+      messages: [
+        { from: 'creator', to: 'agent', label: 'submit appeal' },
+        { from: 'agent', to: 'agent', label: 'check evidence' },
+        { from: 'agent', to: 'ops', label: 'low confidence' },
+        { from: 'ops', to: 'agent', label: 'decision + reason', reply: true },
+        { from: 'agent', to: 'creator', label: 'result', reply: true },
+        { from: 'agent', to: 'nobody', label: 'dropped' }
+      ]
+    }
+  });
+  assert(!seq.isError, 'Sequence draw_diagram must succeed');
+  const seqEls = seq.structuredContent.diagram.elements;
+  const heads = seqEls.filter(e => e.type !== 'arrow');
+  assert.strictEqual(heads.length, 3, 'One header box per participant');
+  assert(heads.every(h => h.y === heads[0].y && h.height === heads[0].height), 'Participant headers share one row and height');
+  assert(heads[0].x < heads[1].x && heads[1].x < heads[2].x, 'Participants are laid out left to right in order');
+  const lifes = seqEls.filter(e => e.id.startsWith('life_'));
+  assert.strictEqual(lifes.length, 3, 'One lifeline per participant');
+  assert(lifes.every(l => l.endArrowhead === null && l.strokeStyle === 'dashed' && l.flowEnabled === false), 'Lifelines are dashed plain lines without flow');
+  const msgs = seqEls.filter(e => e.id.startsWith('msg_'));
+  assert.strictEqual(msgs.length, 5, 'Messages to unknown participants are skipped');
+  assert(/unknown participant/.test(seq.content[0].text), 'Skipped messages are reported as warnings');
+  for (let i = 1; i < msgs.length; i++) assert(msgs[i].y > msgs[i - 1].y, 'Messages run top to bottom in order');
+  assert.deepStrictEqual(msgs.map(m => m.label), ['submit appeal', 'check evidence', 'low confidence', 'decision + reason', 'result'], 'Message labels reach the arrows');
+  assert.deepStrictEqual(msgs.map(m => m.strokeStyle), ['solid', 'solid', 'solid', 'dashed', 'dashed'], 'Replies are dashed');
+  assert(msgs[1].x === msgs[1].x2 && msgs[1].y2 > msgs[1].y && msgs[1].curveOffset !== 0, 'A self-call is drawn as a loop on its own lifeline');
+  const center = id => { const h = heads.find(n => n.id === id); return h.x + h.width / 2; };
+  assert.strictEqual(msgs[0].x, center('creator'));
+  assert.strictEqual(msgs[0].x2, center('agent'), 'Messages run between lifeline centers');
+  const lastMsgY = Math.max(...msgs.map(m => Math.max(m.y, m.y2)));
+  assert(lifes.every(l => l.y2 >= lastMsgY), 'Lifelines reach below the last message');
+  const labelRoom = (a, b) => Math.abs(center(b) - center(a));
+  assert(labelRoom('agent', 'ops') > 'low confidence'.length * 7, 'Columns leave room for message labels');
+
+  const mono = await client.callTool({
+    name: 'draw_diagram',
+    arguments: {
+      palette: 'mono',
+      nodes: [{ id: 'a', text: 'Start', type: 'ellipse', color: '#0070f3' }, { id: 'b', text: 'OK?', type: 'diamond', color: '#ef4444' }],
+      edges: [{ from: 'a', to: 'b', label: 'check' }],
+      zones: [{ id: 'z', label: 'Layer', nodeIds: ['a'] }]
+    }
+  });
+  assert(mono.structuredContent.diagram.elements.every(e => e.strokeColor === '#171717'), 'palette: mono inks every element in one color');
+  const monoSeq = await client.callTool({ name: 'draw_diagram', arguments: { palette: 'mono', participants: [{ id: 'x' }, { id: 'y' }], messages: [{ from: 'x', to: 'y', label: 'ping' }] } });
+  assert(monoSeq.structuredContent.diagram.elements.every(e => e.strokeColor === '#171717'), 'palette: mono applies to sequence diagrams too');
+  console.log('[PASS] 12. Sequence diagrams (headers, lifelines, ordered messages, self-call loops, dashed replies) and black-and-white palette verified');
+
   await client.close();
   fs.rmSync(tmpDataDir, { recursive: true, force: true });
   console.log('\nALL EXCALIFLOW MCP APP CHECKS PASSED SUCCESSFULLY!');
