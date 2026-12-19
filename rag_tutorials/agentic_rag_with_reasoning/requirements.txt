@@ -2,4 +2,5 @@ streamlit
 agno>=2.2.10
 lancedb
 openai
+google-genai>=1.52.0
 python-dotenv

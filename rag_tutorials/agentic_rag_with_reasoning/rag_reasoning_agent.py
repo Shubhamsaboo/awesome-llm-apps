@@ -11,6 +11,8 @@ import os
 # Load environment variables
 load_dotenv()
 
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+
 # Page configuration
 st.set_page_config(
     page_title="Agentic RAG with Reasoning", 
@@ -78,7 +80,7 @@ if google_key and openai_key:
         """Create an agent with reasoning capabilities"""
         return Agent(
             model=Gemini(
-                id="gemini-2.5-flash", 
+                id=GEMINI_MODEL,
                 api_key=google_key
             ),
             knowledge=_kb,
