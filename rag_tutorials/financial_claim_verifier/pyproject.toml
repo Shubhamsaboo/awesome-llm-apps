@@ -1,0 +1,12 @@
+[project]
+name = "financial-claim-verifier"
+version = "0.1.0"
+description = "Check structured financial answers against the cited PDF cells"
+requires-python = ">=3.11"
+dependencies = [
+    "pypdf==6.14.0",
+    "reportlab==4.4.10",
+]
+
+[tool.uv]
+package = false

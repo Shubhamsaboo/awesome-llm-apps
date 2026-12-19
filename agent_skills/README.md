@@ -20,6 +20,7 @@ Most "skills" on registries are text-only prompt dumps: advice the model already
 |---|---|
 | [🧠 advisor-orchestrator-worker](advisor-orchestrator-worker/) | Turns your agent into the orchestrator of a three-tier model team: cheap stateless workers in parallel, expensive advisor consulted only at commitment boundaries, verification gates between every step, all budgeted so a run can't burn a hole in your API bill |
 | [🏺 commit-archaeologist](commit-archaeologist/) | Reconstructs why a file or code region exists from local git history, including its introducing commit, later edits, repeated companion files, current authorship, and intent clues |
+| [🔤 arabic-text-doctor](arabic-text-doctor/) | Checks Arabic text in Markdown, text, and HTML for hidden encoding and typography problems (PDF presentation forms, Persian lookalike letters, tatweel, zero-width and bidi controls, mixed digits, Latin punctuation, glued Latin words) and applies only mechanical fixes, never changing wording |
 | [🩺 dependency-doctor](dependency-doctor/) | Autopsies a dependency manifest for standard-library shadowing pins, obsolete backports, unpinned entries, duplicate or conflicting constraints, and opt-in yanked PyPI releases |
 | [👁️ first-reader](first-reader/) | Simulates real readers going through your draft and reports where they lose interest, where they stop reading, and what they remember afterward, without rewriting a word |
 | [🎨 imagineart-image](imagineart-image/) | Generates, edits, and upscales images through the ImagineArt API from a prompt or an image URL, with a dry run before anything spends credits and the result downloaded before its signed URL expires |
@@ -27,6 +28,7 @@ Most "skills" on registries are text-only prompt dumps: advice the model already
 | [🪦 project-graveyard](project-graveyard/) | Scans your machine for dead side projects, autopsies why each one died from its git history (deploy fear, payments wall, killed by a newer project), shows your personal death patterns, and resurrects the one with a pulse, then tracks relapses on every resurrection it prescribes |
 | [🔭 scope-creep-detector](scope-creep-detector/) | Checks a diff against its stated intent, flags unrelated files and scope signals, and recommends what to keep, split, or justify |
 | [♾️ self-improving-agent-skills](self-improving-agent-skills/) | Automatically optimizes agent skills using Gemini and ADK |
+| [📨 shift-brief](shift-brief/) | Packages a sub-task for a labmate or coauthor as a bundle their agent can start from alone: traces the files it needs, strips secrets and machine paths, writes acceptance criteria as commands, then `check_bundle.py` and a fresh agent with only the bundle find what is missing before anything is sent |
 | [🎙️ thinking-out-loud](thinking-out-loud/) | Audit what your agent heard before it acts: on any voice ramble it echoes back a scannable brief with its own guesses quarantined and your reversals flagged, because follow-up questions only verify what the model doubts, while the echo verifies what it believes |
 
 More coming, released one at a time.

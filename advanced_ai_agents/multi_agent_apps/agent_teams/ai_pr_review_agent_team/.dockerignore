@@ -1,0 +1,5 @@
+.venv
+.env
+*.db
+*.log
+__pycache__

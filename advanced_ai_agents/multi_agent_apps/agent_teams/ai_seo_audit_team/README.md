@@ -3,7 +3,7 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-seo-audit-team-with-gemini) and learn how to build this AI SEO Audit Team from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-The **AI SEO Audit Team** is an autonomous, multi-agent workflow built with Google ADK. It takes a webpage URL, crawls the live page, researches real-time SERP competition, and produces a polished, prioritized SEO optimization report. The app uses **Firecrawl via MCP (Model Context Protocol)** for accurate page scraping and Google's Gemini 2.5 Flash for analysis and reporting.
+The **AI SEO Audit Team** is an autonomous, multi-agent workflow built with Google ADK. It takes a webpage URL, crawls the live page, researches real-time SERP competition, and produces a polished, prioritized SEO optimization report. The app uses **Firecrawl via MCP (Model Context Protocol)** for accurate page scraping and Google's Gemini 3.5 Flash-Lite for analysis and reporting.
 
 ## Features
 
@@ -50,6 +50,7 @@ pip install -r requirements.txt
 You will need valid API keys:
 
 - `GOOGLE_API_KEY` – Gemini (Google AI Studio) for LLM + Google Search
+- `GEMINI_MODEL` – Optional Gemini model override (defaults to `gemini-3.5-flash-lite`)
 - `FIRECRAWL_API_KEY` – Firecrawl MCP server ([get one here](https://firecrawl.dev/app/api-keys))
 
 Set your environment variables (e.g., add to your shell profile or `export` in your terminal):

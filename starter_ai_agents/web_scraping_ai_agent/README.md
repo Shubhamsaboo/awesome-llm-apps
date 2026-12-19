@@ -3,25 +3,12 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-a-web-scraping-ai-agent-with-llama-3-2-running-locally) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-AI-powered web scraping using **ScrapeGraphAI** - extract structured data from websites using natural language prompts. This agent runs locally with the open-source `scrapegraphai` library.
+Use **ScrapeGraphAI** to extract structured data from a website with a natural language prompt. Both Streamlit apps fetch the website from your machine. Choose where the model runs:
 
----
-
-## 📁 What's Inside
-
-**Files**: `ai_scrapper.py`, `local_ai_scrapper.py`
-
-Use the open-source ScrapeGraphAI library that runs on your local machine.
-
-**✅ Pros:**
-- Free to use (no API costs)
-- Full control over execution
-- Privacy-friendly (all data stays local)
-
-**❌ Cons:**
-- Requires local installation and dependencies
-- Limited by your hardware
-- Need to manage updates
+| App | Model | What you need |
+| --- | --- | --- |
+| `local_ai_scrapper.py` | Ollama on your machine | Ollama and the two models below |
+| `ai_scrapper.py` | OpenAI's API | An OpenAI API key. The app sends the prompt and page content to the hosted model. |
 
 ---
 
@@ -33,24 +20,33 @@ git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
 cd awesome-llm-apps/starter_ai_agents/web_scraping_ai_agent
 ```
 
-2. **Install dependencies**
+2. **Install the app and browser dependencies** in a Python virtual environment:
+
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m playwright install chromium
 ```
 
-3. **Get your OpenAI API Key**
-- Sign up for an [OpenAI account](https://platform.openai.com/)
-- Obtain your API key
-- Optional: set `OPENAI_MODEL` to change the first model in the picker (default: `gpt-6.2-sol`, which replaces `gpt-5` after its Dec 11, 2026 shutdown)
+3. **Start one of the two apps.**
+
+**Local Ollama models.** Install [Ollama](https://ollama.com/download) and start it on `localhost:11434` (with `ollama serve` if it is not already running). Download the chat and embedding models, then launch the local app:
+
+```bash
+ollama pull llama3.2
+ollama pull nomic-embed-text
+python -m streamlit run local_ai_scrapper.py
+```
+
+**OpenAI-hosted models.** Start the hosted-model app and enter your OpenAI API key in its password field:
+
+```bash
+python -m streamlit run ai_scrapper.py
+```
+
+The model picker offers GPT-6.2 Sol by default and GPT-4o as an alternative. GPT-6.2 Sol replaces GPT-5 after its shutdown on December 11, 2026. To change the first choice, set `OPENAI_MODEL` before starting the app:
+
 ```bash
 export OPENAI_MODEL="gpt-6.2-sol"
-```
-
-4. **Run the Streamlit App**
-```bash
-streamlit run ai_scrapper.py
-# Or for local models:
-streamlit run local_ai_scrapper.py
 ```
 
 ---
@@ -85,11 +81,9 @@ prompt = "Find company names, emails, and phone numbers"
 
 ## 🔧 How It Works
 
-1. You provide your OpenAI API key
-2. Select the model (GPT-6.2 Sol or GPT-4o, or run `local_ai_scrapper.py` for local models)
-3. Enter the URL and extraction prompt
-4. The app uses ScrapeGraphAI to scrape and extract data locally
-5. Results are displayed in the app
+1. Enter the website URL and describe the information you want.
+2. Select **Scrape**. ScrapeGraphAI fetches the page and uses the selected app's model to extract the requested information.
+3. Read the result in the Streamlit app.
 
 ---
 

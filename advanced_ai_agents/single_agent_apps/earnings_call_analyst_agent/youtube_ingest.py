@@ -135,7 +135,10 @@ def fetch_transcript(video_id: str) -> list[TranscriptSegment]:
 
 def load_transcript(video_id: str) -> tuple[list[TranscriptSegment], str]:
     try:
-        return fetch_transcript(video_id), "youtube_captions"
+        segments = fetch_transcript(video_id)
+        if not segments:
+            raise RuntimeError("YouTube captions contained no transcript segments.")
+        return segments, "youtube_captions"
     except Exception as captions_error:
         try:
             return transcribe_audio_with_adk(video_id), "adk_audio"

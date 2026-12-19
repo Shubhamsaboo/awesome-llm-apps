@@ -1,10 +1,10 @@
 ## 🧬 Multimodal AI Agent
 
-A Streamlit application that combines video analysis and web search capabilities using Google's Gemini 2.5 model. This agent can analyze uploaded videos and answer questions by combining visual understanding with web-search.
+A Streamlit application that uses Gemini 3.5 Flash-Lite for video analysis and Gemini 3.8 Flash for the reasoning app. This agent can analyze uploaded videos and answer questions by combining visual understanding with web-search.
 
 ### Features
 
-- Video analysis using Gemini 2.5 Flash/Pro
+- Video analysis using Gemini 3.5 Flash-Lite and multimodal reasoning using Gemini 3.8 Flash
 - Web research integration via DuckDuckGo
 - Support for multiple video formats (MP4, MOV, AVI)
 - Real-time video processing
@@ -31,6 +31,12 @@ pip install -r requirements.txt
 
 ```bash
 GOOGLE_API_KEY=your_api_key_here
+```
+
+`multimodal_agent.py` defaults to `gemini-3.5-flash-lite`, while `multimodal_reasoning_agent.py` defaults to `gemini-3.8-flash`. `GEMINI_MODEL` overrides the model of whichever script you run:
+
+```bash
+export GEMINI_MODEL=your_model_id_here
 ```
 
 5. Run the Streamlit App

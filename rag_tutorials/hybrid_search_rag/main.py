@@ -143,8 +143,10 @@ def main():
                     st.session_state[key] = value
                 
                 st.session_state.my_config = initialize_config(openai_key=openai_key, anthropic_key=anthropic_key, cohere_key=cohere_key, db_url=db_url)
+                st.session_state.chat_history = []
+                st.session_state.documents_loaded = False
                 st.session_state.user_env = {"ANTHROPIC_API_KEY": anthropic_key}
-                st.success("Configuration saved successfully!")
+                st.success("Configuration saved. Conversation reset for this configuration.")
             except Exception as e:
                 st.error(f"Configuration error: {str(e)}")
 

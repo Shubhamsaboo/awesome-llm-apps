@@ -1,6 +1,6 @@
 # 🔍 Knowledge Graph RAG with Verifiable Citations
 
-A Streamlit application demonstrating how **Knowledge Graph-based Retrieval-Augmented Generation (RAG)** provides multi-hop reasoning with fully verifiable source attribution.
+A Streamlit application demonstrating how **Knowledge Graph-based Retrieval-Augmented Generation (RAG)** links answers to passages retrieved across multiple graph hops.
 
 ## 🎯 What Makes This Different?
 
@@ -12,14 +12,14 @@ Traditional vector-based RAG finds similar text chunks, but struggles with:
 **Knowledge Graph RAG** solves these by:
 1. **Building a structured graph** of entities and relationships from documents
 2. **Traversing connections** to find related information (multi-hop reasoning)
-3. **Tracking provenance** so every claim links back to its source
+3. **Tracking provenance** so readers can inspect cited passages
 
 ## ✨ Features
 
 | Feature | Description |
 |---------|-------------|
 | 🔗 **Multi-hop Reasoning** | Traverse entity relationships to answer complex questions |
-| 📚 **Verifiable Citations** | Every claim includes source document and text |
+| 📚 **Source Citations** | Inspect cited passages and see which references could not be resolved |
 | 🧠 **Reasoning Trace** | See exactly how the answer was derived |
 | 🏠 **Fully Local** | Uses Ollama for LLM, Neo4j for graph storage |
 
@@ -81,7 +81,9 @@ The LLM extracts:
 └─────────┘     └─────────────┘     └─────────────┘     └───────────┘
 ```
 
-### Step 3: Answer → Verified Citations
+### Step 3: Answer → Source Citations
+
+The app lists each distinct reference in order of first mention. If an answer cites only `[3]`, the source keeps its original label `[3]`. References outside the retrieved context are flagged. Check the passages yourself to assess whether they support the answer.
 
 ```
 ┌─────────────┐     ┌─────────────┐     ┌──────────────────┐
@@ -121,7 +123,7 @@ Extracted:
 Question: "Who developed GraphRAG and what organization are they from?"
 ```
 
-### 3. Get Verified Answer
+### 3. Inspect the Answer and Sources
 
 ```
 Answer: GraphRAG was developed by researchers at Microsoft Research [1], 

@@ -10,6 +10,15 @@ LLM app with RAG to chat with PDF in just 30 lines of Python Code. The app uses 
 - Upload a PDF document
 - Ask questions about the content of the PDF
 - Get accurate answers using RAG and the selected LLM
+- Reuse the current PDF index across questions in the OpenAI and Llama 3 demos,
+  avoiding repeated document parsing and embedding on Streamlit reruns.
+
+The automatic-upload demos keep one index per browser session. Changing the PDF
+contents or OpenAI key creates a fresh index; a failed upload does not replace the
+last successfully loaded document. The Llama 3.2 demo retains its manual **Add to
+Knowledge Base** button and supports adding documents to the same session. All
+three demos stage a complete, closed PDF file for ingestion and remove that
+temporary upload afterward, including when the loader fails.
 
 ### How to get Started?
 
@@ -34,4 +43,17 @@ streamlit run chat_pdf.py
 ```
 ### Interactive Application Demo
 https://github.com/Shubhamsaboo/awesome-llm-apps/assets/31396011/12bdfc11-c877-4fc7-9e70-63f21d2eb977
+
+### Offline regression tests
+
+From this directory, run:
+
+```bash
+python -m unittest test_pdf_session -v
+```
+
+These tests execute all three Streamlit entry points with real temporary files
+and mocked Streamlit/Embedchain boundaries. They cover index reuse, changed
+uploads and credentials, session isolation, ingestion failure and retry, complete
+file reads, and cleanup. They do not require API keys or a running Ollama service.
 

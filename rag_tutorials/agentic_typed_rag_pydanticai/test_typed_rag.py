@@ -90,6 +90,18 @@ class TypedRagTests(unittest.TestCase):
         self.assertGreater(relevant[0].score, 0.2)
         self.assertLess(unrelated[0].score, 0.2)
 
+    def test_local_store_retrieves_unicode_keywords(self):
+        store = self.make_store()
+        self.run_async(store.add_document("travel.txt", "لاہور پاکستان"))
+        self.run_async(store.add_document("menu.txt", "café"))
+        self.run_async(store.add_document("other.txt", "solar eclipse"))
+
+        for query, source in [("لاہور", "travel.txt"), ("CAFE\u0301", "menu.txt")]:
+            with self.subTest(query=query):
+                result = self.run_async(store.search(query, limit=1))[0]
+                self.assertEqual(source, result.chunk.source)
+                self.assertGreater(result.score, 0.2)
+
     def test_retrieve_evidence_reports_threshold_decision(self):
         store = self.make_store()
         self.run_async(

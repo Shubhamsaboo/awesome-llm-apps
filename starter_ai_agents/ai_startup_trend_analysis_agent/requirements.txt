@@ -3,3 +3,4 @@ streamlit==1.40.2
 ddgs
 newspaper4k==0.9.3.1
 lxml_html_clean==0.4.1
+google-genai>=1.52.0

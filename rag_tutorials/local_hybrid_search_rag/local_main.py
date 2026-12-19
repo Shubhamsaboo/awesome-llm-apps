@@ -165,7 +165,9 @@ def main():
                 }
                 
                 st.session_state.my_config = initialize_config(settings)
-                st.success("Configuration saved successfully!")
+                st.session_state.chat_history = []
+                st.session_state.documents_loaded = False
+                st.success("Configuration saved. Conversation reset for this configuration.")
                 
             except Exception as e:
                 st.error(f"Configuration error: {str(e)}")

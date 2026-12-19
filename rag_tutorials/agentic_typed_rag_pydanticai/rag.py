@@ -9,6 +9,7 @@ import math
 import os
 import re
 import socket
+import unicodedata
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Protocol, Sequence
@@ -181,7 +182,7 @@ def _stem(token: str) -> str:
 def _terms(text: str) -> list[str]:
     tokens = [
         _stem(token)
-        for token in re.findall(r"[a-z0-9]+", text.casefold())
+        for token in re.findall(r"[^\W_]+", unicodedata.normalize("NFC", text.casefold()))
         if token not in _STOP_WORDS
     ]
     bigrams = [f"{left}:{right}" for left, right in zip(tokens, tokens[1:])]
