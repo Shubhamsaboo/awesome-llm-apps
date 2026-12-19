@@ -45,16 +45,15 @@ class AgentTest(IsolatedAsyncioTestCase):
                 {"departure_date": "2030-06-03", "price": {"currency": "USD", "amount": 205}},
             ]
         )
-        segment = {
-            "departure_airport": "SFO",
-            "arrival_airport": "JFK",
-            "departure_time_local": "2030-06-03T11:00",
-        }
+        segments = [
+            {"departure_airport": "SFO", "arrival_airport": "ORD", "departure_time_local": "2030-06-03T08:00"},
+            {"departure_airport": "MDW", "arrival_airport": "JFK", "departure_time_local": "2030-06-03T20:00"},
+        ]
         fares = reply(
             itineraries=[
                 {
                     "price": {"amount": 227, "currency": "USD", "status": "unverified"},
-                    "legs": [{"segments": [segment]}],
+                    "legs": [{"segments": segments}],
                 }
             ]
         )
@@ -67,6 +66,7 @@ class AgentTest(IsolatedAsyncioTestCase):
         self.assertEqual(first.args[0], "search_cheapest_dates")
         self.assertEqual(second.args[0], "search_flights")
         self.assertEqual(second.args[1]["departure_date"], "2030-06-03")
+        self.assertIn("SFO → ORD, MDW → JFK", output)
         self.assertIn("USD 227.00 (unverified)", output)
 
     async def test_mismatched_currency_stops_after_calendar(self):

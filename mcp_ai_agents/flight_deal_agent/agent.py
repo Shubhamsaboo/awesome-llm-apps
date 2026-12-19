@@ -106,9 +106,7 @@ async def find_deal(trip: Trip, session: ClientSession) -> str:
         return f"No matching itinerary on {departure}. Other dates may still qualify."
     price = offer["price"]
     segments = offer["legs"][0]["segments"]
-    route = " → ".join(
-        [segments[0]["departure_airport"], *(s["arrival_airport"] for s in segments)]
-    )
+    route = ", ".join(f"{s['departure_airport']} → {s['arrival_airport']}" for s in segments)
     return (
         f"{route} departing {segments[0]['departure_time_local']} local, "
         f"USD {price['amount']:.2f} ({price['status']}). Recheck before booking."
