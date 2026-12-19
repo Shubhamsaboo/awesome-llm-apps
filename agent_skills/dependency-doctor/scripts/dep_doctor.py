@@ -28,6 +28,7 @@ PYTHON_MARKER_RE = re.compile(
     r"^python_(full_)?version\s*(==|!=|<=|>=|<|>)\s*['\"](\d+(?:\.\d+){1,2})['\"]$",
     re.IGNORECASE,
 )
+POETRY_PYTHON_RE = re.compile(r"^(==|!=|<=|>=|<|>|\^|~)?\s*(\d+(?:\.\d+){1,2})$")
 
 BACKPORTS = {
     "asyncio": "Python 3.4 and newer include asyncio in the standard library.",
@@ -123,6 +124,59 @@ def load_requirements(text):
     return entries
 
 
+def poetry_python_marker(constraint):
+    """Translate a Poetry ``python`` constraint to PEP 508 marker clauses."""
+    clauses = []
+    for part in constraint.split(","):
+        part = part.strip()
+        if not part or part == "*":
+            continue
+        match = POETRY_PYTHON_RE.match(part)
+        if not match:
+            # Kept as written, so marker_applies() leaves the entry active.
+            clauses.append("python %s" % part)
+            continue
+        operator, version = match.groups()
+        numbers = [int(number) for number in version.split(".")]
+        bounds = [(operator or "==", version)]
+        if operator in ("^", "~"):
+            upper = (
+                "%d.0" % (numbers[0] + 1)
+                if operator == "^"
+                else "%d.%d" % (numbers[0], numbers[1] + 1)
+            )
+            bounds = [(">=", version), ("<", upper)]
+        for comparison, bound in bounds:
+            variable = "python_full_version" if bound.count(".") == 2 else "python_version"
+            clauses.append("%s %s '%s'" % (variable, comparison, bound))
+    return " and ".join(clauses)
+
+
+def poetry_entry(name, value, line):
+    """Read one Poetry dependency, given as a version string or a table."""
+    marker = ""
+    if isinstance(value, dict):
+        # A git, url, path or file source identifies the package, as a PEP 508
+        # direct reference does.
+        spec = next(
+            (str(value[key]) for key in ("version", "git", "url", "path", "file") if key in value),
+            "",
+        )
+        marker = " and ".join(
+            clause
+            for clause in (
+                str(value.get("markers", "")).strip(),
+                poetry_python_marker(str(value.get("python", ""))),
+            )
+            if clause
+        )
+    else:
+        spec = value if isinstance(value, str) else ""
+    if re.match(r"^[0-9]+(?:\.[0-9A-Za-z-]+){0,3}$", spec):
+        spec = "==" + spec
+    return new_entry(name, spec, line, "python", marker)
+
+
 def load_pyproject(text):
     """Read PEP 621 and common Poetry dependency tables with tomllib."""
     try:
@@ -150,15 +204,10 @@ def load_pyproject(text):
     for name, value in poetry.items():
         if normalize_name(name) == "python":
             continue
-        if isinstance(value, str):
-            spec = value
-        elif isinstance(value, dict):
-            spec = str(value.get("version", ""))
-        else:
-            spec = ""
-        if re.match(r"^[0-9]+(?:\.[0-9A-Za-z-]+){0,3}$", spec):
-            spec = "==" + spec
-        entries.append(new_entry(name, spec, locate(name), "python"))
+        line = locate(name)
+        # A list holds one table per Python version or platform.
+        for item in value if isinstance(value, list) else [value]:
+            entries.append(poetry_entry(name, item, line))
     return entries
 
 
