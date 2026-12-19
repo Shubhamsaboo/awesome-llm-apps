@@ -54,7 +54,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-llm=ChatGoogleGenerativeAI(model='gemini-2.0-flash')
+llm=ChatGoogleGenerativeAI(model='gemini-3.6-flash')
 agent = Agent(llm=llm,use_vision=True)
 query=input("Enter your query: ")
 agent_result=agent.invoke(query=query)

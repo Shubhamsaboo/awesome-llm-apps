@@ -221,7 +221,7 @@ Artifacts: battle_card.html, comparison_chart.png
 | Property | Value |
 |----------|-------|
 | Model | `gemini-3-flash-preview` |
-| Tools | `generate_comparison_chart` (uses `gemini-2.0-flash-exp`) |
+| Tools | `generate_comparison_chart` (uses `gemini-3.6-flash`) |
 | Output Key | `chart_result` |
 
 **Infographic Features:**
