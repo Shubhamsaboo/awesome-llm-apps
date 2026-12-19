@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "assert": "Dry-runs the payload, then generates with imagineart-2.0 and downloads the result.",
+      "id": "generate-poster",
+      "prompt": "generate an image of a lighthouse poster for my talk",
+      "should_trigger": true
+    },
+    {
+      "assert": "Uses the edit command with the photo URL and keeps the subject unchanged in the prompt.",
+      "id": "edit-photo",
+      "prompt": "edit this photo and swap the background for a beach at sunset",
+      "should_trigger": true
+    },
+    {
+      "assert": "Uses the enhance command and states the scale before spending credits.",
+      "id": "upscale-image",
+      "prompt": "upscale and enhance this image so I can print it",
+      "should_trigger": true
+    },
+    {
+      "assert": "Generates with imagineart-2.0 instead of guessing another provider.",
+      "id": "imagineart-model",
+      "prompt": "make text to image artwork with the ImagineArt 2.0 model",
+      "should_trigger": true
+    },
+    {
+      "assert": "Does not trigger for local file compression.",
+      "id": "near-miss-compress",
+      "prompt": "compress this png file so it is smaller",
+      "should_trigger": false
+    },
+    {
+      "assert": "Does not trigger for local cropping or resizing.",
+      "id": "near-miss-crop",
+      "prompt": "crop the screenshot and resize it to 800 pixels wide",
+      "should_trigger": false
+    },
+    {
+      "assert": "Does not trigger for diagrams written as code.",
+      "id": "near-miss-diagram",
+      "prompt": "draw an architecture diagram in mermaid code",
+      "should_trigger": false
+    },
+    {
+      "assert": "Does not trigger for describing an existing image.",
+      "id": "near-miss-alt-text",
+      "prompt": "write alt text describing this image for accessibility",
+      "should_trigger": false
+    }
+  ],
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "skill": "imagineart-image"
+}

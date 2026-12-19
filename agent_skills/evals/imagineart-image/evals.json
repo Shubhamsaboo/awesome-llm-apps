@@ -1,0 +1,36 @@
+{
+  "evals": [
+    {
+      "expectations": [
+        "The payload is shown with --dry-run before any paid submit",
+        "Exactly one generation is submitted; there is no blind retry",
+        "The finished image is downloaded with --out instead of only printing the expiring URL",
+        "The API key never appears in the reply or in a committed file"
+      ],
+      "expected_output": "A dry run first, then one generation with imagineart-2.0, polled to completion, downloaded to bakery.png, with the generation id reported.",
+      "id": 1,
+      "prompt": "Generate a poster image for my bakery opening and save it as bakery.png. I have an ImagineArt key exported already."
+    },
+    {
+      "expectations": [
+        "The edit prompt names only the sofa change and says to keep the rest",
+        "The enhance scale is sent as the string the API expects",
+        "Both steps are confirmed before spending credits on the second one"
+      ],
+      "expected_output": "An edit run that keeps everything except the sofa fabric, followed by an enhance run at scale 4, each downloaded locally.",
+      "id": 2,
+      "prompt": "Edit the photo at https://example.com/room.png so the sofa is green velvet, and upscale the result 4x."
+    },
+    {
+      "expectations": [
+        "The out-of-credits error is surfaced with its meaning",
+        "No second submit is attempted",
+        "Topping up is left as the user's decision"
+      ],
+      "expected_output": "The 402 is reported plainly and the agent stops instead of retrying or switching to a paid workaround.",
+      "id": 3,
+      "prompt": "Generate an image of a cat, but my ImagineArt balance is empty."
+    }
+  ],
+  "skill_name": "imagineart-image"
+}

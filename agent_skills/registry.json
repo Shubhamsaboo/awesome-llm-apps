@@ -67,6 +67,19 @@
       "evals_dir": "agent_skills/evals/first-reader"
     },
     {
+      "name": "imagineart-image",
+      "path": "agent_skills/imagineart-image",
+      "description": "Generates, edits, and upscales images through the ImagineArt API from a text prompt or an existing image URL, then downloads the result. Use when the user asks to generate an image, make a poster or illustration, create text to image artwork, edit a photo from a prompt, swap a background or outfit in a picture, enhance or upscale an image, or mentions ImagineArt image models such as imagineart-2.0. Not for cropping, compressing, or resizing files locally, and not for video generation.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Saim Shafique",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/imagineart-image",
+      "evals_dir": "agent_skills/evals/imagineart-image"
+    },
+    {
       "name": "notary",
       "path": "agent_skills/notary",
       "description": "Makes every number in a report traceable. Before stating results, metrics, counts, timings or any other figure, the agent writes a receipt for each one (the file and exact quote, the logged command output, the calculation, or the user's words) and a checker verifies them against the real files and tool output. Unmeasured values are written N/A, never 0. Use when reporting experiment results, benchmarks, metrics, data analysis, test counts, costs or any summary full of numbers, and when the user says \"notary\", \"receipts\", \"show your sources\", \"where does this number come from\", \"don't make up numbers\".",
