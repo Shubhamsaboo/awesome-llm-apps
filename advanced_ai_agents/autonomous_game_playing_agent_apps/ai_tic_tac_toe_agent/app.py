@@ -18,8 +18,8 @@ from utils import (
 )
 
 # Gemini models offered in the player menus (override with env vars)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
-GEMINI_PRO_MODEL = os.getenv("GEMINI_PRO_MODEL", "gemini-3.1-pro-preview")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
+GEMINI_PRO_MODEL = os.getenv("GEMINI_PRO_MODEL", "gemini-4-neon")
 
 MODEL_OPTIONS = {
     "gpt-4o": "openai:gpt-4o",

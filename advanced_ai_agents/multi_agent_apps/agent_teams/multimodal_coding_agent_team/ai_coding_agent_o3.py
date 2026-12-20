@@ -13,7 +13,7 @@ import base64
 from pathlib import Path
 
 # Gemini model for the vision agent (override with the GEMINI_MODEL env var)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 def initialize_session_state() -> None:
     if 'openai_key' not in st.session_state:

@@ -56,7 +56,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 llm=ChatGoogleGenerativeAI(model=GEMINI_MODEL)
 agent = Agent(llm=llm,use_vision=True)

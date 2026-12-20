@@ -42,7 +42,7 @@ class GeminiEmbedder(Embeddings):
 COLLECTION_NAME = "gemini-thinking-agent-agno"
 
 # Gemini model for all agents (override with the GEMINI_MODEL env var)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 
 # Streamlit App Initialization

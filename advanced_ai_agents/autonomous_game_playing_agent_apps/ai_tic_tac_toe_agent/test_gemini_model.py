@@ -23,7 +23,7 @@ import pytest
 
 APP_DIR = Path(__file__).resolve().parent
 APP_FILE = "app.py"
-EXPECTED_DEFAULTS = {"GEMINI_MODEL": "gemini-3.6-flash", "GEMINI_PRO_MODEL": "gemini-3.1-pro-preview"}
+EXPECTED_DEFAULTS = {"GEMINI_MODEL": "gemini-helium", "GEMINI_PRO_MODEL": "gemini-4-neon"}
 
 DEAD_IDS = [
     "gemini-2.0-flash",

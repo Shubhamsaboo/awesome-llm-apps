@@ -23,7 +23,7 @@ import pytest
 
 APP_DIR = Path(__file__).resolve().parent
 APP_FILE = "config/llm.py"
-EXPECTED_DEFAULTS = {"GEMINI_MODEL": "google/gemini-3.6-flash"}
+EXPECTED_DEFAULTS = {"GEMINI_MODEL": "google/gemini-helium"}
 
 DEAD_IDS = [
     "gemini-2.0-flash",

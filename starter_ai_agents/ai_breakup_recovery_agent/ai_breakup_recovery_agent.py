@@ -14,7 +14,7 @@ logging.basicConfig(level=logging.ERROR)
 logger = logging.getLogger(__name__)
 
 # Gemini model for all agents (override with the GEMINI_MODEL env var)
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.6-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 def initialize_agents(api_key: str) -> tuple[Agent, Agent, Agent, Agent]:
     try:

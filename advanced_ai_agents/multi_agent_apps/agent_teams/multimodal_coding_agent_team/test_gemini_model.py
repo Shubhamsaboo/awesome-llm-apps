@@ -23,7 +23,7 @@ import pytest
 
 APP_DIR = Path(__file__).resolve().parent
 APP_FILE = "ai_coding_agent_o3.py"
-EXPECTED_DEFAULTS = {"GEMINI_MODEL": "gemini-3.6-flash"}
+EXPECTED_DEFAULTS = {"GEMINI_MODEL": "gemini-helium"}
 
 DEAD_IDS = [
     "gemini-2.0-flash",
