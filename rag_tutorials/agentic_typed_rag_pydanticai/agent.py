@@ -179,11 +179,12 @@ def _valid_citations(answer: Answer, deps: RagDependencies) -> list[Citation]:
     valid = []
     for citation in answer.citations:
         chunk = deps.store.find_chunk(citation.source, citation.chunk_id)
-        quoted_span = _normalize_quote(citation.quoted_span)
+        quoted_span = citation.quoted_span
+        # Normalize only for the minimum length. Case can change units (mW vs MW).
         if (
             chunk
-            and len(quoted_span) >= 8
-            and quoted_span in _normalize_quote(chunk.text)
+            and len(_normalize_quote(quoted_span)) >= 8
+            and quoted_span in chunk.text
         ):
             valid.append(citation)
     return valid

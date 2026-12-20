@@ -26,8 +26,10 @@ refuses before calling the language model.
    agent must call the typed `retrieve` tool before producing an `Answer`.
 3. A preflight search compares the best cosine score with the refusal threshold.
    Low scores return `answered=False` without an LLM request.
-4. For an answered response, each citation must match a stored source, chunk ID,
-   and verbatim quoted span. An invalid or missing citation becomes a refusal.
+4. Each citation must identify a stored source and chunk ID. Its quote must
+   appear verbatim in that chunk, including case and internal whitespace.
+   For example, if a source says `draws 5 mW` and the model quotes `draws 5 MW`,
+   the app refuses the answer even if the other citations are valid.
 5. `app.py` renders the answer, confidence, citations, or refusal state.
 
 When `OPENAI_API_KEY` is available, Auto mode uses Pydantic AI's OpenAI

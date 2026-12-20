@@ -248,6 +248,43 @@ class TypedRagTests(unittest.TestCase):
         self.assertEqual("atlas-handbook.pdf", answer.citations[0].source)
         self.assertIn("retrieve", tool_names)
 
+    def test_citation_must_match_the_indexed_text_verbatim(self):
+        from pydantic_ai import models
+        from pydantic_ai.models.test import TestModel
+
+        store = self.make_store()
+        self.run_async(store.add_document("sensor.txt", "The sensor draws 5 mW."))
+        chunk = store.chunks[0]
+        deps = RagDependencies(store=store)
+        for quote, expected in (
+            ("draws 5 mW", True),
+            ("draws 5 MW", False),
+            ("draws  5 mW", False),
+        ):
+            with self.subTest(quote=quote):
+                citation = Citation(
+                    source=chunk.source, chunk_id=chunk.chunk_id, quoted_span=quote
+                )
+                model = TestModel(
+                    call_tools=["retrieve"],
+                    custom_output_args={
+                        "text": f"The sensor {quote}.",
+                        "citations": [citation.model_dump()],
+                        "confidence": 0.95,
+                        "answered": True,
+                    },
+                )
+                with (
+                    patch.object(models, "ALLOW_MODEL_REQUESTS", False),
+                    rag_agent.override(model=model),
+                ):
+                    answer = self.run_async(
+                        answer_question("How much power does the sensor draw?", deps)
+                    )
+
+                self.assertEqual(expected, answer.answered)
+                self.assertEqual([citation] if expected else [], answer.citations)
+
     def test_any_forged_citation_forces_refusal(self):
         from pydantic_ai import models
         from pydantic_ai.models.test import TestModel
