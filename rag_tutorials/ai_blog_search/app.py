@@ -28,6 +28,8 @@ import streamlit as st
 
 # Embedding model (override with the GEMINI_EMBEDDING_MODEL env var)
 EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL") or "gemini-embedding-2"
+# Chat model (override with the GEMINI_MODEL env var)
+CHAT_MODEL = os.getenv("GEMINI_MODEL") or "gemini-helium"
 EMBEDDING_DIMENSION = 768
 # Vectors from different models can't be mixed, so each model gets its own collection.
 COLLECTION_NAME = f"qdrant_db_{EMBEDDING_MODEL.rsplit('/', 1)[-1]}"
@@ -144,7 +146,7 @@ def grade_documents(state) -> Literal["generate", "rewrite"]:
         binary_score: str = Field(description="Relevance score 'yes' or 'no'")
 
     # LLM
-    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, model="gemini-3.8-flash", streaming=True)
+    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, model=CHAT_MODEL, streaming=True)
 
     # LLM with tool and validation
     llm_with_tool = model.with_structured_output(grade)
@@ -196,7 +198,7 @@ def agent(state, tools):
     """
     print("---CALL AGENT---")
     messages = state["messages"]
-    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, streaming=True, model="gemini-3.8-flash")
+    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, streaming=True, model=CHAT_MODEL)
     model = model.bind_tools(tools)
     response = model.invoke(messages)
     
@@ -232,7 +234,7 @@ def rewrite(state):
     ]
 
     # Grader
-    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, model="gemini-3.8-flash", streaming=True)
+    model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, temperature=0, model=CHAT_MODEL, streaming=True)
     response = model.invoke(msg)
     return {"messages": [response]}
 
@@ -260,7 +262,7 @@ def generate(state):
     ])
 
     # Initialize a Generator (i.e. Chat Model)
-    chat_model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, model="gemini-3.8-flash", temperature=0, streaming=True)
+    chat_model = ChatGoogleGenerativeAI(api_key=st.session_state.gemini_api_key, model=CHAT_MODEL, temperature=0, streaming=True)
 
     # Initialize a Output Parser
     output_parser = StrOutputParser()

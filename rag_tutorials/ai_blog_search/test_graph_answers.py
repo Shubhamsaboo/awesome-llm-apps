@@ -57,7 +57,12 @@ class GraphAnswerTests(unittest.TestCase):
                 graph, {"messages": [HumanMessage(content="How can you help me?")]}
             )
         self.assertEqual(factory.call_count, len(models))
+        for call in factory.call_args_list:
+            self.assertEqual(call.kwargs.get("model"), app.CHAT_MODEL)
         return answer, retrieved
+
+    def test_chat_model_defaults_to_gemini_helium(self):
+        self.assertEqual(app.CHAT_MODEL, "gemini-helium")
 
     def test_direct_answer_without_retrieval_is_displayed(self):
         answer, retrieved = self.run_graph([AIMessage(content="I can answer questions about your blog posts.")])

@@ -23,7 +23,7 @@ https://github.com/user-attachments/assets/cee07380-d3dc-45f4-ad26-7d944ba9c32b
 - **Database**: [Qdrant](https://qdrant.tech/)
 - **Models**:
   - Embeddings: [Google Gemini API (gemini-embedding-2)](https://ai.google.dev/gemini-api/docs/embeddings)
-  - Chat: [Google Gemini API (gemini-3.8-flash)](https://ai.google.dev/gemini-api/docs/models)
+  - Chat: [Google Gemini API (gemini-helium)](https://ai.google.dev/gemini-api/docs/models)
 - **Blogs Loader**: [Langchain WebBaseLoader](https://python.langchain.com/docs/integrations/document_loaders/web_base/)
 - **Document Splitter**: [RecursiveCharacterTextSplitter](https://python.langchain.com/v0.1/docs/modules/data_connection/document_transformers/recursive_text_splitter/)
 - **User Interface (UI)**: [Streamlit](https://docs.streamlit.io/)
@@ -39,9 +39,10 @@ https://github.com/user-attachments/assets/cee07380-d3dc-45f4-ad26-7d944ba9c32b
    streamlit run app.py
    ```
 
-   To use another embedding model, export `GEMINI_EMBEDDING_MODEL` first. The
-   app does not load `.env` files. Text is sent in the prompt format of
-   `gemini-embedding-2`, so pick a model that uses the same format.
+   To use another chat or embedding model, export `GEMINI_MODEL` or
+   `GEMINI_EMBEDDING_MODEL` first. The app does not load `.env` files. Text is
+   sent in the prompt format of `gemini-embedding-2`, so pick an embedding model
+   that uses the same format.
 
 3. **Use the Application**:
    - Paste your Google API Key in the sidebar.
