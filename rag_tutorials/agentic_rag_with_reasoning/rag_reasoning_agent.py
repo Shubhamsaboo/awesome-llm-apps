@@ -11,7 +11,7 @@ import os
 # Load environment variables
 load_dotenv()
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-helium"
 
 # Page configuration
 st.set_page_config(

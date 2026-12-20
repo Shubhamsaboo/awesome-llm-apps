@@ -17,7 +17,7 @@ import agno.vectordb.lancedb
 import dotenv
 
 APP_DIR = Path(__file__).resolve().parent
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gemini-helium"
 
 
 class _Context:
@@ -158,7 +158,7 @@ class DefaultModelTest(unittest.TestCase):
     def test_readme_mentions_model_override(self):
         readme = (APP_DIR / "README.md").read_text(encoding="utf-8")
         self.assertIn("GEMINI_MODEL", readme)
-        self.assertIn("Gemini 3.5 Flash-Lite", readme)
+        self.assertIn("Gemini Helium", readme)
 
 
 if __name__ == "__main__":
