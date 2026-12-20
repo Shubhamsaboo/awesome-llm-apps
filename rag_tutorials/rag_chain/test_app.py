@@ -38,7 +38,7 @@ def models_used(env):
 
 class ModelIdTests(unittest.TestCase):
     def test_default_models_are_current(self):
-        self.assertEqual(models_used({}), ("gemini-3.8-flash", "models/gemini-embedding-2"))
+        self.assertEqual(models_used({}), ("gemini-4-neon", "models/gemini-embedding-2"))
 
     def test_models_can_be_overridden_by_env(self):
         env = {"GEMINI_MODEL": "chat-override", "GEMINI_EMBEDDING_MODEL": "embedding-override"}

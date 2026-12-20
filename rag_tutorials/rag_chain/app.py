@@ -113,7 +113,7 @@ def run_rag_chain(query):
 
     # Initialize a Generator (i.e. Chat Model)
     chat_model = ChatGoogleGenerativeAI(
-        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+        model=os.getenv("GEMINI_MODEL", "gemini-4-neon"),
         api_key=st.session_state.get("gemini_api_key"),
         temperature=1
     )
