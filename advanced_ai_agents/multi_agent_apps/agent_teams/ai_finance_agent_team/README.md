@@ -1,6 +1,6 @@
 ## 💲 AI Finance Agent Team with Web Access
 
-This script demonstrates how to build a team of AI agents that work together as a financial analyst using GPT-4o in just 20 lines of Python code. The system combines web search capabilities with financial data analysis tools to provide comprehensive financial insights.
+This script demonstrates how to build a team of AI agents that work together as a financial analyst using GPT-6 Luna. The system combines web search capabilities with financial data analysis tools to provide comprehensive financial insights.
 
 ### Features
 - Multi-agent system with specialized roles:
@@ -32,6 +32,7 @@ pip install -r requirements.txt
 ```bash
 export OPENAI_API_KEY='your-api-key-here'
 ```
+- Optionally set `OPENAI_MODEL` to override the default `gpt-6-luna` model.
 
 4. Run the team of AI Agents
 ```bash
