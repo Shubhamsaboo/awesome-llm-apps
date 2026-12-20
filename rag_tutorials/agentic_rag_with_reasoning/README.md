@@ -28,7 +28,8 @@ A sophisticated RAG system that demonstrates an AI agent's step-by-step reasonin
 
 ## Agent Configuration
 
-- Gemini 2.5 Flash for language processing
+- Gemini Helium for language processing
+- Optionally set `GEMINI_MODEL` to use a different Gemini model
 - OpenAI embedding model for vector search
 - ReasoningTools for step-by-step analysis
 - Customizable agent instructions
@@ -99,7 +100,7 @@ The application uses a sophisticated RAG pipeline with Agno v2.0:
 - User queries trigger the agent's reasoning process
 - ReasoningTools help the agent think step-by-step
 - The agent searches the knowledge base for relevant information
-- Gemini 2.5 Flash generates comprehensive answers with citations
+- Gemini Helium generates comprehensive answers with citations
 - Streaming events provide real-time updates on reasoning and content
 
 ### UI Flow
