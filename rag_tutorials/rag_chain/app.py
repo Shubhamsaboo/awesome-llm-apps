@@ -12,7 +12,7 @@ from langchain_core.runnables import RunnablePassthrough
 
 
 # Initialize embedding model
-embedding_model = GoogleGenerativeAIEmbeddings(model="models/embedding-001")
+embedding_model = GoogleGenerativeAIEmbeddings(model=os.getenv("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-2"))
 
 # Initialize pharma database
 db = Chroma(collection_name="pharma_database",
@@ -113,7 +113,7 @@ def run_rag_chain(query):
 
     # Initialize a Generator (i.e. Chat Model)
     chat_model = ChatGoogleGenerativeAI(
-        model="gemini-1.5-pro",
+        model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
         api_key=st.session_state.get("gemini_api_key"),
         temperature=1
     )
