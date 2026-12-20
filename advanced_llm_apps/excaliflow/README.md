@@ -70,6 +70,9 @@ GEMINI_API_KEY="your-key" npm start
 $env:GEMINI_API_KEY="your-key"; npm start
 ```
 
+Set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `OLLAMA_BASE_URL` to choose a provider. If more than one is set, the server uses that order.
+Use `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_MODEL`, or `OLLAMA_MODEL` to override its model. The defaults are `gemini-helium`, `gpt-4o-mini`, `claude-haiku-5-5`, and `llama3.2`.
+
 ---
 
 ## Using the MCP App

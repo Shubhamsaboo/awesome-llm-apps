@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
+const fs = require('node:fs');
+const path = require('node:path');
 const { after, before, test } = require('node:test');
 const server = require('./server.js');
 
@@ -64,4 +66,70 @@ test('other IPv6 addresses remain blocked before contacting the provider', async
     assert.equal(result.status, 502);
     assert.deepEqual(result.calls, []);
   }
+});
+
+const PROVIDER_ENV = [
+  'GEMINI_API_KEY', 'GEMINI_MODEL', 'OPENAI_API_KEY', 'OPENAI_MODEL',
+  'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'OLLAMA_BASE_URL', 'OLLAMA_MODEL'
+];
+
+// Returns the model id that reaches the mocked provider.
+async function modelSentFor({ env = {}, byok }) {
+  const saved = PROVIDER_ENV.map(name => [name, process.env[name]]);
+  for (const name of PROVIDER_ENV) delete process.env[name];
+  Object.assign(process.env, env);
+  const calls = [];
+  const text = JSON.stringify([{ text: 'Worker Queue', type: 'rectangle', color: '#0070f3' }]);
+  global.fetch = async (url, options) => {
+    calls.push({ url: new URL(url), body: JSON.parse(options.body) });
+    return new Response(JSON.stringify({
+      content: [{ type: 'text', text }],
+      candidates: [{ content: { parts: [{ text }] } }]
+    }));
+  };
+  try {
+    const response = await request(`${baseUrl}/api/suggest-next`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceNode: { text: 'API Gateway' }, byok })
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.suggestions.length, 1);
+    assert.equal(calls.length, 1);
+    const [{ url, body: sent }] = calls;
+    return url.hostname === 'api.anthropic.com'
+      ? sent.model
+      : url.pathname.match(/^\/v1beta\/models\/(.+):generateContent$/)[1];
+  } finally {
+    global.fetch = request;
+    for (const [name, value] of saved) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+for (const [provider, keyVar, modelVar, defaultModel] of [
+  ['anthropic', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'claude-haiku-5-5'],
+  ['gemini', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'gemini-helium']
+]) {
+  test(`${provider} server key uses the current default model`, async () => {
+    assert.equal(await modelSentFor({ env: { [keyVar]: 'test-key' } }), defaultModel);
+  });
+
+  test(`${provider} browser key uses the current default model`, async () => {
+    assert.equal(await modelSentFor({ byok: { provider, apiKey: 'test-key' } }), defaultModel);
+  });
+
+  test(`${provider} model overrides are sent unchanged`, async () => {
+    assert.equal(await modelSentFor({ env: { [keyVar]: 'test-key', [modelVar]: 'custom-model' } }), 'custom-model');
+    assert.equal(await modelSentFor({ byok: { provider, apiKey: 'test-key', model: 'custom-model' } }), 'custom-model');
+  });
+}
+
+test('index.html does not default to the shut-down Gemini 2.5 Flash', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.ok(html.includes("byokModel.trim() || 'gemini-helium'"));
+  assert.ok(!html.includes('gemini-2.5-flash'));
 });

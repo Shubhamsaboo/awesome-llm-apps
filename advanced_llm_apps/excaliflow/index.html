@@ -1566,7 +1566,7 @@
     </div>
     <div class="ai-field" id="aiModelField" style="display:none">
       <label for="aiModelInput">Model (optional override)</label>
-      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-2.5-flash, gpt-4o-mini, llama3.2" />
+      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-helium, gpt-4o-mini, llama3.2" />
     </div>
     <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
       Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
@@ -4374,7 +4374,7 @@
       const userPrompt = `Canvas: "${payload.canvasName}". Existing: ${payload.nodes.map(n => n.text).join(', ')}. Selected: "${payload.sourceNode.text}". Next 3 candidates:`;
 
       if (p === 'gemini') {
-        const model = state.ai.byokModel.trim() || 'gemini-2.5-flash';
+        const model = state.ai.byokModel.trim() || 'gemini-helium';
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(state.ai.byokKey.trim())}`,
           {
