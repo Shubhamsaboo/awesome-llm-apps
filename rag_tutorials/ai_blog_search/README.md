@@ -22,8 +22,8 @@ https://github.com/user-attachments/assets/cee07380-d3dc-45f4-ad26-7d944ba9c32b
 - **Framework**: [LangChain](https://www.langchain.com/) and [LangGraph](https://langchain-ai.github.io/langgraph/tutorials/introduction/)
 - **Database**: [Qdrant](https://qdrant.tech/)
 - **Models**:
-  - Embeddings: [Google Gemini API (embedding-001)](https://ai.google.dev/gemini-api/docs/embeddings)
-  - Chat: [Google Gemini API (gemini-3.8-flash)](https://ai.google.dev/gemini-api/docs/models)
+  - Embeddings: [Google Gemini API (gemini-embedding-2)](https://ai.google.dev/gemini-api/docs/embeddings)
+  - Chat: [Google Gemini API (gemini-helium)](https://ai.google.dev/gemini-api/docs/models)
 - **Blogs Loader**: [Langchain WebBaseLoader](https://python.langchain.com/docs/integrations/document_loaders/web_base/)
 - **Document Splitter**: [RecursiveCharacterTextSplitter](https://python.langchain.com/v0.1/docs/modules/data_connection/document_transformers/recursive_text_splitter/)
 - **User Interface (UI)**: [Streamlit](https://docs.streamlit.io/)
@@ -39,6 +39,11 @@ https://github.com/user-attachments/assets/cee07380-d3dc-45f4-ad26-7d944ba9c32b
    streamlit run app.py
    ```
 
+   To use another chat or embedding model, export `GEMINI_MODEL` or
+   `GEMINI_EMBEDDING_MODEL` first. The app does not load `.env` files. Text is
+   sent in the prompt format of `gemini-embedding-2`, so pick an embedding model
+   that uses the same format.
+
 3. **Use the Application**:
    - Paste your Google API Key in the sidebar.
    - Paste the blog link.
@@ -50,12 +55,18 @@ After installing the requirements, run from the repository root:
 
 ```bash
 python -m unittest discover -s rag_tutorials/ai_blog_search -p 'test_graph_answers.py' -v
+python -m unittest discover -s rag_tutorials/ai_blog_search -p 'test_embedding_model.py' -v
 ```
 
 These tests execute the application's compiled LangGraph, including retrieval,
 relevance grading, query rewriting, and final answer extraction. Model replies
 and the retriever's document source are local fixtures; no API keys or running
 Qdrant service are needed.
+The embedding tests check the requests sent to Gemini and the points stored in
+an in-memory Qdrant collection.
+
+Each embedding model has its own Qdrant collection, so add your blogs again
+after changing the model.
 
 ## :mailbox: Connect With Me
 <img align="right" src="https://media.giphy.com/media/2HtWpp60NQ9CU/giphy.gif" alt="handshake gif" width="150">

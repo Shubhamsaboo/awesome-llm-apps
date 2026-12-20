@@ -1,7 +1,7 @@
 langchain
 langgraph
 langchain-community
-langchain-google-genai
+langchain-google-genai>=4.2.4
 langchain-qdrant
 langchain-text-splitters
 tiktoken
