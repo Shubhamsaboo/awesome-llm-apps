@@ -111,8 +111,8 @@ async function modelSentFor({ env = {}, byok }) {
 }
 
 for (const [provider, keyVar, modelVar, defaultModel] of [
-  ['anthropic', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'claude-haiku-4-5-20251001'],
-  ['gemini', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'gemini-3.5-flash-lite']
+  ['anthropic', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODEL', 'claude-haiku-5-5'],
+  ['gemini', 'GEMINI_API_KEY', 'GEMINI_MODEL', 'gemini-helium']
 ]) {
   test(`${provider} server key uses the current default model`, async () => {
     assert.equal(await modelSentFor({ env: { [keyVar]: 'test-key' } }), defaultModel);
@@ -130,6 +130,6 @@ for (const [provider, keyVar, modelVar, defaultModel] of [
 
 test('index.html does not default to the shut-down Gemini 2.5 Flash', () => {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
-  assert.ok(html.includes("byokModel.trim() || 'gemini-3.5-flash-lite'"));
+  assert.ok(html.includes("byokModel.trim() || 'gemini-helium'"));
   assert.ok(!html.includes('gemini-2.5-flash'));
 });

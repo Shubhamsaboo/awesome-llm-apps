@@ -27,9 +27,9 @@ const MAX_API_BODY_BYTES = 65536;
 const VALID_NODE_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'sticky']);
 const VALID_COLORS = new Set(['#171717', '#0070f3', '#7928ca', '#10b981', '#f59e0b', '#ef4444', '#06b6d4']);
 const DEFAULT_AI_MODELS = {
-  gemini: 'gemini-3.5-flash-lite',
+  gemini: 'gemini-helium',
   openai: 'gpt-4o-mini',
-  anthropic: 'claude-haiku-4-5-20251001',
+  anthropic: 'claude-haiku-5-5',
   ollama: 'llama3.2'
 };
 
