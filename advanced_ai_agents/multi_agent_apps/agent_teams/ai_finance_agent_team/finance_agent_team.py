@@ -8,7 +8,8 @@ from agno.tools.duckduckgo import DuckDuckGoTools
 from agno.tools.yfinance import YFinanceTools
 from agno.os import AgentOS
 
-# gpt-6-luna tool calls require the Responses API.
+# Every model here calls tools. gpt-6-luna takes tools on Chat Completions only with
+# reasoning_effort=none, so these models use the Responses API.
 DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 
 
