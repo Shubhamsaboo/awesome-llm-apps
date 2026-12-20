@@ -4,6 +4,8 @@ A RAG Agentic system built with Gemini Helium (reasoning is built into current F
 
 The Gemini model defaults to `gemini-helium` and can be overridden with the `GEMINI_MODEL` environment variable.
 
+Embeddings default to `gemini-embedding-2` and can be overridden with the `GEMINI_EMBEDDING_MODEL` environment variable. Each embedding model has its own Qdrant collection, so add your documents again after changing it. Text is sent in the prompt format of `gemini-embedding-2`, so pick a model that uses the same format.
+
 ## Features
 
 - **Document Processing**
@@ -28,7 +30,7 @@ The Gemini model defaults to `gemini-helium` and can be overridden with the `GEM
 
 - **Model Specific Features**
   - Gemini Helium for chat and reasoning (override with `GEMINI_MODEL`)
-  - Gemini Embedding model for vector embeddings
+  - Gemini Embedding 2 for vector embeddings
   - Agno Agent framework for orchestration
   - Streamlit-based interactive interface
 
@@ -69,6 +71,16 @@ pip install -r requirements.txt
 ```bash
 streamlit run agentic_rag_gemini.py
 ```
+
+## Offline Tests
+
+Run from the repository root:
+
+```bash
+python -m unittest discover -s rag_tutorials/gemini_agentic_rag -p 'test_embedding_model.py' -v
+```
+
+The tests mock the Gemini HTTP calls and use an in-memory Qdrant database, so no API keys are needed.
 
 ## Usage
 

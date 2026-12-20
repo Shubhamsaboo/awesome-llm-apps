@@ -1,3 +1,5 @@
+import os
+
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
@@ -23,6 +25,24 @@ from langgraph.graph import END, StateGraph, START
 from langgraph.prebuilt import ToolNode, tools_condition
 
 import streamlit as st
+
+# Embedding model (override with the GEMINI_EMBEDDING_MODEL env var)
+EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL") or "gemini-embedding-2"
+EMBEDDING_DIMENSION = 768
+# Vectors from different models can't be mixed, so each model gets its own collection.
+COLLECTION_NAME = f"qdrant_db_{EMBEDDING_MODEL.rsplit('/', 1)[-1]}"
+
+
+class GeminiEmbeddingModel(GoogleGenerativeAIEmbeddings):
+    """gemini-embedding-2 takes the task as a text prefix, not as task_type."""
+
+    def embed_documents(self, texts, **kwargs):
+        prefixed_texts = [f"title: none | text: {text}" for text in texts]
+        return super().embed_documents(prefixed_texts, **kwargs)
+
+    def embed_query(self, text, **kwargs):
+        return super().embed_query(f"task: search result | query: {text}", **kwargs)
+
 
 st.set_page_config(page_title="AI Blog Search", page_icon=":mag_right:")
 st.header(":blue[Agentic RAG with LangGraph:] :green[AI Blog Search]")
@@ -62,9 +82,12 @@ def initialize_components():
 
     try:
         # Initialize embedding model with API key
-        embedding_model = GoogleGenerativeAIEmbeddings(
-            model="models/embedding-001",
-            google_api_key=st.session_state.gemini_api_key
+        embedding_model = GeminiEmbeddingModel(
+            model=EMBEDDING_MODEL,
+            google_api_key=st.session_state.gemini_api_key,
+            output_dimensionality=EMBEDDING_DIMENSION,
+            # Otherwise LangChain sends a retrieval task_type by default.
+            task_type="TASK_TYPE_UNSPECIFIED",
         )
 
         # Initialize Qdrant client
@@ -75,17 +98,18 @@ def initialize_components():
 
         # QdrantVectorStore validates the collection on construction and raises a
         # 404 if it doesn't exist, so create it up front on a fresh instance.
-        # 768 = dimension of models/embedding-001.
-        if not client.collection_exists("qdrant_db"):
+        if not client.collection_exists(COLLECTION_NAME):
             client.create_collection(
-                collection_name="qdrant_db",
-                vectors_config=VectorParams(size=768, distance=Distance.COSINE),
+                collection_name=COLLECTION_NAME,
+                vectors_config=VectorParams(
+                    size=EMBEDDING_DIMENSION, distance=Distance.COSINE
+                ),
             )
 
         # Initialize vector store
         db = QdrantVectorStore(
             client=client,
-            collection_name="qdrant_db",
+            collection_name=COLLECTION_NAME,
             embedding=embedding_model
         )
 
