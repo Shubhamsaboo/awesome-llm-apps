@@ -26,34 +26,40 @@ const MIME_TYPES = {
 const MAX_API_BODY_BYTES = 65536;
 const VALID_NODE_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'sticky']);
 const VALID_COLORS = new Set(['#171717', '#0070f3', '#7928ca', '#10b981', '#f59e0b', '#ef4444', '#06b6d4']);
+const DEFAULT_AI_MODELS = {
+  gemini: 'gemini-3.5-flash-lite',
+  openai: 'gpt-4o-mini',
+  anthropic: 'claude-haiku-4-5-20251001',
+  ollama: 'llama3.2'
+};
 
 function detectEnvAiProvider() {
   if (process.env.GEMINI_API_KEY) {
     return {
       provider: 'gemini',
       apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash'
+      model: process.env.GEMINI_MODEL || DEFAULT_AI_MODELS.gemini
     };
   }
   if (process.env.OPENAI_API_KEY) {
     return {
       provider: 'openai',
       apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4o-mini'
+      model: process.env.OPENAI_MODEL || DEFAULT_AI_MODELS.openai
     };
   }
   if (process.env.ANTHROPIC_API_KEY) {
     return {
       provider: 'anthropic',
       apiKey: process.env.ANTHROPIC_API_KEY,
-      model: process.env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest'
+      model: process.env.ANTHROPIC_MODEL || DEFAULT_AI_MODELS.anthropic
     };
   }
   if (process.env.OLLAMA_BASE_URL) {
     return {
       provider: 'ollama',
       baseUrl: process.env.OLLAMA_BASE_URL.replace(/\/+$/, ''),
-      model: process.env.OLLAMA_MODEL || 'llama3.2'
+      model: process.env.OLLAMA_MODEL || DEFAULT_AI_MODELS.ollama
     };
   }
   return null;
@@ -224,7 +230,7 @@ async function fetchSuggestionsFromProvider(cfg, payload) {
       headers: { 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify({
-        model: cfg.model || 'llama3.2',
+        model: cfg.model || DEFAULT_AI_MODELS.ollama,
         stream: false,
         messages: [
           { role: 'system', content: systemPrompt },
@@ -272,18 +278,12 @@ const server = http.createServer(async (req, res) => {
     if (payload.byok && typeof payload.byok === 'object' && payload.byok.provider && payload.byok.provider !== 'none') {
       const p = String(payload.byok.provider).toLowerCase();
       if (p === 'gemini' || p === 'openai' || p === 'anthropic' || p === 'ollama') {
-        const defaultModels = {
-          gemini: 'gemini-2.5-flash',
-          openai: 'gpt-4o-mini',
-          anthropic: 'claude-3-5-haiku-latest',
-          ollama: 'llama3.2'
-        };
         if (p === 'ollama' || (payload.byok.apiKey && String(payload.byok.apiKey).trim())) {
           cfg = {
             provider: p,
             apiKey: String(payload.byok.apiKey || '').trim(),
             baseUrl: String(payload.byok.baseUrl || 'http://localhost:11434').trim(),
-            model: String(payload.byok.model || '').trim() || defaultModels[p]
+            model: String(payload.byok.model || '').trim() || DEFAULT_AI_MODELS[p]
           };
         }
       }
