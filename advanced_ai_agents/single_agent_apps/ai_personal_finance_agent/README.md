@@ -1,10 +1,10 @@
 ## 💰 AI Personal Finance Planner
 
-This Streamlit app is an AI-powered personal finance planner that generates personalized financial plans using OpenAI GPT-4o. It automates the process of researching, planning, and creating tailored budgets, investment strategies, and savings goals, empowering you to take control of your financial future with ease.
+This Streamlit app is an AI-powered personal finance planner that generates personalized financial plans using OpenAI GPT-6 Luna. It automates the process of researching, planning, and creating tailored budgets, investment strategies, and savings goals, empowering you to take control of your financial future with ease.
 
 ### Features
 - Set your financial goals and provide details about your current financial situation
-- Use GPT-4o to generate intelligent and personalized financial advice
+- Use GPT-6 Luna to generate intelligent and personalized financial advice
 - Receive customized budgets, investment plans, and savings strategies
 
 ### How to get Started?
@@ -23,6 +23,7 @@ pip install -r requirements.txt
 3. Get your OpenAI API Key
 
 - Sign up for an [OpenAI account](https://platform.openai.com/) (or the LLM provider of your choice) and obtain your API key.
+- Optionally set `OPENAI_MODEL` to use another OpenAI model; blank or unset values default to `gpt-6-luna`.
 
 4. Get your SerpAPI Key
 

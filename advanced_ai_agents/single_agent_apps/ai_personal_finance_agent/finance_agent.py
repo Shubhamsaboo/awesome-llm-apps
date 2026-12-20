@@ -1,17 +1,20 @@
+import os
 from textwrap import dedent
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.tools.serpapi import SerpApiTools
 import streamlit as st
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from planning import generate_financial_plan
+
+openai_model = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 
 # Set up the Streamlit app
 st.title("AI Personal Finance Planner 💰")
-st.caption("Manage your finances with AI Personal Finance Manager by creating personalized budgets, investment plans, and savings strategies using GPT-4o")
+st.caption("Manage your finances with AI Personal Finance Manager by creating personalized budgets, investment plans, and savings strategies using the configured OpenAI model")
 
 # Get OpenAI API key from user
-openai_api_key = st.text_input("Enter OpenAI API Key to access GPT-4o", type="password")
+openai_api_key = st.text_input("Enter your OpenAI API Key", type="password")
 
 # Get SerpAPI key from the user
 serp_api_key = st.text_input("Enter Serp API Key for Search functionality", type="password")
@@ -20,7 +23,7 @@ if openai_api_key and serp_api_key:
     researcher = Agent(
         name="Researcher",
         role="Searches for financial advice, investment opportunities, and savings strategies based on user preferences",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIResponses(id=openai_model, api_key=openai_api_key),
         description=dedent(
             """\
         You are a world-class financial researcher. Given a user's financial goals and current financial situation,
@@ -40,7 +43,7 @@ if openai_api_key and serp_api_key:
     planner = Agent(
         name="Planner",
         role="Generates a personalized financial plan based on user preferences and research results",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIResponses(id=openai_model, api_key=openai_api_key),
         description=dedent(
             """\
         You are a senior financial planner. Given a user's financial goals, current financial situation, and a list of research results,
