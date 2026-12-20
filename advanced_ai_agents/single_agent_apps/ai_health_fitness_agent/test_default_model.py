@@ -9,7 +9,7 @@ from unittest.mock import patch
 import agno.models.google
 
 APP_DIR = Path(__file__).resolve().parent
-DEFAULT_MODEL = "gemini-3.6-flash"
+DEFAULT_MODEL = "gemini-helium"
 
 
 class _Context:

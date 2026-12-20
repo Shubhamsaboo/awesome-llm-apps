@@ -5,7 +5,7 @@ from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.models.google import Gemini
 
-GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.6-flash"
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-helium"
 
 st.set_page_config(
     page_title="AI Health & Fitness Planner",
