@@ -217,6 +217,7 @@ streamlit run travel_agent.py
 *   [🐋 Qwen 3 Local RAG Reasoning Agent](rag_tutorials/qwen_local_rag/) - Chat with documents using Qwen, Gemma, or DeepSeek.
 *   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrite queries and search the web when documents fall short.
 *   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - Build your first retrieval pipeline from scratch.
+*   [📚 Multi-PDF RAG Assistant](rag_tutorials/multi_pdf_rag_assistant/) - Ask questions across multiple PDFs with FAISS retrieval and page-level citations.
 
 ### 🧑‍🏫 AI Agent Framework Crash Courses
 
