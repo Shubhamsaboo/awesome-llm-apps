@@ -19,8 +19,9 @@ class VideoSessionTest(unittest.TestCase):
         self.state = self.ui.session_state = Session()
         self.factory = MagicMock()
         self.api = MagicMock()
-        self.api.list.return_value = [SimpleNamespace(language_code="en")]
-        self.api.fetch.side_effect = lambda video, **kw: [SimpleNamespace(text=video)]
+        self.api.list.side_effect = lambda video: [
+            SimpleNamespace(language_code="en", fetch=lambda: [SimpleNamespace(text=video)])
+        ]
         modules = {
             "streamlit": self.ui,
             "embedchain": SimpleNamespace(App=SimpleNamespace(from_config=self.factory)),
@@ -57,3 +58,18 @@ class VideoSessionTest(unittest.TestCase):
         self.assertEqual(self.state.video_url, "")
         self.assertIsNone(self.state.app)
         self.factory.assert_called_once()
+
+    def test_tries_each_listed_track_once_until_nonempty(self):
+        failed = MagicMock(side_effect=RuntimeError("unavailable"))
+        empty = MagicMock(return_value=[SimpleNamespace(text=" ")])
+        fallback = MagicMock(return_value=[SimpleNamespace(text="bonjour")])
+        self.api.list.side_effect = None
+        self.api.list.return_value = [
+            SimpleNamespace(language_code="fr", fetch=fallback),
+            SimpleNamespace(language_code="en", fetch=failed),
+            SimpleNamespace(language_code="en-US", fetch=empty),
+        ]
+        self.render("https://youtube.com/watch?v=aaaaaaaaaaa")
+        for fetch in (failed, empty, fallback):
+            fetch.assert_called_once()
+        self.assertEqual(self.state.transcript_text, "bonjour")

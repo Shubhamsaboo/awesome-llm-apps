@@ -25,49 +25,20 @@ def fetch_video_data(video_url: str) -> Tuple[str, str]:
     try:
         video_id = extract_video_id(video_url)
         
-        # Create API instance (required for new version)
-        api = YouTubeTranscriptApi()
-        
-        # First, check if transcripts are available
-        try:
-            transcript_list = api.list(video_id)
-            available_languages = [t.language_code for t in transcript_list]
-            st.info(f"Available transcripts: {available_languages}")
-        except Exception as list_error:
-            st.error(f"Cannot retrieve transcript list: {list_error}")
-            return "Unknown", "No transcript available for this video."
-        
-        # Try to get transcript with multiple fallback languages
-        languages_to_try = ['en', 'en-US', 'en-GB']  # Try English variants first
-        transcript = None
-        
-        for lang in languages_to_try:
-            if lang in available_languages:
-                try:
-                    fetched_transcript = api.fetch(video_id, languages=[lang])
-                    transcript = list(fetched_transcript)  # Convert to list of snippets
-                    st.success(f"Successfully fetched transcript in language: {lang}")
-                    break
-                except Exception:
-                    continue
-        
-        # If no English transcript, try any available language
-        if transcript is None and available_languages:
+        tracks = list(YouTubeTranscriptApi().list(video_id))
+        preferred = {"en": 0, "en-US": 1, "en-GB": 2}
+        tracks.sort(key=lambda track: preferred.get(track.language_code, len(preferred)))
+        for track in tracks:
             try:
-                fetched_transcript = api.fetch(video_id, languages=[available_languages[0]])
-                transcript = list(fetched_transcript)
-                st.success(f"Successfully fetched transcript in language: {available_languages[0]}")
-            except Exception as final_error:
-                st.error(f"Could not fetch transcript in any language: {final_error}")
-                return "Unknown", "No transcript available for this video."
-        
-        if transcript:
-            # Extract text from FetchedTranscriptSnippet objects
-            transcript_text = " ".join([snippet.text for snippet in transcript])
-            return "Unknown", transcript_text  # Title is set to "Unknown" since we're not fetching it
-        else:
-            return "Unknown", "No transcript available for this video."
-        
+                text = " ".join(snippet.text for snippet in track.fetch()).strip()
+            except Exception:
+                continue
+            if text:
+                st.success(f"Successfully fetched transcript in language: {track.language_code}")
+                return "Unknown", text
+
+        return "Unknown", "No transcript available for this video."
+
     except ValueError as ve:
         st.error(f"Invalid YouTube URL: {ve}")
         return "Unknown", "Invalid YouTube URL provided."
