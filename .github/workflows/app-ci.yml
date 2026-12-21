@@ -201,15 +201,6 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
-          - name: agentic-rag-gpt5
-            working_dir: rag_tutorials/agentic_rag_gpt5
-            python_version: "3.11"
-            installer: pip
-            cache_file: rag_tutorials/agentic_rag_gpt5/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v
-
           - name: ai-life-insurance-advisor-agent
             working_dir: starter_ai_agents/ai_life_insurance_advisor_agent
             python_version: "3.11"

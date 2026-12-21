@@ -200,30 +200,20 @@ streamlit run travel_agent.py
 
 ### 📀 RAG (Retrieval Augmented Generation)
 
-*Retrieval pipelines, from simple chains to agentic and multi-source.*
+*Build RAG pipelines with agentic retrieval, hybrid search, knowledge graphs, multimodal embeddings, and verifiable citations.*
 
-*   [🔥 Agentic RAG with Embedding Gemma](rag_tutorials/agentic_rag_embedding_gemma) - Fully local agentic RAG with EmbeddingGemma and Llama 3.2
-*   [🧐 Agentic RAG with Reasoning](rag_tutorials/agentic_rag_with_reasoning/) - Watch the agent's step-by-step reasoning as it retrieves
-*   [📰 AI Blog Search (RAG)](rag_tutorials/ai_blog_search/) - Agentic search over blog content, built on LangGraph
-*   [🔍 Autonomous RAG](rag_tutorials/autonomous_rag/) - GPT-4o answers from your PDFs, falls back to web search
-*   [🔄 Contextual AI RAG Agent](rag_tutorials/contextualai_rag_agent/) - Managed RAG: datastore to grounded chat in minutes
-*   [🔄 Corrective RAG (CRAG)](rag_tutorials/corrective_rag/) - Retrieval that grades itself and retries before answering
-*   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validated answers with exact citations, or a refusal when evidence is weak
-*   [🐋 Deepseek Local RAG Agent](rag_tutorials/deepseek_local_rag_agent/) - Local DeepSeek reasoning over your own documents
-*   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Query rewriting and web fallback with Gemini Helium
-*   [👀 Hybrid Search RAG (Cloud)](rag_tutorials/hybrid_search_rag/) - Keyword plus vector search feeding Claude
-*   [🔄 Llama 3.1 Local RAG](rag_tutorials/llama3.1_local_rag/) - Chat with any webpage, fully offline
-*   [🖥️ Local Hybrid Search RAG](rag_tutorials/local_hybrid_search_rag/) - Hybrid search with everything running on your machine
-*   [🧬 Multimodal Agentic RAG](rag_tutorials/multimodal_agentic_rag/) - Text, PDFs, images, audio, and video, answered with citations
-*   [🦙 Local RAG Agent](rag_tutorials/local_rag_agent/) - Llama 3.2 and Qdrant, no API keys required
-*   [🧩 RAG-as-a-Service](rag_tutorials/rag-as-a-service/) - A production RAG service in under 50 lines
-*   [✨ RAG Agent with Cohere](rag_tutorials/rag_agent_cohere/) - Command R7B retrieval with web-search fallback
-*   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - The minimal retrieval pipeline, applied to pharma research
-*   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Routes each question to the right database automatically
-*   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Ask questions about images and PDF pages with Embed-4
-*   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catch wrong-year citations and unsupported inputs by recomputing LLM answers from PDF cells
-*   [🩺 RAG Failure Diagnostics Clinic](rag_tutorials/rag_failure_diagnostics_clinic/) - Find out why your RAG pipeline is wrong, systematically
-*   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Multi-hop answers with verifiable source attribution
+*   [🧬 Multimodal Agentic RAG](rag_tutorials/multimodal_agentic_rag/) - Search across text, PDFs, images, audio, and video.
+*   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Follow relationships across documents with GraphRAG.
+*   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validate every citation or refuse to answer.
+*   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catch hallucinated numbers in financial reports.
+*   [🔄 Corrective RAG (CRAG)](rag_tutorials/corrective_rag/) - Grade retrieved documents and correct weak results.
+*   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Ask questions about charts, images, and PDF pages.
+*   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Automatically select the right database for each question.
+*   [🖥️ Local Hybrid Search RAG](rag_tutorials/local_hybrid_search_rag/) - Combine keyword search, vector search, and reranking locally.
+*   [🔥 Agentic RAG with Embedding Gemma](rag_tutorials/agentic_rag_embedding_gemma/) - Run embeddings and generation locally with Ollama.
+*   [🐋 Qwen 3 Local RAG Reasoning Agent](rag_tutorials/qwen_local_rag/) - Chat with documents using Qwen, Gemma, or DeepSeek.
+*   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrite queries and search the web when documents fall short.
+*   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - Build your first retrieval pipeline from scratch.
 
 ### 💾 LLM Apps with Memory
 
