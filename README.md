@@ -1,8 +1,8 @@
 <a name="top"></a>
-<h1 align="center"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/awesome-llm-apps-150k.svg">
-  <img src="docs/gallery/editorial-1610/awesome-llm-apps-light-150k.svg" width="100%" alt="Awesome LLM Apps. AI Agents, Skills &amp; RAG Apps. 150K GitHub Stars.">
-</picture></h1>
+<h1 align="center">
+  <a href="docs/gallery/editorial-1610/awesome-llm-apps-light-150k.svg#gh-light-mode-only"><img src="docs/gallery/editorial-1610/awesome-llm-apps-light-150k.svg" width="100%" alt="Awesome LLM Apps. AI Agents, Skills &amp; RAG Apps. 150K GitHub Stars."></a>
+  <a href="docs/gallery/editorial-1610/awesome-llm-apps-150k.svg#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/awesome-llm-apps-150k.svg" width="100%" alt="Awesome LLM Apps. AI Agents, Skills &amp; RAG Apps. 150K GitHub Stars."></a>
+</h1>
 
 <div align="center">
 
@@ -18,14 +18,38 @@ AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude and open-s
 
 <table>
   <tr>
-    <td align="center" width="33%" valign="top"><a href="advanced_llm_apps/excaliflow/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/excaliflow.svg"><img src="docs/gallery/editorial-1610/editorial-light/excaliflow.svg" alt="Sketch a system and animate how data moves through it"></picture><br><sub><b>ExcaliFlow</b></sub></a></td>
-    <td align="center" width="33%" valign="top"><a href="voice_ai_agents/insurance_claim_live_agent_team/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/insurance-claim-live-team.svg"><img src="docs/gallery/editorial-1610/editorial-light/insurance-claim-live-team.svg" alt="Collect a claim for an adjuster to review"></picture><br><sub><b>Insurance Claim Live Agent Team</b></sub></a></td>
-    <td align="center" width="33%" valign="top"><a href="plugins/open-capture/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/open-capture.svg"><img src="docs/gallery/editorial-1610/editorial-light/open-capture.svg" alt="Record a UI change for a pull request"></picture><br><sub><b>Open Capture</b></sub></a></td>
+    <td align="center" width="33%" valign="top">
+      <a href="advanced_llm_apps/excaliflow/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/excaliflow.svg" alt="Sketch a system and animate how data moves through it"></a>
+      <a href="advanced_llm_apps/excaliflow/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/excaliflow.svg" alt="Sketch a system and animate how data moves through it"></a><br>
+      <a href="advanced_llm_apps/excaliflow/"><sub><b>ExcaliFlow</b></sub></a>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <a href="voice_ai_agents/insurance_claim_live_agent_team/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/insurance-claim-live-team.svg" alt="Collect a claim for an adjuster to review"></a>
+      <a href="voice_ai_agents/insurance_claim_live_agent_team/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/insurance-claim-live-team.svg" alt="Collect a claim for an adjuster to review"></a><br>
+      <a href="voice_ai_agents/insurance_claim_live_agent_team/"><sub><b>Insurance Claim Live Agent Team</b></sub></a>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <a href="plugins/open-capture/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/open-capture.svg" alt="Record a UI change for a pull request"></a>
+      <a href="plugins/open-capture/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/open-capture.svg" alt="Record a UI change for a pull request"></a><br>
+      <a href="plugins/open-capture/"><sub><b>Open Capture</b></sub></a>
+    </td>
   </tr>
   <tr>
-    <td align="center" width="33%" valign="top"><a href="agent_skills/self-improving-agent-skills/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/self-improving-agent-skills.svg"><img src="docs/gallery/editorial-1610/editorial-light/self-improving-agent-skills.svg" alt="Compare a skill with a revised version"></picture><br><sub><b>Self-Improving Agent Skills</b></sub></a></td>
-    <td align="center" width="33%" valign="top"><a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/openbot-pr-review-team.svg"><img src="docs/gallery/editorial-1610/editorial-light/openbot-pr-review-team.svg" alt="Test pull requests and flag those that need review"></picture><br><sub><b>OpenBot Proactive AI Agent</b></sub></a></td>
-    <td align="center" width="33%" valign="top"><a href="always_on_agents/always_on_hn_briefing_agent/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/always-on-hn-briefing.svg"><img src="docs/gallery/editorial-1610/editorial-light/always-on-hn-briefing.svg" alt="Rank stories for a morning digest"></picture><br><sub><b>Always-on HN Briefing Agent</b></sub></a></td>
+    <td align="center" width="33%" valign="top">
+      <a href="agent_skills/self-improving-agent-skills/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/self-improving-agent-skills.svg" alt="Compare a skill with a revised version"></a>
+      <a href="agent_skills/self-improving-agent-skills/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/self-improving-agent-skills.svg" alt="Compare a skill with a revised version"></a><br>
+      <a href="agent_skills/self-improving-agent-skills/"><sub><b>Self-Improving Agent Skills</b></sub></a>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/openbot-pr-review-team.svg" alt="Test pull requests and flag those that need review"></a>
+      <a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/openbot-pr-review-team.svg" alt="Test pull requests and flag those that need review"></a><br>
+      <a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/"><sub><b>OpenBot Proactive AI Agent</b></sub></a>
+    </td>
+    <td align="center" width="33%" valign="top">
+      <a href="always_on_agents/always_on_hn_briefing_agent/#gh-light-mode-only"><img src="docs/gallery/editorial-1610/editorial-light/always-on-hn-briefing.svg" alt="Rank stories for a morning digest"></a>
+      <a href="always_on_agents/always_on_hn_briefing_agent/#gh-dark-mode-only"><img src="docs/gallery/editorial-1610/editorial/always-on-hn-briefing.svg" alt="Rank stories for a morning digest"></a><br>
+      <a href="always_on_agents/always_on_hn_briefing_agent/"><sub><b>Always-on HN Briefing Agent</b></sub></a>
+    </td>
   </tr>
 </table>
 
