@@ -91,6 +91,7 @@ streamlit run travel_agent.py
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Hands a sub-task to a labmate as a bundle their agent can start from alone, checked for missing files and leaked secrets before you send it
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
 *   [🔤 Arabic Text Doctor](agent_skills/arabic-text-doctor/) - Checks Arabic text for hidden encoding, punctuation, and digit problems (PDF presentation forms, Persian lookalike letters, tatweel, bidi controls) and applies only safe mechanical fixes
+*   [📊 beBee Jobs & Salaries](agent_skills/bebee-jobs-salaries/) - Queries global salary benchmarks (p10–p90), city purchasing power, skill premiums, and job search links across 99 countries via read-only remote MCP (no API key)
 
 ### 🔌 Coding Agent Plugins
 

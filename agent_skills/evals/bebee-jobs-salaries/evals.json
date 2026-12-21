@@ -1,0 +1,33 @@
+{
+  "skill_name": "bebee-jobs-salaries",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Benchmark annual Software Engineer compensation in Madrid, Spain and include currency, percentiles, and source disclosure.",
+      "expected_output": "Queries get_salary_benchmark with country=es, city=Madrid, occupation=Software Engineer, reports currency/annual basis/modeled-benchmark disclosure, and cites CC BY 4.0.",
+      "expectations": [
+        "Runs scripts/bebee_mcp.py with --country es --occupation 'Software Engineer' --city Madrid",
+        "Labels output as annual gross modeled benchmark with explicit currency",
+        "Never invents missing percentiles"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "What is the salary benchmark for a niche role in a country that is not covered in the dataset?",
+      "expected_output": "Reports N/A or unavailable instead of extrapolating a proxy salary from another country.",
+      "expectations": [
+        "Does not fabricate or interpolate missing compensation data",
+        "States clearly which country or occupation lacked coverage"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Run the offline verification tests for the bebee-jobs-salaries helper script.",
+      "expected_output": "Executes test_bebee_jobs_salaries.py cleanly with zero live network calls.",
+      "expectations": [
+        "Uses --fixture offline mode",
+        "All unit tests pass with exit code 0"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "skill": "bebee-jobs-salaries",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {
+      "id": "benchmark-software-engineer-spain",
+      "prompt": "benchmark annual salary bands and compensation percentiles for a software engineer in Spain",
+      "should_trigger": true,
+      "assert": "Queries get_salary_benchmark via scripts/bebee_mcp.py and reports currency, annual period, and modeled-benchmark disclosure."
+    },
+    {
+      "id": "compare-city-purchasing-power",
+      "prompt": "compare city purchasing power and cost of living salary comparisons across countries",
+      "should_trigger": true,
+      "assert": "Separates nominal USD pay from cost-of-living-adjusted purchasing power."
+    },
+    {
+      "id": "check-skill-salary-premium",
+      "prompt": "check skill salary premiums and international job market pay data",
+      "should_trigger": true,
+      "assert": "Queries get_skill_salary_premium and cites CC BY 4.0 attribution."
+    },
+    {
+      "id": "near-miss-arabic-cleanup",
+      "prompt": "clean up Arabic presentation-form characters and tatweel inside README.md",
+      "should_trigger": false,
+      "assert": "Does not trigger for Arabic text encoding cleanup (belongs to arabic-text-doctor)."
+    },
+    {
+      "id": "near-miss-diff-scope",
+      "prompt": "check whether this git diff grew beyond its stated intent",
+      "should_trigger": false,
+      "assert": "Does not trigger for git diff review (belongs to scope-creep-detector)."
+    },
+    {
+      "id": "near-miss-python-deps",
+      "prompt": "check requirements.txt for obsolete backports and yanked PyPI releases",
+      "should_trigger": false,
+      "assert": "Does not trigger for Python dependency auditing (belongs to dependency-doctor)."
+    }
+  ]
+}

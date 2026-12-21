@@ -28,6 +28,19 @@
       "evals_dir": "agent_skills/evals/arabic-text-doctor"
     },
     {
+      "name": "bebee-jobs-salaries",
+      "path": "agent_skills/bebee-jobs-salaries",
+      "description": "Benchmarks global salaries (p10, p25, p50, p75, p90), compares city purchasing power and cost of living, checks skill salary premiums, and builds job search links across 99 countries using the read-only public beBee MCP endpoint (no API key required). Use when the user asks about salary benchmarks, compensation bands, take-home pay, relocation purchasing power, cost-of-living salary comparisons, skill pay premiums, or international job market pay data. Do not use for writing code, auditing git diffs, reviewing documents, or inventing compensation figures for uncovered markets.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "jcamara-oink",
+        "version": "1.0.0",
+        "source": "https://github.com/jcamara-oink/bebee-mcp-docs"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/bebee-jobs-salaries",
+      "evals_dir": "agent_skills/evals/bebee-jobs-salaries"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",
