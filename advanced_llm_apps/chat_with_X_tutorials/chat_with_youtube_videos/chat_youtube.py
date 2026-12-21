@@ -131,69 +131,46 @@ with st.expander("🎯 Try these working example videos", expanded=False):
 
 st.divider()
 
-# Initialize session state variables
-if 'app' not in st.session_state:
+def reset_video():
     st.session_state.app = None
-if 'current_video_url' not in st.session_state:
     st.session_state.current_video_url = None
-if 'transcript_loaded' not in st.session_state:
     st.session_state.transcript_loaded = False
-if 'transcript_text' not in st.session_state:
     st.session_state.transcript_text = None
-if 'word_count' not in st.session_state:
     st.session_state.word_count = 0
-if 'chat_history' not in st.session_state:
     st.session_state.chat_history = []
 
-# Get OpenAI API key from user
-openai_access_token = st.text_input("OpenAI API Key", type="password")
 
-# If OpenAI API key is provided, create an instance of App
+def clear_video():
+    reset_video()
+    st.session_state.video_url = ""
+
+
+if "app" not in st.session_state:
+    reset_video()
+
+openai_access_token = st.text_input("OpenAI API Key", type="password", on_change=reset_video)
+
 if openai_access_token:
-    # Create/update the embedchain app only if needed
-    if st.session_state.app is None:
-        # Create a temporary directory to store the database
-        db_path = tempfile.mkdtemp()
-        # Create an instance of Embedchain App
-        st.session_state.app = embedchain_bot(db_path, openai_access_token)
-    
-    # Get the YouTube video URL from the user
-    video_url = st.text_input("Enter YouTube Video URL", type="default")
-    
-    # Check if we have a new video URL or no transcript loaded yet
-    if video_url and (video_url != st.session_state.current_video_url or not st.session_state.transcript_loaded):
+    video_url = st.text_input("Enter YouTube Video URL", key="video_url", on_change=reset_video).strip()
+    if video_url and not st.session_state.transcript_loaded:
         with st.spinner("🔍 Checking video and fetching transcript..."):
             try:
                 title, transcript = fetch_video_data(video_url)
-                if transcript != "No transcript available for this video." and transcript != "Invalid YouTube URL provided.":
+                if transcript in ("No transcript available for this video.", "Invalid YouTube URL provided."):
+                    st.warning(f"❌ Cannot add video to knowledge base: {transcript}")
+                else:
                     with st.spinner("🧠 Adding to knowledge base..."):
-                        # Clear previous video data if it exists
-                        if st.session_state.transcript_loaded:
-                            # Create a new app instance for the new video
-                            db_path = tempfile.mkdtemp()
-                            st.session_state.app = embedchain_bot(db_path, openai_access_token)
-                            # Clear chat history for new video
-                            st.session_state.chat_history = []
-                        
-                        st.session_state.app.add(transcript, data_type="text", metadata={"title": title, "url": video_url})
-                        
-                        # Store in session state
+                        app = embedchain_bot(tempfile.mkdtemp(), openai_access_token)
+                        app.add(transcript, data_type="text", metadata={"title": title, "url": video_url})
+                        st.session_state.app = app
                         st.session_state.current_video_url = video_url
                         st.session_state.transcript_loaded = True
                         st.session_state.transcript_text = transcript
                         st.session_state.word_count = len(transcript.split())
-                        
-                        st.success(f"✅ Added video to knowledge base! You can now ask questions about it.")
-                        st.info(f"📊 Transcript contains {st.session_state.word_count} words")
-                else:
-                    st.warning(f"❌ Cannot add video to knowledge base: {transcript}")
-                    st.session_state.transcript_loaded = False
-                    st.session_state.current_video_url = None
+                        st.success("✅ Added video to knowledge base! You can now ask questions about it.")
             except Exception as e:
                 st.error(f"❌ Error processing video: {e}")
-                st.session_state.transcript_loaded = False
-                st.session_state.current_video_url = None
-    
+
     # Show current video status
     if st.session_state.transcript_loaded and st.session_state.current_video_url:
         col1, col2 = st.columns([3, 1])
@@ -201,15 +178,8 @@ if openai_access_token:
             st.success(f"📹 Current video: {st.session_state.current_video_url}")
             st.info(f"📊 Transcript: {st.session_state.word_count} words loaded in memory")
         with col2:
-            if st.button("🗑️ Clear Video", help="Remove current video and load a new one"):
-                st.session_state.transcript_loaded = False
-                st.session_state.current_video_url = None
-                st.session_state.transcript_text = None
-                st.session_state.word_count = 0
-                st.session_state.app = None
-                st.session_state.chat_history = []
-                st.rerun()
-        
+            st.button("🗑️ Clear Video", help="Remove current video and load a new one", on_click=clear_video)
+
         # Display chat history
         if st.session_state.chat_history:
             with st.expander("💬 Chat History", expanded=True):
@@ -217,27 +187,14 @@ if openai_access_token:
                     st.markdown(f"**Q{i+1}:** {question}")
                     st.markdown(f"**A{i+1}:** {answer}")
                     st.divider()
-        
-    # Ask a question about the video
-    prompt = st.text_input("Ask any question about the YouTube Video")
-    
-    # Chat with the video
-    if prompt:
-        if st.session_state.transcript_loaded and st.session_state.app:
+
+        prompt = st.chat_input("Ask any question about the YouTube Video")
+        if prompt:
             try:
                 with st.spinner("🤔 Thinking..."):
                     answer = st.session_state.app.chat(prompt)
-                    
-                    # Add to chat history
                     st.session_state.chat_history.append((prompt, answer))
-                    
-                    # Display the current answer
                     st.write("**Answer:**")
                     st.write(answer)
-                    
-                    # Clear the input by refreshing (optional)
-                    # st.rerun()
             except Exception as e:
                 st.error(f"❌ Error chatting with the video: {e}")
-        else:
-            st.warning("⚠️ Please add a valid video with transcripts first before asking questions.")
