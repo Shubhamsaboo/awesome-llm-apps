@@ -3,21 +3,12 @@ import sys
 import os
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import re
 import pandas as pd
 import time
 from datetime import datetime
+from app.scoring import is_answer_correct
 from rag.query_router import answer_math_question
 from data.load_gsm8k_data import load_jeebench_dataset
-
-def is_answer_correct(expected, response: str) -> bool:
-    """Check that the gold answer appears as a standalone token in the response.
-
-    A plain substring test counts gold "C" as correct for any reply containing
-    the letter c, and gold "12" as correct inside "112" or "0.12".
-    """
-    pattern = rf"(?<![A-Za-z0-9.]){re.escape(str(expected).strip())}(?![A-Za-z0-9]|\.\d)"
-    return re.search(pattern, response) is not None
 
 
 def benchmark_math_agent(limit: int = 10):

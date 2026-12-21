@@ -42,9 +42,9 @@ This project implements an **Agentic-RAG architecture** to simulate a math profe
 
 ## 📊 Benchmarking
 
-- Evaluated on **50 random JEEBench Math Questions**
-- **Current Accuracy:** 66%
-- Benchmark results saved to: `benchmark/results.csv`
+- Choose a count in the dashboard to evaluate the first N JEEBench math questions. Results are saved to `benchmark/results_math_<count>.csv`.
+- For choice questions, the scorer compares the selected options as a set: `BC`, `(B) and (C)` and `[C], [B]` are equivalent. An explicit final answer takes precedence over options mentioned earlier. Numeric answers still use a standalone-token check, not symbolic equivalence.
+- The checked-in CSVs are historical outputs, not accuracy measurements for the current scorer. Run `python -m unittest -v test_scoring` from this directory to check scoring offline.
 
 
 ## 🚀 Demo 
