@@ -217,10 +217,10 @@ streamlit run travel_agent.py
 
 ### 🧑‍🏫 AI Agent Framework Crash Courses
 
-*Deep-dive tutorials on the major agent frameworks.*
+*Learn to build AI agents from scratch with hands-on Python tutorials, from your first agent to multi-agent systems.*
 
-*   [Google ADK Crash Course](ai_agent_framework_crash_course/google_adk_crash_course/) - Starter agent, structured outputs, tools (built-in, function, third-party, MCP), memory, callbacks, plugins, and multi-agent patterns. Model-agnostic.
-*   [OpenAI Agents SDK Crash Course](ai_agent_framework_crash_course/openai_sdk_crash_course/) - Starter agent, function calling, structured outputs, tools, memory, evaluation, handoffs, swarm orchestration, and routing logic.
+*   🔵 **[Google ADK Crash Course](ai_agent_framework_crash_course/google_adk_crash_course/)** · 9 modules covering tools, MCP, memory, callbacks, plugins, and multi-agent workflows.
+*   🟢 **[OpenAI Agents SDK Crash Course](ai_agent_framework_crash_course/openai_sdk_crash_course/)** · 11 modules covering function calling, guardrails, handoffs, tracing, and real-time voice agents.
 
 ---
 
