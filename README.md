@@ -215,17 +215,6 @@ streamlit run travel_agent.py
 *   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrite queries and search the web when documents fall short.
 *   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - Build your first retrieval pipeline from scratch.
 
-### 💬 Chat with X
-
-*Turn any data source into a chat interface.*
-
-*   [💬 Chat with GitHub (GPT & Llama3)](advanced_llm_apps/chat_with_X_tutorials/chat_with_github/) - Any repo, answered in 30 lines of RAG
-*   [📨 Chat with Gmail](advanced_llm_apps/chat_with_X_tutorials/chat_with_gmail/) - Ask your inbox questions
-*   [📄 Chat with PDF (GPT & Llama3)](advanced_llm_apps/chat_with_X_tutorials/chat_with_pdf/) - The classic, in 30 lines of Python
-*   [📚 Chat with Research Papers (ArXiv) (GPT & Llama3)](advanced_llm_apps/chat_with_X_tutorials/chat_with_research_papers/) - Explore arXiv conversationally with GPT-4o
-*   [📝 Chat with Substack](advanced_llm_apps/chat_with_X_tutorials/chat_with_substack/) - Chat with any newsletter's archive
-*   [📽️ Chat with YouTube Videos](advanced_llm_apps/chat_with_X_tutorials/chat_with_youtube_videos/) - Ask videos questions via their transcripts
-
 ### 🎯 LLM Optimization Tools
 
 *Reduce token usage, context size, and API cost without losing quality.*
