@@ -183,9 +183,8 @@ streamlit run travel_agent.py
 
 ### 🎮 Autonomous Game-Playing Agents
 
-*Agents that play games end-to-end: reasoning, strategy, and action.*
+*Watch AI agents compete against each other in classic games using different LLMs, strategies, and real-time move validation.*
 
-*   [🎮 AI 3D Pygame Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_3dpygame_r1/) - DeepSeek R1 writes PyGame code, browser agents run it live
 *   [♜ AI Chess Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent/) - Agent White vs Agent Black with validated moves
 *   [🎲 AI Tic-Tac-Toe Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent/) - Two different LLMs battle it out, move by move
 
