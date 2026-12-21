@@ -121,15 +121,6 @@ jobs:
             pythonpath: "."
             command: pytest -v test_gemini_model.py
 
-          - name: multimodal-design-agent-team
-            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_design_agent_team
-            python_version: "3.11"
-            installer: pip
-            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_design_agent_team/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v test_gemini_model.py
-
           - name: multimodal-coding-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team
             python_version: "3.11"
