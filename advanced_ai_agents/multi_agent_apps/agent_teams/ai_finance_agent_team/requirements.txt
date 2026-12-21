@@ -1,5 +1,0 @@
-openai
-agno>=2.2.10
-ddgs
-yfinance
-sqlalchemy
