@@ -1,52 +1,31 @@
+<a name="top"></a>
+<h1 align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/awesome-llm-apps-150k.svg">
+  <img src="docs/gallery/editorial-1610/awesome-llm-apps-light-150k.svg" width="100%" alt="Awesome LLM Apps. AI Agents, Skills &amp; RAG Apps. 150K GitHub Stars.">
+</picture></h1>
+
 <div align="center">
 
-# Awesome LLM Apps
+AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude and open-source models.
 
-**100+ open-source AI agents, agent skills, and RAG apps. Hand-built, tested end-to-end, Apache-2.0.**
+**100% free and open source.** Clone&nbsp;it,&nbsp;ship&nbsp;it,&nbsp;sell&nbsp;it.
 
-Clone it, ship it, sell it - 100% free and open-source
-
-Works with Claude, Gemini, GPT, DeepSeek, Llama, Qwen and other open-source models.
-
-**[Step-by-step tutorials on Unwind AI](https://www.theunwindai.com)** · **[Quick start](#-run-one-now)** · **[Browse all templates](#-browse-all-templates)**
-
-
-<a href="https://trendshift.io/repositories/9876" target="_blank">
-  <img src="https://trendshift.io/api/badge/repositories/9876" width="220" alt="Featured on Trendshift as the #1 repository of the day">
-</a>
-
-<br>
+[🚀 Quick start](#-run-one-now) · [📂 All projects](#-browse-all-templates) · [📖 Tutorials](https://www.theunwindai.com)
 
 </div>
 
+## Featured projects
+
 <table>
   <tr>
-    <td width="33.3%" align="center">
-      <a href="agent_skills/project-graveyard/"><img src="docs/gallery/project-graveyard.png" alt="Project Graveyard: an agent that autopsies your dead side projects"></a>
-      <sub><b>Project Graveyard</b></sub>
-    </td>
-    <td width="33.3%" align="center">
-      <a href="voice_ai_agents/insurance_claim_live_agent_team/"><img src="docs/gallery/insurance-claim-live-team.png" alt="Insurance Claim Live Agent Team: voice claims settled in real time"></a>
-      <sub><b>Insurance Claim Live Agent Team</b></sub>
-    </td>
-    <td width="33.3%" align="center">
-      <a href="advanced_ai_agents/single_agent_apps/ai_fraud_investigation_agent/"><img src="docs/gallery/ai-fraud-investigation.png" alt="AI Fraud Investigation Agent: public records, cross-examined"></a>
-      <sub><b>AI Fraud Investigation Agent</b></sub>
-    </td>
+    <td align="center" width="33%" valign="top"><a href="advanced_llm_apps/excaliflow/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/excaliflow.svg"><img src="docs/gallery/editorial-1610/editorial-light/excaliflow.svg" alt="Sketch a system and animate how data moves through it"></picture><br><sub><b>ExcaliFlow</b></sub></a></td>
+    <td align="center" width="33%" valign="top"><a href="voice_ai_agents/insurance_claim_live_agent_team/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/insurance-claim-live-team.svg"><img src="docs/gallery/editorial-1610/editorial-light/insurance-claim-live-team.svg" alt="Collect a claim for an adjuster to review"></picture><br><sub><b>Insurance Claim Live Agent Team</b></sub></a></td>
+    <td align="center" width="33%" valign="top"><a href="plugins/open-capture/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/open-capture.svg"><img src="docs/gallery/editorial-1610/editorial-light/open-capture.svg" alt="Record a UI change for a pull request"></picture><br><sub><b>Open Capture</b></sub></a></td>
   </tr>
   <tr>
-    <td align="center">
-      <a href="agent_skills/self-improving-agent-skills/"><img src="docs/gallery/self-improving-agent-skills.png" alt="Self-Improving Agent Skills: skills that rewrite themselves against evals"></a>
-      <sub><b>Self-Improving Agent Skills</b></sub>
-    </td>
-    <td align="center">
-      <a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/"><img src="docs/gallery/openbot-pr-review-team.png" alt="OpenBot Proactive AI Agent: tests every new pull request on its own"></a>
-      <sub><b>OpenBot Proactive AI Agent</b></sub>
-    </td>
-    <td align="center">
-      <a href="always_on_agents/always_on_hn_briefing_agent/"><img src="docs/gallery/always-on-hn-briefing.png" alt="Always-on HN Briefing Agent: it reads Hacker News while you sleep"></a>
-      <sub><b>Always-on HN Briefing Agent</b></sub>
-    </td>
+    <td align="center" width="33%" valign="top"><a href="agent_skills/self-improving-agent-skills/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/self-improving-agent-skills.svg"><img src="docs/gallery/editorial-1610/editorial-light/self-improving-agent-skills.svg" alt="Compare a skill with a revised version"></picture><br><sub><b>Self-Improving Agent Skills</b></sub></a></td>
+    <td align="center" width="33%" valign="top"><a href="advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/openbot-pr-review-team.svg"><img src="docs/gallery/editorial-1610/editorial-light/openbot-pr-review-team.svg" alt="Test pull requests and flag those that need review"></picture><br><sub><b>OpenBot Proactive AI Agent</b></sub></a></td>
+    <td align="center" width="33%" valign="top"><a href="always_on_agents/always_on_hn_briefing_agent/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editorial-1610/editorial/always-on-hn-briefing.svg"><img src="docs/gallery/editorial-1610/editorial-light/always-on-hn-briefing.svg" alt="Rank stories for a morning digest"></picture><br><sub><b>Always-on HN Briefing Agent</b></sub></a></td>
   </tr>
 </table>
 
@@ -115,7 +94,7 @@ streamlit run travel_agent.py
 *   [😂 AI Meme Generator Agent (Browser)](starter_ai_agents/ai_meme_generator_agent_browseruse/) - Makes memes by driving a real browser, not an image API
 *   [🎵 AI Music Generator Agent](starter_ai_agents/ai_music_generator_agent/) - Prompt in, MP3 track out
 *   [🛫 AI Travel Agent (Local & Cloud)](starter_ai_agents/ai_travel_agent/) - Personalized day-by-day travel itineraries
-*   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - An agent with a wallet that pays per-call for the data it needs — no API keys
+*   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - An agent with a wallet that pays per-call for the data it needs, without API keys
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Multiple LLMs answer, one aggregates the best response
 *   [📊 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Real-time stock analysis powered by Grok
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Multi-agent topic research with the OpenAI Agents SDK
