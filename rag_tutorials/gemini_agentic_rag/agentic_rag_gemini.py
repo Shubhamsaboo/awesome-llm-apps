@@ -18,8 +18,17 @@ from langchain_core.embeddings import Embeddings
 from agno.tools.exa import ExaTools
 
 
+# Embedding model (override with the GEMINI_EMBEDDING_MODEL env var)
+EMBEDDING_MODEL = os.getenv("GEMINI_EMBEDDING_MODEL") or "gemini-embedding-2"
+EMBEDDING_DIMENSION = 768
+# Vectors from different models can't be mixed, so each model gets its own collection.
+COLLECTION_NAME = (
+    f"gemini-thinking-agent-agno-{EMBEDDING_MODEL.rsplit('/', 1)[-1]}"
+)
+
+
 class GeminiEmbedder(Embeddings):
-    def __init__(self, model_name="models/text-embedding-004"):
+    def __init__(self, model_name=EMBEDDING_MODEL):
         # Initialize the new genai client here
         if not st.session_state.google_api_key:
             raise ValueError("Google API Key not set in session state.")
@@ -27,19 +36,28 @@ class GeminiEmbedder(Embeddings):
         self.model = model_name
 
     def embed_documents(self, texts: List[str]) -> List[List[float]]:
-        return [self.embed_query(text) for text in texts]
+        return [
+            self._embed(f"title: none | text: {text}")
+            for text in texts
+        ]
 
     def embed_query(self, text: str) -> List[float]:
+        return self._embed(f"task: search result | query: {text}")
+
+    def _embed(self, text: str) -> List[float]:
+        # gemini-embedding-2 takes the task as a text prefix, not as task_type.
         response = self.client.models.embed_content(
             model=self.model,
             contents=text,
-            config=types.EmbedContentConfig(task_type="RETRIEVAL_DOCUMENT")
+            config=types.EmbedContentConfig(
+                output_dimensionality=EMBEDDING_DIMENSION
+            )
         )
         return response.embeddings[0].values
 
 
-# Constants
-COLLECTION_NAME = "gemini-thinking-agent-agno"
+# Gemini model for all agents (override with the GEMINI_MODEL env var)
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 
 
 # Streamlit App Initialization
@@ -141,6 +159,7 @@ def process_pdf(file) -> List:
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
             tmp_file.write(file.getvalue())
+            tmp_file.flush()  # the loader reopens the file by name
             loader = PyPDFLoader(tmp_file.name)
             documents = loader.load()
             
@@ -202,7 +221,7 @@ def create_vector_store(client, texts):
             client.create_collection(
                 collection_name=COLLECTION_NAME,
                 vectors_config=VectorParams(
-                    size=768,  # Gemini embedding-004 dimension
+                    size=EMBEDDING_DIMENSION,
                     distance=Distance.COSINE
                 )
             )
@@ -234,7 +253,7 @@ def get_query_rewriter_agent() -> Agent:
     """Initialize a query rewriting agent."""
     return Agent(
         name="Query Rewriter",
-        model=Gemini(id="gemini-exp-1206"),
+        model=Gemini(id=GEMINI_MODEL),
         instructions="""You are an expert at reformulating questions to be more precise and detailed. 
         Your task is to:
         1. Analyze the user's question
@@ -250,7 +269,6 @@ def get_query_rewriter_agent() -> Agent:
         User: "Tell me about transformers"
         Output: "Explain the architecture, mechanisms, and applications of Transformer neural networks in natural language processing and deep learning"
         """,
-        show_tool_calls=False,
         markdown=True,
     )
 
@@ -259,7 +277,7 @@ def get_web_search_agent() -> Agent:
     """Initialize a web search agent."""
     return Agent(
         name="Web Search Agent",
-        model=Gemini(id="gemini-exp-1206"),
+        model=Gemini(id=GEMINI_MODEL),
         tools=[ExaTools(
             api_key=st.session_state.exa_api_key,
             include_domains=search_domains,
@@ -270,7 +288,6 @@ def get_web_search_agent() -> Agent:
         2. Compile and summarize the most relevant information
         3. Include sources in your response
         """,
-        show_tool_calls=True,
         markdown=True,
     )
 
@@ -279,7 +296,7 @@ def get_rag_agent() -> Agent:
     """Initialize the main RAG agent."""
     return Agent(
         name="Gemini RAG Agent",
-        model=Gemini(id="gemini-2.0-flash-thinking-exp-01-21"),
+        model=Gemini(id=GEMINI_MODEL),
         instructions="""You are an Intelligent Agent specializing in providing accurate answers.
         
         When given context from documents:
@@ -292,7 +309,6 @@ def get_rag_agent() -> Agent:
         
         Always maintain high accuracy and clarity in your responses.
         """,
-        show_tool_calls=True,
         markdown=True,
     )
 

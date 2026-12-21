@@ -87,7 +87,7 @@ The game consists of three agents:
 The game supports various AI models:
 - GPT-4o (OpenAI)
 - GPT-o3-mini (OpenAI)
-- Gemini (Google)
+- Gemini Helium / Gemini 4 Neon (Google; override with `GEMINI_MODEL` / `GEMINI_PRO_MODEL`)
 - Llama 3 (Groq)
 - Claude (Anthropic)
 

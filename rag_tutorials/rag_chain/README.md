@@ -17,8 +17,9 @@ https://github.com/user-attachments/assets/c12ee305-86fe-4f71-9219-57c7f438f291
 - **Framework**: [LangChain](https://www.langchain.com/)
 - **Database**: [ChromaDB](https://www.trychroma.com/)
 - **Models**:
-  - Embeddings: [Google Gemini API (embedding-001)](https://ai.google.dev/gemini-api/docs/embeddings)
-  - Chat: [Google Gemini API (gemini-1.5-pro)](https://ai.google.dev/gemini-api/docs/models/gemini#gemini-1.5-pro)
+  - Embeddings: [Google Gemini API (gemini-embedding-2)](https://ai.google.dev/gemini-api/docs/embeddings)
+  - Chat: [Google Gemini API (gemini-4-neon)](https://ai.google.dev/gemini-api/docs/models)
+- The model ids can be overridden with the `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL` environment variables. If you have a `pharma_db` folder built with a different embedding model, delete it and upload your documents again.
 - **PDF Processing**: [PyPDFLoader](https://python.langchain.com/docs/integrations/document_loaders/pypdfloader/)
 - **Document Splitter**: [SentenceTransformersTokenTextSplitter](https://python.langchain.com/api_reference/text_splitters/sentence_transformers/langchain_text_splitters.sentence_transformers.SentenceTransformersTokenTextSplitter.html)
 

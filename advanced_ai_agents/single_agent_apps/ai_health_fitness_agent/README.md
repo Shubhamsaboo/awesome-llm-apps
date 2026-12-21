@@ -48,6 +48,7 @@ Before anything else, Please get a free Gemini API Key provided by Google AI her
     ```bash
     pip install -r requirements.txt
     ```
+   Optionally set `GEMINI_MODEL`; when unset or empty, it defaults to `gemini-helium`.
 3. **Run the Streamlit app**
     ```bash
     streamlit run health_agent.py
