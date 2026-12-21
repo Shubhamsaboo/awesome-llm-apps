@@ -1,0 +1,12 @@
+[project]
+name = "battle-training-mcp-agent"
+version = "0.1.0"
+description = "Connect an agent to the battle.training tank-battle arena over its hosted MCP server"
+requires-python = ">=3.10"
+dependencies = ["httpx>=0.27"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
