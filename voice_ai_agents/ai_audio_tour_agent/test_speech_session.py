@@ -1,16 +1,37 @@
-"""Exercise the UI-to-speech path with the real SDK and an offline HTTP transport."""
+"""Exercise the UI-to-speech path with the real SDK and an fake Realtime connection."""
 
-import json
+import base64
 import os
 from pathlib import Path
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import httpx
 from openai import OpenAI
 from streamlit.testing.v1 import AppTest
+
+
+class FakeConnection:
+    """Answers each response.create with one audio delta and a completed response."""
+
+    def __init__(self, api_key, requests):
+        self.api_key, self.requests = api_key, requests
+        self.response = SimpleNamespace(create=self.create)
+
+    def create(self, response):
+        self.requests.append((self.api_key, response))
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
+    def __iter__(self):
+        pcm = bytes([len(self.requests)]) * 4800
+        yield SimpleNamespace(type="response.output_audio.delta", delta=base64.b64encode(pcm).decode())
+        yield SimpleNamespace(type="response.done", response=SimpleNamespace(status="completed"))
 
 
 class SpeechSessionTests(unittest.TestCase):
@@ -23,13 +44,9 @@ class SpeechSessionTests(unittest.TestCase):
     def run_sessions(self, server_key):
         requests, clients = [], []
 
-        def handle(request):
-            requests.append((request.headers["authorization"], json.loads(request.content)))
-            return httpx.Response(200, content=f"audio-{len(requests)}".encode(),
-                                  headers={"content-type": "audio/mpeg"})
-
         def client_factory(*args, **kwargs):
-            client = OpenAI(*args, **kwargs, http_client=httpx.Client(transport=httpx.MockTransport(handle)))
+            client = OpenAI(*args, **kwargs)
+            client.realtime.connect = lambda **options: FakeConnection(client.api_key, requests)
             clients.append(client)
             return client
 
@@ -50,8 +67,8 @@ class SpeechSessionTests(unittest.TestCase):
                 next(w for w in app.text_input if w.label == "").set_value(location)
                 app.button[0].click().run()
                 self.assertEqual(list(app.exception), [])
-                self.assertEqual(requests[-1][0], f"Bearer sk-user-{user}")
-                self.assertEqual(requests[-1][1]["input"], f"Tour of {location}")
+                self.assertEqual(requests[-1][0], f"sk-user-{user}")
+                self.assertEqual(requests[-1][1]["input"][0]["content"][0]["text"], f"Tour of {location}")
                 self.assertEqual(len(app.get("audio")), 1)
                 self.assertEqual(len(app.get("download_button")), 1)
                 urls.append(app.get("audio")[0].proto.url)

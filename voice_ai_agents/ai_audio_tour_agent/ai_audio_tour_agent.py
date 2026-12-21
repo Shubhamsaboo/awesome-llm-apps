@@ -2,21 +2,20 @@ import streamlit as st
 import asyncio
 from manager import TourManager
 from agents import set_default_openai_key
+from speech import synthesize
 import json
 
 def tts(text, api_key):
     from openai import OpenAI
 
     with OpenAI(api_key=api_key) as client:
-        response = client.audio.speech.create(
-            model="gpt-4o-mini-tts",
-            voice="nova",
-            input=text,
-            instructions="""You are a friendly and engaging tour guide. Speak naturally and conversationally, as if you're walking alongside the visitor.
+        return synthesize(
+            client,
+            text,
+            style="""You are a friendly and engaging tour guide. Speak naturally and conversationally, as if you're walking alongside the visitor.
         Use a warm, inviting tone throughout. Avoid robotic or formal language. Make the tour feel like a casual conversation with a knowledgeable friend.
-        Use natural transitions between topics and maintain an enthusiastic but relaxed pace."""
+        Use natural transitions between topics and maintain an enthusiastic but relaxed pace.""",
         )
-        return response.content
 
 def run_async(func, *args, **kwargs):
     try:
