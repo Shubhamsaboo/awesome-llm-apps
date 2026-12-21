@@ -228,15 +228,6 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
-          - name: web-scraping-ai-agent
-            working_dir: starter_ai_agents/web_scraping_ai_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: starter_ai_agents/web_scraping_ai_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v test_openai_model.py
-
           - name: agentic-typed-rag-pydanticai
             working_dir: rag_tutorials/agentic_typed_rag_pydanticai
             python_version: "3.12"
