@@ -17,6 +17,7 @@ load_dotenv()
 # API keys - must be set in environment variables
 DEFAULT_GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 DEFAULT_FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY")
+DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL_ID", "gemini-3.5-flash-lite")
 
 # Pydantic schemas
 class PropertyDetails(BaseModel):
@@ -40,9 +41,10 @@ class PropertyListing(BaseModel):
 class DirectFirecrawlAgent:
     """Agent with direct Firecrawl integration for property search"""
     
-    def __init__(self, firecrawl_api_key: str, google_api_key: str, model_id: str = "gemini-2.5-flash"):
+    def __init__(self, firecrawl_api_key: str, google_api_key: str, model_id: Optional[str] = None):
+        resolved_model_id = model_id or os.getenv("GEMINI_MODEL_ID", DEFAULT_GEMINI_MODEL)
         self.agent = Agent(
-            model=Gemini(id=model_id, api_key=google_api_key),
+            model=Gemini(id=resolved_model_id, api_key=google_api_key),
             markdown=True,
             description="I am a real estate expert who helps find and analyze properties based on user preferences."
         )
@@ -254,7 +256,8 @@ def run_sequential_analysis(city, state, user_criteria, selected_websites, firec
     """Run agents sequentially with manual coordination"""
     
     # Initialize agents
-    llm = Gemini(id="gemini-2.5-flash", api_key=google_api_key)
+    model_id = os.getenv("GEMINI_MODEL_ID", DEFAULT_GEMINI_MODEL)
+    llm = Gemini(id=model_id, api_key=google_api_key)
     property_search_agent, market_analysis_agent, property_valuation_agent = create_sequential_agents(llm, user_criteria)
     
     # Step 1: Property Search with Direct Firecrawl Integration
@@ -263,7 +266,7 @@ def run_sequential_analysis(city, state, user_criteria, selected_websites, firec
     direct_agent = DirectFirecrawlAgent(
         firecrawl_api_key=firecrawl_api_key,
         google_api_key=google_api_key,
-        model_id="gemini-2.5-flash"
+        model_id=model_id
     )
     
     properties_data = direct_agent.find_properties_direct(

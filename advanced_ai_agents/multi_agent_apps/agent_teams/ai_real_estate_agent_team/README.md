@@ -1,7 +1,7 @@
 # 🏠 AI Real Estate Agent Team
 
 ### 🎓 FREE Step-by-Step Tutorial 
-**👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-real-estate-agent-team) and learn how to build this AI SEO Audit Team from scratch with detailed code walkthroughs, explanations, and best practices.**
+**👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-real-estate-agent-team) and learn how to build this AI Real Estate Agent Team from scratch with detailed code walkthroughs, explanations, and best practices.**
 
 The **AI Real Estate Agent Team** is a sophisticated property search and analysis platform powered by specialized AI agents with Firecrawl's extract endpoint. This application provides comprehensive real estate insights, market analysis, and property recommendations using advanced web scraping and AI-powered search capabilities.
 
@@ -61,7 +61,7 @@ You'll also need API keys for:
 
 Follow these steps to set up and run the application:
 
-### **API Version (Gemini 2.5 Flash)**
+### **API Version (Gemini 3.5 Flash-Lite)**
 
 1. **Clone the Repository**:
    ```bash
@@ -163,7 +163,7 @@ Follow these steps to set up and run the application:
 - **Pydantic Schemas**: Structured data validation and formatting
 
 ### **AI Framework**:
-- **Cloud Version**: Agno Framework with Google Gemini 2.5 Flash
+- **Cloud Version**: Agno Framework with Google Gemini 3.5 Flash-Lite (configurable via `GEMINI_MODEL_ID`)
 - **Local Version**: Agno Framework with Ollama gpt-oss:20b
 - **Streamlit**: Interactive web application interface
 
@@ -189,7 +189,7 @@ ai_real_estate_agent_team/
 ### **Cloud Version**
 
 #### **Google AI API**
-- **Model**: Gemini 2.5 Flash
+- **Model**: `gemini-3.5-flash-lite` (override with `GEMINI_MODEL_ID` environment variable)
 - **Usage**: Multi-agent analysis and property insights
 - **Rate Limits**: Standard Google AI rate limits apply
 
