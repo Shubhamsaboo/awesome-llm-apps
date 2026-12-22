@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import requests
 
-import ai_recipe_meal_planning_agent as app
+import meals as app
 
 
 class RecipeDietTests(unittest.TestCase):

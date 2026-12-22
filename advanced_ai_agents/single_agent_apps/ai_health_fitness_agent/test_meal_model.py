@@ -9,7 +9,7 @@ from unittest.mock import patch
 import httpx
 from agno.models.openai import OpenAIResponses
 
-import ai_recipe_meal_planning_agent as app
+import meals as app
 
 TOOL_NAMES = {'search_recipes', 'analyze_nutrition', 'estimate_costs', 'create_meal_plan'}
 USAGE = {'input_tokens': 1, 'output_tokens': 1, 'total_tokens': 2,
@@ -33,7 +33,7 @@ def _tool_call():
 
 class DefaultModelTests(unittest.TestCase):
     def test_agent_uses_the_responses_api_with_the_gpt_5_mini_replacement(self):
-        agent = asyncio.run(app.create_agent())
+        agent = app.create_agent()
         self.assertIsInstance(agent.model, OpenAIResponses)
         self.assertEqual(agent.model.id, 'gpt-6.1-terra')
 
@@ -50,8 +50,8 @@ class DefaultModelTests(unittest.TestCase):
         async def run():
             # The Streamlit app calls agent.arun, so drive the async client.
             async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-                agent = await app.create_agent()
-                agent.debug_mode = False
+                agent = app.create_agent()
+                agent.telemetry = False
                 agent.model.http_client = client
                 return await agent.arun('Find a recipe with tomato')
 

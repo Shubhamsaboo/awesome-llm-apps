@@ -18,7 +18,13 @@ aggregator_model = os.getenv("TOGETHER_AGGREGATOR_MODEL", "").strip() or "deepse
 # Set up the Streamlit app
 st.title("Mixture-of-Agents LLM App")
 
-mode = st.sidebar.radio("Answer mode", ["Panel", "Route one model"])
+mode = st.sidebar.radio("Answer mode", ["Panel", "Route one model", "Critique and revise"])
+if mode == "Critique and revise":
+    from critique import render_critique
+
+    render_critique()
+    st.stop()
+
 if mode == "Route one model":
     from routing import render_chat
 

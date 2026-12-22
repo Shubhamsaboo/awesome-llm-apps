@@ -2,7 +2,13 @@
 
 A Streamlit application that simulates a full-service recruitment team using multiple AI agents to automate and streamline the hiring process. Each agent represents a different recruitment specialist role - from resume analysis and candidate evaluation to interview scheduling and communication - working together to provide comprehensive hiring solutions. The system combines the expertise of technical recruiters, HR coordinators, and scheduling specialists into a cohesive automated workflow.
 
-## Features
+## Applicant mode with local Ollama
+
+Install the dependencies below, run `ollama pull llama3` and start Ollama on the same computer as Streamlit. Run `streamlit run ai_recruitment_agent_team.py` and choose **Applicant (local)**. Upload a resume and job description as text PDFs or UTF-8 text files. Compare them and download a Markdown report with strengths and suggested edits.
+
+This mode sends the documents to Ollama on localhost. Run Streamlit locally to keep uploads on your machine. It does not use OpenAI, email, Zoom or the recruiter's selection workflow.
+
+## Recruiter features
 
 #### Specialized AI Agents
 
@@ -19,7 +25,7 @@ A Streamlit application that simulates a full-service recruitment team using mul
 - Automated interview scheduling
 - Integrated feedback system
 
-## Important Things to do before running the application
+## Recruiter account setup
 
 - Create/Use a new Gmail account for the recruiter
 - Enable 2-Step Verification and generate an App Password for the Gmail account
@@ -42,7 +48,7 @@ A Streamlit application that simulates a full-service recruitment team using mul
    pip install -r requirements.txt
    ```
 
-2. **Configure API Keys**
+2. **Configure API Keys for Recruiter mode only**
    - OpenAI API key for GPT-4o access
    - Zoom API credentials (Account ID, Client ID, Client Secret)
    - Email App Password of Recruiter's Email
