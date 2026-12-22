@@ -115,6 +115,7 @@ streamlit run travel_agent.py
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Multiple LLMs answer, one aggregates the best response
 *   [📊 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Real-time stock analysis powered by Grok
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Multi-agent topic research with the OpenAI Agents SDK
+*   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Set rules to allow, block or require human approval for agent actions
 *   [🏚️ 🍌 AI Home Renovation Agent with Nano Banana Pro](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent) - Photos of your space in, renovation plan and photorealistic renders out
 *   [🧠 DevPulse AI - Multi-Agent Signal Intelligence](advanced_ai_agents/multi_agent_apps/devpulse_ai/) - Aggregates and scores technical signals into a daily intelligence digest
 *   [📊 AI VC Due Diligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_vc_due_diligence_agent_team) - Multi-agent startup investment analysis with Gemini 3
@@ -169,6 +170,7 @@ streamlit run travel_agent.py
 
 *   [🛠️ AI MCP App Builder](generative_ui_agents/ai-mcp-app-builder/) - Describe an MCP app, get a live sandboxed instance back
 *   [🧠 AI Knowledge Explorer](generative_ui_agents/ai-knowledge-explorer/) - Turn documents or code into a knowledge graph and double-click any node to explore it further
+*   [🎮 AI Negotiation Battle Simulator](advanced_ai_agents/multi_agent_apps/ai_negotiation_battle_simulator/) - Watch two AI agents negotiate a deal in real time, offer by offer
 *   [🎛️ AI Shadcn Component Generator](generative_ui_agents/ai-shadcn-component-generator/) - Chat your way to production-ready shadcn components
 *   [📊 AI Dashboard Canvas Agent](generative_ui_agents/ai-dashboard-canvas-agent/) - Describe a dashboard in chat, charts assemble on a live canvas
 *   [✈️ MCP Apps Generative UI Showcase](generative_ui_agents/mcp-apps-generative-ui-showcase/) - Try simulated flight and hotel bookings or manage a kanban board inside chat
@@ -198,6 +200,7 @@ streamlit run travel_agent.py
 *Build RAG pipelines with agentic retrieval, hybrid search, knowledge graphs, multimodal embeddings, and verifiable citations.*
 
 *   [🧬 Multimodal Agentic RAG](rag_tutorials/multimodal_agentic_rag/) - Search across text, PDFs, images, audio, and video.
+*   [🎬 Multimodal Video Moment Finder](advanced_llm_apps/multimodal_video_moment_finder/) - Describe a scene or upload a screenshot to jump to the matching moment in a video.
 *   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Follow relationships across documents with GraphRAG.
 *   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validate every citation or refuse to answer.
 *   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catch hallucinated numbers in financial reports.
