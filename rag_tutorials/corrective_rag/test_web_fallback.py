@@ -127,3 +127,25 @@ class WebFallbackTests(unittest.TestCase):
         self.assertEqual(self.post.call_count, 3)
         self.assertEqual(result["documents"], [LOCAL])
         self.assertIn(QUESTION, self.answers[0])
+
+    def test_multiline_and_prefixed_grade_json_rejects_irrelevant_doc(self):
+        orig_model = self.model
+        def multiline_model(prompt):
+            text = prompt.to_string()
+            if "grading the relevance" in text:
+                if IRRELEVANT.page_content in text:
+                    return 'Note {ignored}:\n{\n  "score": "no"\n}'
+                return '{\n  "score": "YES"\n}'
+            return orig_model(prompt)
+
+        self.app.nodes["grade_documents"].bound.func.__globals__["ChatAnthropic"] = (
+            lambda **kw: RunnableLambda(multiline_model)
+        )
+        result = self.ask(LOCAL, IRRELEVANT)
+
+        self.assertEqual(len(self.rewrites), 1)
+        self.post.assert_called_once()
+        self.assertIn(LOCAL.page_content, self.answers[0])
+        self.assertNotIn(IRRELEVANT.page_content, self.answers[0])
+        self.assertEqual(result["generation"], "Grounded answer")
+
