@@ -135,6 +135,15 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
+          - name: ai-seo-audit-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent
             python_version: "3.11"
