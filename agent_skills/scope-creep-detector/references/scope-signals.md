@@ -29,6 +29,12 @@ The detector reads added lines in these formats:
 - dependency sections in `package.json`
 - PEP 621 and Poetry dependency sections in `pyproject.toml`
 
+When the script runs git itself, it compares the parsed old and new versions of
+`package.json` and `pyproject.toml`. A saved diff (`--diff`) has only the lines
+it was saved with, so there the script looks for the section heading near the
+change. If the heading is further away, the dependency is missed. Prefer
+`--repo` without `--diff` when the repository is available.
+
 If the same normalized package name is removed in the diff, the change is
 treated as a version or constraint edit, not a new dependency. Lockfiles are
 not parsed because generated transitive changes obscure the direct addition.

@@ -19,6 +19,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tomllib
 
 
 DEFAULT_HUNK_THRESHOLD = 80
@@ -27,6 +28,7 @@ STOP_WORDS = {
     "development", "feat", "feature", "fix", "fixed", "main", "master",
     "the", "this", "to", "update", "with",
 }
+WHOLE_FILE_CONTEXT = 1_000_000
 CONFIG_EXTENSIONS = {".toml", ".yaml", ".yml"}
 BUILD_FILES = {
     "cmakelists.txt", "docker-compose.yaml", "docker-compose.yml",
@@ -263,13 +265,85 @@ def dependency_lines(file_change, marker):
     return []
 
 
-def find_new_dependencies(files):
+def table(data, *keys):
+    """Return a nested table of parsed JSON or TOML, or an empty one."""
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def declared_in_package_json(text):
+    """Map each dependency name to the text that declares it."""
+    data = json.loads(text) if text else {}
+    return {
+        name.lower(): '"%s"' % name
+        for section in (
+            "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
+        )
+        for name in table(data, section)
+    }
+
+
+def declared_in_pyproject(text):
+    """Map each dependency name to the text that declares it."""
+    data = tomllib.loads(text)
+    requirements = table(data, "project").get("dependencies")
+    names = [item for item in requirements if isinstance(item, str)] if isinstance(requirements, list) else []
+    for section in (("dependencies",), ("group", "dev", "dependencies")):
+        names.extend(name for name in table(data, "tool", "poetry", *section) if name.lower() != "python")
+    parsed = [(requirement_dependency(name), name) for name in names]
+    return {match[0]: name for match, name in parsed if match}
+
+
+MANIFEST_READERS = {
+    "package.json": declared_in_package_json,
+    "pyproject.toml": declared_in_pyproject,
+}
+
+
+def file_version(file_change, marker):
+    """Join the lines of the old ("-") or new ("+") file of a whole-file diff."""
+    return "\n".join(
+        entry["text"]
+        for hunk in file_change["hunks"]
+        for entry in hunk["lines"]
+        if entry["marker"] in {" ", marker}
+    )
+
+
+def new_manifest_dependencies(manifest):
+    """Compare the parsed old and new file. Return None if one cannot be parsed."""
+    declared = MANIFEST_READERS[os.path.basename(manifest["path"]).lower()]
+    try:
+        old, new = (declared(file_version(manifest, marker)) for marker in "-+")
+    except (ValueError, RecursionError):
+        return None
+    added_lines = [line.strip() for line in changed_lines(manifest, "+")]
+    return [
+        (name, next((line for line in added_lines if text in line), text))
+        for name, text in new.items()
+        if name not in old
+    ]
+
+
+def find_new_dependencies(files, manifests=()):
+    """List added dependencies, from the whole-file diff of a manifest if there is one."""
+    whole_files = {(item["old_path"], item["path"]): item for item in manifests}
     found = []
     for file_change in files:
-        removed = {name for name, _line in dependency_lines(file_change, "-")}
-        for name, line in dependency_lines(file_change, "+"):
-            if name not in removed:
-                found.append({"path": file_change["path"], "name": name, "line": line})
+        manifest = whole_files.get((file_change["old_path"], file_change["path"]))
+        dependencies = new_manifest_dependencies(manifest) if manifest else None
+        if dependencies is None:
+            removed = {name for name, _line in dependency_lines(file_change, "-")}
+            dependencies = [
+                (name, line)
+                for name, line in dependency_lines(file_change, "+")
+                if name not in removed
+            ]
+        found.extend(
+            {"path": file_change["path"], "name": name, "line": line}
+            for name, line in dependencies
+        )
     unique = {(item["path"], item["name"]): item for item in found}
     return [unique[key] for key in sorted(unique)]
 
@@ -325,9 +399,9 @@ def lines_are_formatting_only(removed, added):
     return [normalize(line) for line in removed] == [normalize(line) for line in added]
 
 
-def classify(files, intent, hunk_threshold):
+def classify(files, intent, hunk_threshold, manifests=()):
     intent_words = tokenize(intent)
-    new_deps = find_new_dependencies(files)
+    new_deps = find_new_dependencies(files, manifests)
     api_renames = find_api_renames(files)
     dep_paths = {item["path"] for item in new_deps}
     rename_paths = {item["path"] for item in api_renames}
@@ -442,19 +516,33 @@ def run_git(repo, args):
     return result.stdout
 
 
+def diff_command(args, context, pathspecs=()):
+    command = ["diff", "--no-ext-diff", "--no-textconv", "--unified=%d" % context]
+    if args.staged:
+        command.append("--cached")
+    elif args.base:
+        command.append("%s...HEAD" % args.base)
+    return [*command, "--", *pathspecs]
+
+
 def read_diff(args):
     if args.diff == "-":
         return sys.stdin.read()
     if args.diff:
         with open(args.diff, encoding="utf-8", errors="replace") as handle:
             return handle.read()
-    command = ["diff", "--no-ext-diff", "--no-textconv", "--unified=3"]
-    if args.staged:
-        command.append("--cached")
-    elif args.base:
-        command.append("%s...HEAD" % args.base)
-    command.append("--")
-    return run_git(args.repo, command)
+    return run_git(args.repo, diff_command(args, context=3))
+
+
+def read_manifest_diff(args):
+    """Read the manifests with all their lines, so both versions can be parsed.
+
+    A saved diff has only the lines it was saved with.
+    """
+    if args.diff:
+        return ""
+    pathspecs = [":(top,glob,icase)**/%s" % name for name in MANIFEST_READERS]
+    return run_git(args.repo, diff_command(args, WHOLE_FILE_CONTEXT, pathspecs))
 
 
 def fallback_intent(repo):
@@ -513,7 +601,8 @@ def main(argv=None):
     try:
         diff_text = read_diff(args)
         intent = args.intent.strip() if args.intent and args.intent.strip() else fallback_intent(args.repo)
-        report = classify(parse_diff(diff_text), intent, args.hunk_threshold)
+        manifests = parse_diff(read_manifest_diff(args))
+        report = classify(parse_diff(diff_text), intent, args.hunk_threshold, manifests)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         print("scope_creep.py: error: %s" % error, file=sys.stderr)
         return 2
