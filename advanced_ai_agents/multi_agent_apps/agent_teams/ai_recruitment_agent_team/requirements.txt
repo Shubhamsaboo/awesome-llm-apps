@@ -1,5 +1,6 @@
 # Core dependencies
 agno>=2.2.10
+openai
 streamlit==1.40.2
 pypdf>=4.0.0
 streamlit-pdf-viewer==0.0.19

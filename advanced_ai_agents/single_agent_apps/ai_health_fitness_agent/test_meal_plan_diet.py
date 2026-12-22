@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-import ai_recipe_meal_planning_agent as app
+import meals as app
 
 
 class MealPlanDietTests(unittest.TestCase):
@@ -67,3 +67,29 @@ class MealPlanDietTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_shopping_list_uses_ingredients_even_when_absent_from_meal_names():
+    with patch.object(app.random, "choice", side_effect=lambda meals: meals[-1]):
+        plan = app.create_meal_plan.entrypoint("vegetarian", days=2)
+    ingredients = {
+        item for day in plan["meal_plan"].values()
+        for meal in day.values() for item in meal["ingredients"]
+    }
+    assert {"Lentils", "Coconut milk", "Granola"} <= ingredients
+    assert plan["shopping_list"] == sorted(ingredients)
+
+
+def test_meal_mode_builds_a_menu_without_any_api_keys(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    ui = AppTest.from_file(str(Path(__file__).with_name("health_agent.py")), default_timeout=30).run()
+    ui.radio[0].set_value("Recipes and meal planning").run()
+    ui.selectbox[0].set_value("Vegetarian")
+    ui.button[0].click().run()
+    assert not ui.exception
+    assert len(ui.table[0].value) == 7
+    assert ui.session_state["weekly_menu"][1]["dietary_preference"] == "vegetarian"
+    assert not ui.text_input

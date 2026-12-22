@@ -117,6 +117,24 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
+          - name: ai-health-fitness-agent
+            working_dir: advanced_ai_agents/single_agent_apps/ai_health_fitness_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/single_agent_apps/ai_health_fitness_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-recruitment-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent
             python_version: "3.11"

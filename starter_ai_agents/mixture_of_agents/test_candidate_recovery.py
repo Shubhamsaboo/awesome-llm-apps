@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from groq import GroqError
 
-import streamlit_app as app
+import critique as app
 
 
 def candidates(monkeypatch, responses):
@@ -62,3 +62,22 @@ def test_three_successful_candidates_keep_the_full_synthesis(monkeypatch):
     assert "given 3 candidate answers" in synthesis[0]
     assert all(text in synthesis[0] for text in ("first", "second", "third"))
     warning.assert_not_called()
+
+
+def test_critique_mode_preserves_history_across_reruns(monkeypatch):
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    monkeypatch.setenv("GROQ_API_KEY", "offline")
+    complete = Mock(side_effect=["a", "b", "c", "original", "issue", "revision"])
+    monkeypatch.setattr(app, "_one_completion", complete)
+    ui = AppTest.from_file(str(Path(__file__).with_name("mixture-of-agents.py"))).run()
+    ui.radio[0].set_value("Critique and revise").run()
+    ui.slider[0].set_value(1)
+    ui.text_area[0].input("What is a tree?")
+    ui.button[0].click().run()
+    ui.run()
+    assert not ui.exception
+    assert complete.call_count == 6
+    assert {"original", "issue", "revision"} <= {item.value for item in ui.markdown}
+    assert "issue" in complete.call_args.args[1][0]["content"]
