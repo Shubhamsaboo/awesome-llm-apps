@@ -1,11 +1,11 @@
 ## 🛫 AI Travel Agent
 
-This Streamlit app is an AI-powered travel Agent that generates personalized travel itineraries using OpenAI GPT-4o. It automates the process of researching, planning, and organizing your dream vacation, allowing you to explore exciting destinations with ease.
+This Streamlit app is an AI-powered travel Agent that generates personalized travel itineraries using OpenAI GPT-6 Luna by default. It automates the process of researching, planning, and organizing your dream vacation, allowing you to explore exciting destinations with ease.
 
 ### Features
 - Research and discover exciting travel destinations, activities, and accommodations
 - Customize your itinerary based on the number of days you want to travel
-- Utilize the power of GPT-4o to generate intelligent and personalized travel plans
+- Utilize the power of GPT-6 Luna by default to generate intelligent and personalized travel plans
 - Download your itinerary as a calendar (.ics) file to import into Google Calendar, Apple Calendar, or other calendar apps
 
 ### How to get Started?
@@ -24,6 +24,8 @@ pip install -r requirements.txt
 3. Get your OpenAI API Key
 
 - Sign up for an [OpenAI account](https://platform.openai.com/) (or the LLM provider of your choice) and obtain your API key.
+
+- Optionally set `OPENAI_MODEL` to override the default `gpt-6-luna` model.
 
 4. Get your SerpAPI Key
 
@@ -58,5 +60,5 @@ This feature makes it easy to keep track of your travel plans and have your itin
 
 ### Local vs Cloud Version
 
-- **travel_agent.py**: Uses OpenAI's GPT-4o for high-quality itineraries (requires OpenAI API key)
+- **travel_agent.py**: Uses OpenAI's GPT-6 Luna by default for high-quality itineraries (requires OpenAI API key)
 - **local_travel_agent.py**: Uses Ollama for local LLM inference without sending data to external APIs (requires Ollama to be installed and running)
