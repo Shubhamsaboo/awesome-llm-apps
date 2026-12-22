@@ -57,7 +57,7 @@ if openai_key and firecrawl_key:
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
         model=OpenAIChat(id="gpt-4o"),
-        tools=[FirecrawlTools(search=True, crawl=True, poll_interval=10)],
+        tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
         exponential_backoff=True,
@@ -79,7 +79,7 @@ if openai_key and firecrawl_key:
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
         model=OpenAIChat(id="gpt-4o"),
-        tools=[FirecrawlTools(search=True, crawl=True, poll_interval=10)],
+        tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
         exponential_backoff=True,
@@ -102,7 +102,7 @@ if openai_key and firecrawl_key:
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
         model=OpenAIChat(id="gpt-4o"),
-        tools=[FirecrawlTools(search=True, crawl=True, poll_interval=10)],
+        tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
         exponential_backoff=True,
@@ -129,7 +129,7 @@ if openai_key and firecrawl_key:
     )
 else:
     product_intelligence_team = None
-    st.warning("⚠️ Please enter both API keys in the sidebar to use the application.")
+    st.warning("⚠️ Enter OpenAI and Firecrawl keys for the first three reports. Market Context only needs a Google API key.")
 
 # Helper to craft competitor-focused launch report for product managers
 def expand_competitor_report(bullet_text: str, competitor: str) -> str:
@@ -225,12 +225,13 @@ st.divider()
 analysis_tabs = st.tabs([
     "🔍 Competitor Analysis", 
     "💬 Market Sentiment", 
-    "📈 Launch Metrics"
+    "📈 Launch Metrics",
+    "📰 Market Context"
 ])
 
 # Each report belongs to the company that was analyzed.
 if st.session_state.get("analysis_company") != company_name:
-    for response_key in ("competitor_response", "sentiment_response", "metrics_response"):
+    for response_key in ("competitor_response", "sentiment_response", "metrics_response", "market_response"):
         st.session_state[response_key] = None
     st.session_state.analysis_company = company_name
 
@@ -430,6 +431,22 @@ with analysis_tabs[2]:
         else:
             st.info("👆 Please enter a company name above to start the analysis")
 
+with analysis_tabs[3]:
+    st.subheader("Market context")
+    google_key = st.text_input("Google API Key", type="password")
+    if st.button("Research market trends", key="market_btn", disabled=not (company_name.strip() and google_key)):
+        from market_context import market_context
+
+        st.session_state.market_response = None
+        try:
+            with st.spinner("Finding recent coverage and summarizing articles..."):
+                st.session_state.market_response = market_context(company_name, google_key)
+        except Exception:
+            st.error("News research failed. Check your Google key and try again.")
+    if st.session_state.get("market_response"):
+        st.markdown(st.session_state.market_response)
+        st.download_button("Download market context", st.session_state.market_response, "market-context.md")
+
 # ---------------- Sidebar ----------------
 # Agent status indicators
 with st.sidebar.container():
@@ -437,7 +454,7 @@ with st.sidebar.container():
     if openai_key and firecrawl_key:
         st.success("✅ Product Intelligence Team ready")
     else:
-        st.error("❌ API keys required")
+        st.info("OpenAI and Firecrawl reports are disabled.")
 
 st.sidebar.divider()
 

@@ -181,3 +181,9 @@ All actions are logged with full context:
 
 - [LangChain](https://github.com/langchain-ai/langchain) - LLM application framework
 - [Guardrails AI](https://github.com/guardrails-ai/guardrails) - Input/output validation for LLMs
+
+## Next example: Multi-Agent Trust Layer
+
+After checking a single tool call, try delegating access with **python multi_agent_trust_layer.py**. Trace which agent owns a grant and what the recipient can pass on. Compare an allowed delegation with a request outside the inherited scope.
+
+Run **python -m pytest -q** in this directory to check both policy evaluation and delegation, including attempts to reuse another agent's authority.

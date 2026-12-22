@@ -23,3 +23,23 @@ def generate_financial_plan(researcher, planner, financial_goals, current_situat
     if plan.status == RunStatus.error:
         raise RuntimeError("Planning failed. Please try again.")
     return plan
+
+
+def research_goal(goals, situation, openai_key, search_key):
+    from agno.agent import Agent
+    from agno.models.openai import OpenAIChat
+    from agno.tools.serpapi import SerpApiTools
+
+    researcher = Agent(
+        model=OpenAIChat(id="gpt-4o", api_key=openai_key),
+        tools=[SerpApiTools(api_key=search_key)],
+        instructions=[
+            "Search for public information relevant to the goal. Use generic queries only.",
+            "Never include personal details or amounts in searches. Return sources and links.",
+        ],
+    )
+    planner = Agent(
+        model=OpenAIChat(id="gpt-4o", api_key=openai_key),
+        instructions=["Draft a budget and savings plan. Cite the supplied research and list assumptions."],
+    )
+    return generate_financial_plan(researcher, planner, goals, situation)

@@ -28,7 +28,9 @@ def chat(monkeypatch):
     monkeypatch.setitem(sys.modules, "routellm.controller", controller)
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setenv("TOGETHERAI_API_KEY", "test-key")
-    app = AppTest.from_file(str(Path(__file__).with_name("llm_router.py"))).run()
+    app = AppTest.from_file(str(Path(__file__).with_name("mixture-of-agents.py"))).run()
+    assert not app.exception
+    app.radio[0].set_value("Route one model").run()
     assert not app.exception
     return app, requests
 

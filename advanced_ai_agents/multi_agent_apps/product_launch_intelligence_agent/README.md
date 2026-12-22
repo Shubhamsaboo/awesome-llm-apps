@@ -84,3 +84,7 @@ The application uses a **coordinated team approach** where three specialized age
 - **Launch Metrics Specialist**: Tracks KPIs, adoption rates, press coverage, and performance indicators
 
 The team coordinates based on the analysis type requested, ensuring the most appropriate agent handles each task while maintaining consistency and comprehensive coverage across all analysis types.
+
+## Market context
+
+Enter a company and open **Market Context**. With a Google API key, search recent news using DuckDuckGo, summarize articles with Newspaper4k, and download a launch brief with sources. Set GEMINI_MODEL to override gemini-3.5-flash-lite. Changing the company clears all four reports.

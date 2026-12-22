@@ -122,9 +122,9 @@ jobs:
             python_version: "3.11"
             installer: pip
             cache_file: starter_ai_agents/mixture_of_agents/requirements.txt
-            extra_deps: ""
+            extra_deps: pytest
             pythonpath: "."
-            command: python -m unittest discover -v
+            command: python -m pytest -v
 
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent
@@ -206,14 +206,41 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
-          - name: ai-email-gtm-reachout-agent
-            working_dir: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent
+          - name: ai-financial-coach-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent
             python_version: "3.11"
             installer: pip
-            cache_file: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent/requirements.txt
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v
+            command: python -m pytest -v
+
+          - name: ai-data-analysis-agent
+            working_dir: starter_ai_agents/ai_data_analysis_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/ai_data_analysis_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-competitor-intelligence-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: product-launch-intelligence-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
 
           - name: ai-life-insurance-advisor-agent
             working_dir: starter_ai_agents/ai_life_insurance_advisor_agent

@@ -5,3 +5,7 @@ matplotlib>=3.7.0
 numpy==1.26.4
 python-dotenv>=1.0.0
 plotly>=5.15.0
+agno>=3.1.2
+openai
+google-search-results
+Deprecated

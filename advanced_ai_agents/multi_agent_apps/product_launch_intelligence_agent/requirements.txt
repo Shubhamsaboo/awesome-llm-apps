@@ -1,4 +1,9 @@
 streamlit
-agno>=2.2.10
-firecrawl
+agno>=3.1.2
+firecrawl-py>=4.63,<5
 python-dotenv
+openai
+google-genai>=1.52.0
+ddgs
+newspaper4k
+lxml_html_clean

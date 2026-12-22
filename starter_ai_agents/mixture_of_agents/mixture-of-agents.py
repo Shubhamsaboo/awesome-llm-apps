@@ -18,6 +18,13 @@ aggregator_model = os.getenv("TOGETHER_AGGREGATOR_MODEL", "").strip() or "deepse
 # Set up the Streamlit app
 st.title("Mixture-of-Agents LLM App")
 
+mode = st.sidebar.radio("Answer mode", ["Panel", "Route one model"])
+if mode == "Route one model":
+    from routing import render_chat
+
+    render_chat(reference_models[0])
+    st.stop()
+
 # Get API key from the user
 together_api_key = st.text_input("Enter your Together API Key:", type="password")
 

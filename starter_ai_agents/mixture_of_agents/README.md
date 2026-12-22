@@ -30,4 +30,8 @@ export TOGETHER_AGGREGATOR_MODEL="deepseek-ai/DeepSeek-V4.1-Flash"
 
 ## Offline tests
 
-Run `python -m unittest discover -v` in this folder. Tests replace provider calls with local responses and require no credentials.
+Install pytest and run `python -m pytest -v` in this folder. Tests replace provider calls with local responses and require no credentials.
+
+## Compare with single-model routing
+
+The default **Panel** asks several models and combines their answers. To try one model per turn, run **pip install -r requirements-router.txt** and set OPENAI_API_KEY and TOGETHERAI_API_KEY in your local environment. Choose **Route one model** in the sidebar. RouteLLM uses its matrix factorization router to choose between ROUTER_STRONG_MODEL (default gpt-4o-mini) and the first Together reference model. The first request may download router weights. The selected model appears below each answer. Only the conversation text and roles go into the next request.
