@@ -13,7 +13,7 @@ This Streamlit app is an AI-powered journalist agent that generates high-quality
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/single_agent_apps/ai_journalist_agent
+cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_journalist_agent
 ```
 2. Install the required dependencies:
 

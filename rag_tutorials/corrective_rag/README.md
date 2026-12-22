@@ -15,7 +15,7 @@ A sophisticated Retrieval-Augmented Generation (RAG) system that implements a co
 1. **Clone the Repository**:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd rag_tutorials/corrective_rag
+   cd awesome-llm-apps/rag_tutorials/corrective_rag
    ```
 
 2. **Install Dependencies**:

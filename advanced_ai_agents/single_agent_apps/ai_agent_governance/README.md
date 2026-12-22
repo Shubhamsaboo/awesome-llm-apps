@@ -42,7 +42,7 @@ Learn how to build a governance layer that enforces deterministic policies on AI
 1. Clone this repository:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd advanced_ai_agents/single_agent_apps/ai_agent_governance
+   cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_agent_governance
    ```
 
 2. Install the required packages:

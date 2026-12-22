@@ -64,7 +64,7 @@ Alternatively, you can put these in a `.env` file if you prefer.
 
 ## Running the App with ADK Dev UI
 
-1. **Activate your environment** (optional but recommended):
+1. **From the repository root, enter the project directory**:
    ```bash
    cd advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team
    ```
@@ -76,6 +76,7 @@ Alternatively, you can put these in a `.env` file if you prefer.
 
 3. **Launch the ADK web UI** from the project root:
    ```bash
+   cd ..
    adk web
    ```
 

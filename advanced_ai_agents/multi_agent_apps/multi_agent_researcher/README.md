@@ -16,7 +16,7 @@ This Streamlit app empowers you to research top stories and users on HackerNews 
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/multi_agent_apps/multi_agent_researcher
+cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/multi_agent_researcher
 ```
 2. Install the required dependencies:
 

@@ -57,7 +57,7 @@ The system uses a **Coordinator/Dispatcher pattern** with three specialized agen
 
 4. **Launch ADK Web** 
    ```bash
-   cd multi_agent_apps
+   cd ..
    adk web
    ```
 

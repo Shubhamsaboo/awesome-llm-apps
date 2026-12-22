@@ -30,6 +30,11 @@ jobs:
       - name: Run repository hygiene checks
         run: python3 .github/scripts/repo_hygiene_check.py
 
+      - name: Verify adaptive README banners match their source artwork
+        run: |
+          python3 .github/scripts/build_readme_banners.py
+          git diff --exit-code --stat -- docs/gallery/adaptive
+
   app-unit-tests:
     name: python (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -111,6 +116,15 @@ jobs:
             extra_deps: pytest
             pythonpath: "."
             command: pytest -v
+
+          - name: mixture-of-agents
+            working_dir: starter_ai_agents/mixture_of_agents
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/mixture_of_agents/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest discover -v
 
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent

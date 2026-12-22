@@ -72,16 +72,14 @@ source venv/bin/activate  # On Windows: venv\Scripts\activate
 # Install dependencies
 pip install -r requirements.txt
 
-# Set up environment (optional — the app will prompt for your API key in the UI)
-cp .env.example .env
-# Edit .env and add your GOOGLE_API_KEY
-
 # Run server
 python app.py
 # Server runs on http://localhost:8891
 ```
 
 ### Frontend Setup
+
+In a second terminal, start from the same project directory.
 
 ```bash
 cd frontend
@@ -195,7 +193,7 @@ For each round, the three agents collaborate:
 
 ### Backend
 
-The Gemini API key is passed from the frontend with each request. Optionally set `GOOGLE_API_KEY` in `.env` for local development. Server runs on port **8891**.
+Enter your Gemini API key in the web interface. The frontend sends it to the backend on port **8891** with each request that uses Gemini.
 
 The Gemini model is chosen per request: the UI sends the id from its model field, and a request without one runs on the server default. That default is `gemini-3.8-flash`, or whatever `GEMINI_MODEL` is set to when the server starts:
 
