@@ -81,3 +81,7 @@ Date,Category,Amount
 ```
 
 A template CSV file can be downloaded directly from the application's sidebar.
+
+## Research a financial goal
+
+Expand **Research a financial goal** beneath the budget and debt inputs. Review the summary and enter OpenAI and SerpAPI keys to try the optional research step. The planner receives the research results only after a successful search. The coach does not attach the transaction CSV to this request.

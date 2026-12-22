@@ -56,3 +56,6 @@ An AI data analysis Agent built using the Agno Agent framework and Openai's gpt-
 4. Ask questions about your data in natural language
 5. View the results and generated visualizations
 
+## Plot your data
+
+Open **Plot the uploaded data** after uploading a CSV or XLSX file. Choose a numeric column and plot it by row, date or group. Ask for Python in the answer to download the snippets in order for review. The download never runs generated code.

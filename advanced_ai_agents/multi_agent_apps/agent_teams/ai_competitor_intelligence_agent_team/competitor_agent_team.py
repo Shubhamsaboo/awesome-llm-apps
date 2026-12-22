@@ -2,12 +2,11 @@ import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.tools.exa import ExaTools
-from agno.tools.firecrawl import FirecrawlTools
 from agno.models.openai import OpenAIChat
-from agno.tools.duckduckgo import DuckDuckGoTools
 import pandas as pd
 import requests
-from firecrawl import FirecrawlApp
+from firecrawl import V1FirecrawlApp
+from company_profile import import_profile
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import json
@@ -59,21 +58,25 @@ st.info(
 st.success("For better results, provide both URL and a 5-6 word description of your company!")
 
 # Input fields for URL and description
-url = st.text_input("Enter your company URL :")
-description = st.text_area("Enter a description of your company (if URL is not available):")
+url = st.text_input("Company URL", placeholder="https://example.com").strip()
+if st.session_state.get("profile_url") != url:
+    st.session_state.pop("profile_description", None)
+    st.session_state.profile_url = url
+if st.button("Import profile from website", disabled=not (url and firecrawl_api_key)):
+    try:
+        with st.spinner("Reading company website..."):
+            client = V1FirecrawlApp(api_key=firecrawl_api_key)
+            st.session_state.profile_description = import_profile(client, url)
+    except Exception:
+        st.warning("Could not import this website. Check the URL and Firecrawl key or enter a description.")
+description = st.text_area("Company description", key="profile_description",
+                           help="Review the imported details before finding competitors.")
 
 # Initialize API keys and tools
 if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_state:
     if (search_engine == "Perplexity AI - Sonar Pro" and "perplexity_api_key" in st.session_state) or \
        (search_engine == "Exa AI" and "exa_api_key" in st.session_state):
         
-        firecrawl_tools = FirecrawlTools(
-            api_key=st.session_state.firecrawl_api_key,
-            scrape=False,
-            crawl=True,
-            limit=5
-        )
-
         # Create ExaTools agent for finding competitor URLs
         if search_engine == "Exa AI":
             exa_tools = ExaTools(
@@ -92,13 +95,6 @@ if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_st
                     "Return ONLY the URLs, one per line, with no additional text."
                 ]
             )
-
-        firecrawl_agent = Agent(
-            model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_api_key),
-            tools=[firecrawl_tools, DuckDuckGoTools()],
-            debug_mode=True,
-            markdown=True
-        )
 
         analysis_agent = Agent(
             model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_api_key),
@@ -163,7 +159,7 @@ if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_st
                 try:
                     # Use ExaTools agent to find competitor URLs
                     if url:
-                        prompt = f"Find 3 competitor company URLs similar to: {url}. Return ONLY the URLs, one per line."
+                        prompt = f"Find 3 competitor company URLs similar to: {url}. Company description: {description or url}. Return ONLY the URLs, one per line."
                     else:
                         prompt = f"Find 3 competitor company URLs matching this description: {description}. Return ONLY the URLs, one per line."
                     
@@ -186,7 +182,7 @@ if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_st
         def extract_competitor_info(competitor_url: str) -> Optional[dict]:
             try:
                 # Initialize FirecrawlApp with API key
-                app = FirecrawlApp(api_key=st.session_state.firecrawl_api_key)
+                app = V1FirecrawlApp(api_key=st.session_state.firecrawl_api_key)
                 
                 # Add wildcard to crawl subpages
                 url_pattern = f"{competitor_url}/*"

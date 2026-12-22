@@ -1,3 +1,4 @@
+from code_blocks import match_code_blocks
 import tempfile
 import csv
 import streamlit as st
@@ -69,6 +70,18 @@ if uploaded_file is not None and "openai_key" in st.session_state:
         # Display the columns of the uploaded data
         st.write("Uploaded columns:", columns)
         
+        with st.expander("Plot the uploaded data"):
+            numeric = df.select_dtypes(include="number").columns.tolist()
+            if numeric and not df.empty:
+                y = st.selectbox("Value", numeric)
+                x = st.selectbox("Group or date", [None] + [c for c in columns if c != y],
+                                 format_func=lambda c: "Row number" if c is None else str(c))
+                chart = st.radio("Chart", ["Line", "Bar"], horizontal=True)
+                draw = st.line_chart if chart == "Line" else st.bar_chart
+                draw(df, x=x, y=y)
+            else:
+                st.info("Choose a file with at least one numeric column to plot.")
+
         # Initialize DuckDbTools
         duckdb_tools = DuckDbTools()
         
@@ -85,10 +98,6 @@ if uploaded_file is not None and "openai_key" in st.session_state:
             system_message="You are an expert data analyst. Use the 'uploaded_data' table to answer user queries. Generate SQL queries using DuckDB tools to solve the user's query. Provide clear and concise answers with the results.",
             markdown=True,
         )
-        
-        # Initialize code storage in session state
-        if "generated_code" not in st.session_state:
-            st.session_state.generated_code = None
         
         # Main query input widget
         user_query = st.text_area("Ask a query about the data:")
@@ -114,6 +123,9 @@ if uploaded_file is not None and "openai_key" in st.session_state:
 
                     # Display the response in Streamlit
                     st.markdown(response_content)
+                    snippets = match_code_blocks(response_content)
+                    if snippets:
+                        st.download_button("Download Python for review", snippets, "analysis.py")
                 
                     
                 except Exception as e:

@@ -863,6 +863,25 @@ def main():
         
         st.divider()
         
+        with st.expander("Research a financial goal"):
+            st.caption("Only the text below goes to the research and planning agents. "
+                       "Leave out account numbers and identifying details.")
+            goals = st.text_input("What do you want to plan for?")
+            situation = st.text_area(
+                "Review your summary before sending it to OpenAI and using SerpAPI for search",
+                value=f"Monthly income: {monthly_income}. Total debt: {sum(d['amount'] for d in debts)}.",
+            )
+            plan_key = st.text_input("OpenAI API key", type="password")
+            search_key = st.text_input("SerpAPI key", type="password")
+            if st.button("Research and draft a plan", disabled=not (plan_key and search_key)):
+                from planning import research_goal
+
+                try:
+                    with st.spinner("Researching your goal..."):
+                        st.markdown(research_goal(goals, situation, plan_key, search_key).content)
+                except (ValueError, RuntimeError) as error:
+                    st.error(str(error))
+
         # Analysis button
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:

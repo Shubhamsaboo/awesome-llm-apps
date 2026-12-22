@@ -79,3 +79,7 @@ Follow these steps to set up and run the application:
    - Competitor comparison table
    - Detailed analysis report
    - Strategic recommendations
+
+## Start with your own website
+
+Enter a Firecrawl key and a public company URL, then select **Import profile from website**. Review the name, description, mission, features and source before running the comparison. Enter a description manually to skip extraction.
