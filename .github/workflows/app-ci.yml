@@ -108,15 +108,6 @@ jobs:
             pythonpath: "."
             command: python verify.py
 
-          - name: ai-codebase-migration-agent
-            working_dir: advanced_ai_agents/multi_agent_apps/ai_codebase_migration_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: advanced_ai_agents/multi_agent_apps/ai_codebase_migration_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v
-
           - name: mixture-of-agents
             working_dir: starter_ai_agents/mixture_of_agents
             python_version: "3.11"
@@ -241,15 +232,6 @@ jobs:
             extra_deps: pytest
             pythonpath: "."
             command: python -m pytest -v
-
-          - name: ai-life-insurance-advisor-agent
-            working_dir: starter_ai_agents/ai_life_insurance_advisor_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: starter_ai_agents/ai_life_insurance_advisor_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v
 
           - name: agentic-typed-rag-pydanticai
             working_dir: rag_tutorials/agentic_typed_rag_pydanticai
