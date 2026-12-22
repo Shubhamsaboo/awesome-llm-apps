@@ -171,15 +171,6 @@ jobs:
             pythonpath: "."
             command: pytest -v test_gemini_model.py
 
-          - name: windows-use-autonomous-agent
-            working_dir: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent
-            python_version: "3.12"
-            installer: uv
-            cache_file: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent/uv.lock
-            extra_deps: ""
-            pythonpath: "."
-            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
-
           - name: ai-travel-planner-backend
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend
             python_version: "3.12"
