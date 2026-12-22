@@ -144,6 +144,15 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
+          - name: ai-speech-trainer-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent/requirements.txt
+            extra_deps: pytest httpx
+            pythonpath: "backend"
+            command: python -m pytest -v backend
+
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent
             python_version: "3.11"
