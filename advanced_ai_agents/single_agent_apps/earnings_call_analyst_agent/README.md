@@ -44,7 +44,7 @@ This agent lives in `advanced_ai_agents/single_agent_apps/earnings_call_analyst_
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent
+cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent
 ```
 
 2. Install the required dependencies:

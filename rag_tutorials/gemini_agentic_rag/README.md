@@ -59,7 +59,7 @@ Embeddings default to `gemini-embedding-2` and can be overridden with the `GEMIN
 1. Clone the repository:
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd rag_tutorials/gemini_agentic_rag
+cd awesome-llm-apps/rag_tutorials/gemini_agentic_rag
 ```
 
 2. Install dependencies:

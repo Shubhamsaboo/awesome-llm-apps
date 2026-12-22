@@ -19,7 +19,7 @@ An AI-powered autonomous fraud investigation agent that cross-references childca
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/single_agent_apps/ai_fraud_investigation_agent
+cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_fraud_investigation_agent
 ```
 
 2. Install the required dependencies

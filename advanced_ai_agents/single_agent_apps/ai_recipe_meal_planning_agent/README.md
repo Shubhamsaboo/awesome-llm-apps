@@ -37,7 +37,7 @@ An intelligent meal planning agent built with Agno that helps you discover recip
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/single_agent_apps/ai_recipe_meal_planning_agent
+cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_recipe_meal_planning_agent
 ```
 
 2. Install the required dependencies:

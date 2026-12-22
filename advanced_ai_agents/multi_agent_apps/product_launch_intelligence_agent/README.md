@@ -40,7 +40,7 @@ Additional goodies:
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent
+cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent
 ```
 
 2. **Install** dependencies

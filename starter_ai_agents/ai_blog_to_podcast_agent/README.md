@@ -28,7 +28,7 @@ This is a Streamlit-based application that allows users to convert any blog post
 1. Clone this repository:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps
-   cd starter_ai_agents/ai_blog_to_podcast_agent
+   cd awesome-llm-apps/starter_ai_agents/ai_blog_to_podcast_agent
    ```
 
 2. Install the required Python packages:

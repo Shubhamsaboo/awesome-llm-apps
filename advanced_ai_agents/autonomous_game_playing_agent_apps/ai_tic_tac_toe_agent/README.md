@@ -23,7 +23,7 @@ This example shows how to build an interactive Tic Tac Toe game where AI agents 
    ```bash
    # Clone the repository
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent
+   cd awesome-llm-apps/advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent
 
    # Install dependencies
    pip install -r requirements.txt

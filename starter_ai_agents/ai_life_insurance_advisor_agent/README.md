@@ -22,6 +22,7 @@ You will need API keys for each external service:
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
+cd awesome-llm-apps/starter_ai_agents/ai_life_insurance_advisor_agent
 ```
 2. Create and activate a virtual environment (optional but recommended).
 
