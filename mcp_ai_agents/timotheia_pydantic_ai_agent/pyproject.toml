@@ -1,0 +1,17 @@
+[project]
+name = "timotheia-pydantic-ai-agent"
+version = "0.1.0"
+description = "Read-only Pydantic AI agent that plans a Timotheia settlement over MCP"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "pydantic-ai-slim[mcp,openai]>=2.83",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]
