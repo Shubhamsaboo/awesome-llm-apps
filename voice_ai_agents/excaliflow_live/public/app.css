@@ -86,6 +86,7 @@ body.theme-dark {
 
 .top-banner {
   pointer-events: auto;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: center;
   gap: 10px;

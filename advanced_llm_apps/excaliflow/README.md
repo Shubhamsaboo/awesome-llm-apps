@@ -1,13 +1,8 @@
-# ✏️ ExcaliFlow — Hand-Drawn Animated Diagrams & MCP App
+# ✏️ ExcaliFlow canvas and MCP setup
 
-**Hand-drawn system diagrams with live animated data flows** — available in two ways from the same single-file engine:
+**[Start with ExcaliFlow Live](../../voice_ai_agents/excaliflow_live/)** to draw by hand or turn on **Talk & Sketch** for voice editing and narrated walkthroughs. Both use the canvas in this folder.
 
-1. **Interactive MCP App** for any client that supports the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (`ui://`) UI spec (such as **Claude**, **ChatGPT**, **Antigravity**, **VS Code**, and other MCP Apps–compatible clients).
-2. **Zero-dependency Standalone Web Studio** running locally in any browser.
-
-Sketch AI agents, RAG pipelines, and microservices with Excalidraw-style hand-drawn shapes, smooth S-curve routing, and live animated arrows — edit diagrams directly in chat with automatic sync, or export crisp 2x PNGs, Animated SVGs, and 60fps WebM videos.
-
----
+Use this guide to connect AI agents to the canvas through a client that supports [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) or run the canvas on its own without installing dependencies. To move a drawing between the studio and ExcaliFlow Live, use **More actions → Save Scene** and **Load Scene** with the same `.excaliflow` file.
 
 ## Quick Start
 

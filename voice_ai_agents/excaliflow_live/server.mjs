@@ -193,11 +193,35 @@ function injectBeforeLastTag(html, tag, snippet, fallbackPrepend = false) {
 function getInjectedCanvasHtml() {
   let html = fs.readFileSync(EXCALIFLOW_HTML_PATH, 'utf8');
 
-  // Hide Ghost Tab (ExcaliFlow's Tab-key AI autocomplete) settings button, its trailing separator,
-  // and bottom-center tab dock so the floating Talk & Sketch voice pill owns bottom-center cleanly.
+  // Keep the original studio controls in place when the voice dock is closed.
   const iframeStyle = `
 <style id="excaliflow-live-iframe-style">
-  #btnAiSettings, #btnAiSettings + .menu-sep, #bottomCanvasDock { display: none !important; }
+  .voice-enabled :is(#btnAiSettings, #btnAiSettings + .menu-sep, #bottomCanvasDock) { display: none; }
+  #voiceToggle { min-width: 84px; }
+  @media (max-width: 1400px) {
+    #flowBadgeText { display: none; }
+  }
+  @media (max-width: 1210px) {
+    #voiceToggle { min-width: 74px; padding: 0 6px; }
+    .brand-badge > span:last-child, #btnSavePng .btn-label-full { display: none; }
+    .brand-badge { padding: 2px; }
+    #canvasSwitcherBtn { max-width: 128px; }
+  }
+  @media (max-width: 1060px) {
+    #topHeaderBar { flex-wrap: wrap; }
+    #topHeaderBar > .header-group:last-child { margin-left: auto; }
+    #bottomToolDock { order: 3; margin: 0 auto; }
+    #leftSidebar { top: 104px; max-height: calc(100vh - 168px); }
+  }
+  @media (max-width: 590px) {
+    #leftSidebar { top: 150px; max-height: calc(100vh - 214px); }
+  }
+  @media (max-width: 370px) {
+    #topHeaderBar > .header-group:last-child { gap: 1px; padding-inline: 2px; }
+    #masterFlowPill { padding: 0; gap: 2px; }
+    #topHeaderBar .v-divider, #flowStatusDot { display: none; }
+    #masterFlowBtn, #voiceToggle { padding-inline: 3px; min-width: 0; }
+  }
   #geminiPen { --pen: #6965db; position: fixed; left: 0; top: 0; z-index: 15; pointer-events: none; opacity: 0; transition: opacity 180ms ease; will-change: transform; }
   #geminiPen.visible { opacity: 1; }
   #geminiPen.dark { --pen: #a5a2ff; }
@@ -466,7 +490,7 @@ if (isMain) {
     const hasBundle = fs.existsSync(CLIENT_BUNDLE_PATH);
     console.log(`\n  ExcaliFlow Live (Talk & Sketch) running at http://127.0.0.1:${PORT}`);
     console.log(`  Model:      ${LIVE_MODEL}`);
-    console.log(`  API key:    ${getApiKey() ? 'configured' : 'MISSING (add GEMINI_API_KEY to .env)'}`);
+    console.log(`  Voice:      ${getApiKey() ? 'configured' : 'optional (add GEMINI_API_KEY to .env to enable)'}`);
     console.log(`  Bundle:     ${hasBundle ? 'built' : 'MISSING (run "npm run build" first)'}`);
     console.log(
       `  ExcaliFlow: ${hasCanvas ? 'found' : `MISSING (${EXCALIFLOW_HTML_PATH} — clone full awesome-llm-apps repo)`}\n`

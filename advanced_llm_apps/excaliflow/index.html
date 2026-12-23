@@ -1630,6 +1630,11 @@
       { hex: '#000000', name: 'Dark Black', dark: true,  dotColor: 'rgba(226, 232, 240, 0.16)' }
     ];
 
+    // ExcaliFlow Live uses the standalone theme and canvas tabs inside its iframe.
+    function isEmbeddedStudio() {
+      return typeof window !== 'undefined' && window.frameElement?.hasAttribute?.('data-excaliflow-studio');
+    }
+
     function getDefaultStudioSurface() {
       try {
         if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -4470,7 +4475,8 @@
       const isHttp = typeof window !== 'undefined' && window.location && /^https?:$/.test(window.location.protocol);
       try {
         let suggestions = [];
-        if (isHttp) {
+        // The Live server only handles voice. Use browser-configured Ghost Tab keys here.
+        if (isHttp && !isEmbeddedStudio()) {
           const reqBody = { ...payload };
           if (state.ai.byokProvider && state.ai.byokProvider !== 'none') {
             reqBody.byok = {
@@ -8760,7 +8766,7 @@
         });
       }
 
-      if (isMcpIframe) {
+      if (isMcpIframe && !isEmbeddedStudio()) {
         // Wait for MCP host ctx.theme instead of guessing from OS prefers-color-scheme (prevents Safari iframe dark flash)
         setCanvasBackground('#faf8f4');
         toggleDotGrid(true, true);

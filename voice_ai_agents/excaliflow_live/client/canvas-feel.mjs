@@ -499,11 +499,12 @@ export function installCanvasFeel(win) {
 
   /* ---------------------------------------------------------- blank board */
 
-  // ExcaliFlow writes its own hint on an empty board. The page already shows one, next to the button.
+  // The voice dock supplies its own hint only while visible.
+  let voiceEnabled = false;
   const nativeOverlay = win.drawInteractiveOverlay;
   if (typeof nativeOverlay === 'function') {
     win.drawInteractiveOverlay = (...args) => {
-      if (st.elements.length > 0 || st.drag) return nativeOverlay(...args);
+      if (!voiceEnabled || st.elements.length > 0 || st.drag) return nativeOverlay(...args);
       st.drag = { mode: 'none' };
       try {
         return nativeOverlay(...args);
@@ -570,6 +571,16 @@ export function installCanvasFeel(win) {
       const now = clock();
       for (const id of ids) if (isBox(st.elements.find(e => e.id === id))) glows.set(id, now);
       if (glows.size > 0) win.markInteractiveDirty?.();
+    },
+    setVoiceEnabled(enabled) {
+      if (enabled === voiceEnabled) return;
+      voiceEnabled = enabled;
+      if (!enabled) {
+        stopPen();
+        glows.clear();
+        safeBottom = 0;
+      }
+      win.markInteractiveDirty?.();
     },
     setSafeBottom(px) {
       const next = Math.max(0, Math.round(Number(px) || 0));
