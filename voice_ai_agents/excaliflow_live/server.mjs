@@ -466,7 +466,7 @@ if (isMain) {
     const hasBundle = fs.existsSync(CLIENT_BUNDLE_PATH);
     console.log(`\n  ExcaliFlow Live (Talk & Sketch) running at http://127.0.0.1:${PORT}`);
     console.log(`  Model:      ${LIVE_MODEL}`);
-    console.log(`  API key:    ${getApiKey() ? 'configured' : 'MISSING (add GEMINI_API_KEY to .env)'}`);
+    console.log(`  Voice:      ${getApiKey() ? 'configured' : 'optional (add GEMINI_API_KEY to .env to enable)'}`);
     console.log(`  Bundle:     ${hasBundle ? 'built' : 'MISSING (run "npm run build" first)'}`);
     console.log(
       `  ExcaliFlow: ${hasCanvas ? 'found' : `MISSING (${EXCALIFLOW_HTML_PATH} — clone full awesome-llm-apps repo)`}\n`

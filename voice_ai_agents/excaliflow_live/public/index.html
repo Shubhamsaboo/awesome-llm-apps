@@ -15,8 +15,9 @@
   ></iframe>
 
   <div class="top-banner-stack" aria-live="assertive">
-    <div id="apiKeyBanner" class="top-banner hidden" role="alert">
-      <strong>Missing API key:</strong> Set <code>GEMINI_API_KEY</code> (or <code>GOOGLE_API_KEY</code>) in <code>voice_ai_agents/excaliflow_live/.env</code> or your shell and restart.
+    <div id="apiKeyBanner" class="top-banner hidden">
+      <span>To use voice, set <code>GEMINI_API_KEY</code> in <code>voice_ai_agents/excaliflow_live/.env</code>, restart the server and refresh this page. You can keep drawing without a key.</span>
+      <button id="dismissSetupBtn" class="banner-close" type="button" aria-label="Dismiss voice setup">×</button>
     </div>
     <div id="errorBanner" class="top-banner error hidden" role="alert">
       <span id="errorBannerText"></span>
@@ -46,7 +47,7 @@
 
     <div id="voicePill" class="voice-pill idle">
       <!-- Idle / Connecting button -->
-      <button id="talkBtn" class="talk-btn" type="button">
+      <button id="talkBtn" class="talk-btn" type="button" disabled>
         <span id="talkDot" class="talk-dot hidden" aria-hidden="true"></span>
         <svg id="micIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>

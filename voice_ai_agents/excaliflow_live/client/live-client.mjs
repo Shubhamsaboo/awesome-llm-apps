@@ -23,6 +23,7 @@ const LEGACY_BOARD_STORAGE_KEY = 'excaliflow_live_board_v1';
 const els = {
   canvasFrame: document.getElementById('canvasFrame'),
   apiKeyBanner: document.getElementById('apiKeyBanner'),
+  dismissSetupBtn: document.getElementById('dismissSetupBtn'),
   errorBanner: document.getElementById('errorBanner'),
   errorBannerText: document.getElementById('errorBannerText'),
   dismissErrorBtn: document.getElementById('dismissErrorBtn'),
@@ -550,8 +551,8 @@ function setUiMode(mode) {
   if (mode === 'idle') {
     els.voicePill.className = 'voice-pill idle';
     els.talkBtn.classList.remove('hidden');
-    els.talkBtn.disabled = !state.hasApiKey || !state.excaliflowFound;
-    els.talkBtnText.textContent = 'Talk & Sketch';
+    els.talkBtn.disabled = !state.excaliflowFound;
+    els.talkBtnText.textContent = state.hasApiKey ? 'Talk & Sketch' : 'Set up voice';
     els.talkDot.classList.add('hidden');
     els.micIcon.classList.remove('hidden');
     els.helpBtn.classList.remove('hidden');
@@ -896,6 +897,10 @@ async function init() {
     syncMuteUi();
     renderBar();
   });
+  els.dismissSetupBtn.addEventListener('click', () => {
+    els.apiKeyBanner.classList.add('hidden');
+    els.talkBtn.focus();
+  });
   els.dismissErrorBtn.addEventListener('click', () => showError(''));
 
   const cleanup = () => {
@@ -921,11 +926,12 @@ async function init() {
 
   try {
     const resp = await fetch('/api/config');
+    if (!resp.ok) throw new Error('Voice configuration unavailable');
     const cfg = await resp.json();
     state.hasApiKey = Boolean(cfg.hasApiKey);
     state.excaliflowFound = cfg.excaliflowFound !== false;
     if (!state.hasApiKey) {
-      els.apiKeyBanner.classList.remove('hidden');
+      els.emptyHint.textContent = 'Draw by hand or add voice control';
     }
     if (!state.excaliflowFound) {
       showError('ExcaliFlow canvas file not found (../../advanced_llm_apps/excaliflow/index.html). Clone the full repository and restart.');
@@ -933,8 +939,11 @@ async function init() {
       // Servers from before this check don't send the field at all.
       showError('The server is still running an older version, so diagrams may look wrong. Stop it, run "npm start" again and reload this page.');
     }
-  } catch {}
-  els.talkBtn.disabled = !state.hasApiKey || !state.excaliflowFound;
+  } catch {
+    showError('Could not load voice settings. Refresh the page to try again.');
+    return;
+  }
+  setUiMode('idle');
 }
 
 void init();
