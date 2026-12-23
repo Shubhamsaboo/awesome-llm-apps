@@ -1,0 +1,19 @@
+[project]
+name = "zero-chromium-web-research-agent"
+version = "0.1.0"
+description = "Zero-Chromium web research MCP agent powered by a single local Rust + V8 binary (Diting) and any OpenAI-compatible LLM."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "openai>=1.60.0",
+    "python-dotenv>=1.0.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+zero-chromium-research = "main:cli_main"
