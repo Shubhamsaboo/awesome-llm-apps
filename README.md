@@ -95,6 +95,7 @@ streamlit run travel_agent.py
 
 *Standalone web apps, creative tools, browser extensions, and agent playbooks for everyday workflows.*
 
+*   [🎨 ExcaliFlow Live](voice_ai_agents/excaliflow_live/) - Talk through a system and Gemini Live draws it. Edit by hand or connect AI agents via MCP.
 *   [🪡 Needle - A New Way to Find](advanced_llm_apps/needle/) - Search webpages by meaning and highlight the strongest source sentence, using a Chrome extension powered by TypeSafe Jev
 *   [🌀 Ripple - Change One Thing, Find What Else Needs to Change](advanced_llm_apps/ripple/) - Find related inconsistencies and suggested fixes as you edit a Google Doc, using TypeSafe Jev and Gemini
 *   [📺 Take Back Your TV](advanced_llm_apps/take-back-your-tv/) - Give a coding agent one file and it swaps your smart TV's ad-filled home screen for your own photos
@@ -159,7 +160,6 @@ streamlit run travel_agent.py
 
 *Build Voice AI Agents with real-time conversations, speech generation, and multimodal interactions.*
 
-*   [🎨 ExcaliFlow Live](voice_ai_agents/excaliflow_live/) - Describe a system and Gemini Live draws it. Edit by voice or by hand, record a walkthrough, or connect via MCP.
 *   [🗣️ AI Audio Tour Agent](voice_ai_agents/ai_audio_tour_agent/) - Self-guided audio tours from your location, interests, and pace
 *   [📞 Customer Support Voice Agent](voice_ai_agents/customer_support_voice_agent/) - Voice answers grounded in your own docs
 *   [🛡️ Insurance Claim Live Agent Team](voice_ai_agents/insurance_claim_live_agent_team/) - Voice claim intake on Gemini 3.8 Live that writes a field notebook, looks at damage through the webcam, and sketches the incident

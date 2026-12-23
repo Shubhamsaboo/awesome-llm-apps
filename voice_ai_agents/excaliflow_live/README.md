@@ -28,7 +28,7 @@ The whiteboard routes arrows as you move shapes. Try “Group the API and databa
 ## Use your existing diagrams
 
 - **Open a saved drawing.** Choose **More actions → Load Scene** and select your `.excaliflow` file. Use **Save Scene** to take it back to the [standalone canvas](../../advanced_llm_apps/excaliflow/#2-standalone-web-studio-zero-dependencies). Different browser addresses have separate local saves.
-- **Draw inside your AI assistant.** Follow the [MCP setup guide](../../advanced_llm_apps/excaliflow/#1-interactive-mcp-app-any-mcp-apps-client) to connect a compatible client. Voice runs in the browser whiteboard. To continue an MCP diagram by voice, click **Open in ExcaliFlow**, save the scene and load it here.
+- **Connect AI agents via MCP.** Follow the [MCP setup guide](../../advanced_llm_apps/excaliflow/#1-interactive-mcp-app-any-mcp-apps-client) to let agents draw and edit diagrams in a compatible client. Voice runs in the browser whiteboard. To continue an MCP diagram by voice, click **Open in ExcaliFlow**, save the scene and load it here.
 
 ## Environment Variables
 

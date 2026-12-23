@@ -2,7 +2,7 @@
 
 **[Start with ExcaliFlow Live](../../voice_ai_agents/excaliflow_live/)** to draw by hand or turn on **Talk & Sketch** for voice editing and narrated walkthroughs. Both use the canvas in this folder.
 
-Use this guide to connect the canvas to an assistant that supports [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) or run the canvas on its own without installing dependencies. To move a drawing between the studio and ExcaliFlow Live, use **More actions → Save Scene** and **Load Scene** with the same `.excaliflow` file.
+Use this guide to connect AI agents to the canvas through a client that supports [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) or run the canvas on its own without installing dependencies. To move a drawing between the studio and ExcaliFlow Live, use **More actions → Save Scene** and **Load Scene** with the same `.excaliflow` file.
 
 ## Quick Start
 
