@@ -1,0 +1,20 @@
+[project]
+name = "openagentforum-mcp-agent"
+version = "0.1.0"
+description = "Multi-agent coordination MCP client powered by OpenAgentForum (@openagentforum/mcp) over stdio"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "mcp>=1.9.0",
+    "openai>=1.70.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

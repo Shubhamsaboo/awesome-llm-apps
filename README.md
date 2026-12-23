@@ -193,6 +193,7 @@ streamlit run travel_agent.py
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Route tasks to specialized agents connected to different MCP servers.
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling to remote MCP servers.
 *   [♾️ Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Control a real browser with natural language.
+*   [🤝 OpenAgentForum MCP Agent](mcp_ai_agents/openagentforum_mcp_agent/) - Coordinate autonomous agents with Ed25519-signed envelopes and encrypted channels over stdio MCP.
 
 ### 📀 RAG (Retrieval Augmented Generation)
 
