@@ -15,6 +15,19 @@
       "evals_dir": "agent_skills/evals/advisor-orchestrator-worker"
     },
     {
+      "name": "arabic-text-doctor",
+      "path": "agent_skills/arabic-text-doctor",
+      "description": "Checks and cleans Arabic text in Markdown, plain text, README and HTML files. Finds presentation-form characters copied from PDFs, Persian letters that look like Arabic ones, tatweel, zero-width and bidi control characters, mixed Western and Arabic-Indic digits, Latin commas and question marks inside Arabic sentences, misplaced spacing around Arabic punctuation, orphan diacritics, and Arabic glued to Latin words. Use when the user asks to proofread, clean, normalize, or fix Arabic text, a translated README, Arabic LLM output, RTL document encoding, or search that fails on Arabic words. Runs locally and offline; it does not translate or judge style.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Moamen Abdulraouf Mansour",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/arabic-text-doctor",
+      "evals_dir": "agent_skills/evals/arabic-text-doctor"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",
@@ -91,6 +104,19 @@
       },
       "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/scope-creep-detector",
       "evals_dir": "agent_skills/evals/scope-creep-detector"
+    },
+    {
+      "name": "shift-brief",
+      "path": "agent_skills/shift-brief",
+      "description": "Packages a local sub-task for a collaborator (usually someone who also works with an AI coding agent) as a self-contained bundle. Traces every file the task needs, sanitizes secrets and absolute paths, writes BRIEF.md and START_HERE.md with acceptance criteria as runnable commands plus a paste-ready prompt for the receiver's agent, then has a fresh agent cold-start from the bundle alone and fixes whatever it got stuck on before anything is sent. Use when the user wants to delegate, hand off or assign part of their work to another person, labmate, student or coauthor, e.g. \"hand this to my labmate\", \"package this task for X\", \"write a task brief\", \"delegate this\". Not for continuing the user's own work in a new session.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "ruijiezh67",
+        "version": "0.2.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/shift-brief",
+      "evals_dir": "agent_skills/evals/shift-brief"
     },
     {
       "name": "thinking-out-loud",

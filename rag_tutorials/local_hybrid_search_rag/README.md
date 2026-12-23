@@ -123,6 +123,19 @@ The application supports multiple database backends:
 
 ## Notes
 
+Saving a configuration starts a fresh conversation and clears document readiness.
+Uploads must finish processing for that configuration before chat is enabled, so
+answers from the previous database are not sent as conversation context. Ordinary
+chat reruns and unsuccessful configuration saves keep the current conversation.
+Stored database contents are retained.
+
+Run the offline configuration and upload tests from the repository root.
+
+```bash
+python rag_tutorials/local_hybrid_search_rag/test_configuration_context.py
+python rag_tutorials/local_hybrid_search_rag/test_upload_cache.py
+```
+
 - Context window size of 4096 is recommended for most use cases
 - Q4_K_M quantization offers good balance of speed and quality
 - BGE-M3 embedder with 1024 dimensions is optimal

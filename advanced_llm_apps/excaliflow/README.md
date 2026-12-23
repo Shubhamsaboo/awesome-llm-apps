@@ -1,13 +1,8 @@
-# ✏️ ExcaliFlow — Hand-Drawn Animated Diagrams & MCP App
+# ✏️ ExcaliFlow canvas and MCP setup
 
-**Hand-drawn system diagrams with live animated data flows** — available in two ways from the same single-file engine:
+**[Start with ExcaliFlow Live](../../voice_ai_agents/excaliflow_live/)** to draw by hand or turn on **Talk & Sketch** for voice editing and narrated walkthroughs. Both use the canvas in this folder.
 
-1. **Interactive MCP App** for any client that supports the [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) (`ui://`) UI spec (such as **Claude**, **ChatGPT**, **Antigravity**, **VS Code**, and other MCP Apps–compatible clients).
-2. **Zero-dependency Standalone Web Studio** running locally in any browser.
-
-Sketch AI agents, RAG pipelines, and microservices with Excalidraw-style hand-drawn shapes, smooth S-curve routing, and live animated arrows — edit diagrams directly in chat with automatic sync, or export crisp 2x PNGs, Animated SVGs, and 60fps WebM videos.
-
----
+Use this guide to connect AI agents to the canvas through a client that supports [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) or run the canvas on its own without installing dependencies. To move a drawing between the studio and ExcaliFlow Live, use **More actions → Save Scene** and **Load Scene** with the same `.excaliflow` file.
 
 ## Quick Start
 
@@ -70,6 +65,9 @@ GEMINI_API_KEY="your-key" npm start
 $env:GEMINI_API_KEY="your-key"; npm start
 ```
 
+Set `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `OLLAMA_BASE_URL` to choose a provider. If more than one is set, the server uses that order.
+Use `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_MODEL`, or `OLLAMA_MODEL` to override its model. The defaults are `gemini-helium`, `gpt-4o-mini`, `claude-haiku-5-5`, and `llama3.2`.
+
 ---
 
 ## Using the MCP App
@@ -101,6 +99,9 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 - **Smart auto-layout & collision-free routing:** Automatically picks horizontal (`LR`) or vertical (`TB`) orientation to fit the viewport, prevents overlapping zones, and routes feedback/skip arrows cleanly around nodes.
 - **Live animated arrows:** Watch comets, pulses, neon streaks, or dashed streams travel along arrows in causal order.
 - **Elbow arrows that avoid blocks:** Elbow arrows add bends to route around rectangles, ellipses, diamonds, and sticky notes. Drag a segment handle to adjust the route. Use **Reset route** in the arrow toolbar or properties panel to restore automatic routing. Manual endpoint attachments stay fixed, and saved diagrams retain manual route adjustments.
+- **Sequence diagrams:** Pass `participants` and `messages` to `draw_diagram` for "who calls whom, in what order": headers in a row, dashed lifelines, messages top to bottom, self-call loops, and dashed replies.
+- **Black-and-white palette:** `palette: "mono"` inks every shape, line and zone in one color for black-and-white docs; export the PNG from the canvas.
+- **Optional arrow labels:** Name a branch or loop ("yes", "no", "on failure") with a short label on the arrow's midpoint. Double-click an arrow to add or edit it; agents pass `label` on an edge. The arrow stays one unbroken stroke underneath.
 - **Fast diagram building:** Press `Tab` or click a `+` port on any selected shape to add and connect the next step, or drop a shape onto an existing arrow to split it.
 - **Multi-canvas tabs:** Work across multiple tabs in the standalone studio and fork diagrams side-by-side.
 - **Warm white & dark black canvas + rich export:** Switch between warm white and dark black canvases; export **2x PNG**, **Animated SVG**, **60fps WebM video**, or `.excaliflow` / `.excalidraw` JSON.
@@ -124,7 +125,8 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 | `E` or `0` | Eraser |
 | `Q` | Keep selected tool active (Tool Lock) |
 | `Tab` | Add and connect the next shape |
-| `Double-click` | Add a node on empty canvas, edit text, or straighten an arrow |
+| `Double-click` | Add a node on empty canvas, edit text, or label an arrow |
+| `Alt/Option + Double-click` | Straighten an arrow |
 | `Alt / Option + Drag` | Duplicate selection while dragging |
 | `⌥T` (`Alt + T`) | Create a new blank canvas tab (standalone) |
 | `⌥[` / `⌥]` (`Alt + [` / `]`) | Step to previous / next canvas tab (standalone) |
@@ -141,7 +143,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 excaliflow/
 ├── index.html                        Single-file ExcaliFlow engine (shared by standalone + MCP App)
 ├── server.js                         Zero-dependency local server + optional Gemini /api/suggest-next
-├── verify.js                         Standalone automated verification suite (13 suites)
+├── verify.js                         Standalone automated verification suite (15 suites)
 ├── package.json                      Standalone scripts (`npm start`, `npm test`)
 ├── README.md
 └── mcp-app/
@@ -173,7 +175,7 @@ excaliflow/
 Run both verification suites after making changes:
 
 ```sh
-# From advanced_llm_apps/excaliflow/ — standalone studio checks (13 suites)
+# From advanced_llm_apps/excaliflow/ — standalone studio checks (15 suites)
 npm test
 
 # Rebuild MCP bundle + run MCP protocol, layout geometry & regression checks

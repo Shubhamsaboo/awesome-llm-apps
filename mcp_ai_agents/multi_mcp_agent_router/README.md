@@ -39,7 +39,7 @@ User Query
 1. Clone this repository:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd mcp_ai_agents/multi_mcp_agent_forge
+   cd awesome-llm-apps/mcp_ai_agents/multi_mcp_agent_router
    ```
 
 2. Install dependencies:
@@ -74,6 +74,11 @@ AGENTS["my_agent"] = Agent(
     mcp_servers=[{"command": "npx", "args": ["-y", "@some/mcp-server"]}]
 )
 ```
+
+Tool discovery follows each server's paginated tool list. Tool names must be unique
+across all servers assigned to an agent; duplicate names fail during connection setup
+so a call cannot silently reach the wrong server. A repeated pagination cursor also
+fails setup, and opened connections are closed before the error is returned.
 
 ## Credits
 

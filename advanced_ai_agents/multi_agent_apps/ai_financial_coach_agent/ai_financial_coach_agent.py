@@ -87,6 +87,7 @@ class DebtReduction(BaseModel):
     recommendations: Optional[List[DebtRecommendation]] = Field(None, description="Recommendations for debt reduction")
 
 load_dotenv()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 GEMINI_API_KEY = os.getenv("GOOGLE_API_KEY")
 
 def parse_json_safely(data: str, default_value: Any = None) -> Any:
@@ -102,7 +103,7 @@ class FinanceAdvisorSystem:
         
         self.budget_analysis_agent = LlmAgent(
             name="BudgetAnalysisAgent",
-            model="gemini-2.5-flash",
+            model=GEMINI_MODEL,
             description="Analyzes financial data to categorize spending patterns and recommend budget improvements",
             instruction="""You are a Budget Analysis Agent specialized in reviewing financial transactions and expenses.
 You are the first agent in a sequence of three financial advisor agents.
@@ -136,7 +137,7 @@ IMPORTANT: Store your analysis in state['budget_analysis'] for use by subsequent
         
         self.savings_strategy_agent = LlmAgent(
             name="SavingsStrategyAgent",
-            model="gemini-2.5-flash",
+            model=GEMINI_MODEL,
             description="Recommends optimal savings strategies based on income, expenses, and financial goals",
             instruction="""You are a Savings Strategy Agent specialized in creating personalized savings plans.
 You are the second agent in the sequence. READ the budget analysis from state['budget_analysis'] first.
@@ -162,7 +163,7 @@ IMPORTANT: Store your strategy in state['savings_strategy'] for use by the Debt 
         
         self.debt_reduction_agent = LlmAgent(
             name="DebtReductionAgent",
-            model="gemini-2.5-flash",
+            model=GEMINI_MODEL,
             description="Creates optimized debt payoff plans to minimize interest paid and time to debt freedom",
             instruction="""You are a Debt Reduction Agent specialized in creating debt payoff strategies.
 You are the final agent in the sequence. READ both state['budget_analysis'] and state['savings_strategy'] first.
@@ -862,6 +863,25 @@ def main():
         
         st.divider()
         
+        with st.expander("Research a financial goal"):
+            st.caption("Only the text below goes to the research and planning agents. "
+                       "Leave out account numbers and identifying details.")
+            goals = st.text_input("What do you want to plan for?")
+            situation = st.text_area(
+                "Review your summary before sending it to OpenAI and using SerpAPI for search",
+                value=f"Monthly income: {monthly_income}. Total debt: {sum(d['amount'] for d in debts)}.",
+            )
+            plan_key = st.text_input("OpenAI API key", type="password")
+            search_key = st.text_input("SerpAPI key", type="password")
+            if st.button("Research and draft a plan", disabled=not (plan_key and search_key)):
+                from planning import research_goal
+
+                try:
+                    with st.spinner("Researching your goal..."):
+                        st.markdown(research_goal(goals, situation, plan_key, search_key).content)
+                except (ValueError, RuntimeError) as error:
+                    st.error(str(error))
+
         # Analysis button
         col1, col2, col3 = st.columns([1, 2, 1])
         with col2:

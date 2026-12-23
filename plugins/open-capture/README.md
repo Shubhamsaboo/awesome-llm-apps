@@ -49,26 +49,39 @@ cd /path/to/open-capture && npm link
 
 ### Antigravity
 
+Uses `plugin.json` + `mcp_config.json` directly:
+
 ```bash
 mkdir -p ~/.gemini/config/plugins
-ln -s /path/to/open-capture ~/.gemini/config/plugins/open-capture
+ln -s /path/to/awesome-llm-apps/plugins/open-capture ~/.gemini/config/plugins/open-capture
 ```
 
 ### Claude Code
 
+Install straight from GitHub (via `.claude-plugin/marketplace.json`):
+
 ```bash
-claude mcp add open-capture -- open-capture mcp
-# or load as a plugin (includes skills/):
-claude --plugin-dir /path/to/open-capture
+claude plugin marketplace add Shubhamsaboo/awesome-llm-apps
+claude plugin install open-capture@awesome-llm-apps
 ```
 
 ### Codex
+
+Install straight from GitHub (via `.agents/plugins/marketplace.json`):
+
+```bash
+codex plugin marketplace add Shubhamsaboo/awesome-llm-apps
+```
+
+Or register the local MCP server directly:
 
 ```bash
 codex mcp add open-capture -- open-capture mcp
 ```
 
-### Cursor or Any MCP Client
+### Cursor
+
+Import `https://github.com/Shubhamsaboo/awesome-llm-apps` in **Cursor Dashboard → Settings → Plugins → Import** (uses `.cursor-plugin/marketplace.json`), or add to `.cursor/mcp.json`:
 
 ```json
 {

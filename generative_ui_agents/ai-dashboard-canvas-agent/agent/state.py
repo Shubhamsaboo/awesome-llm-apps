@@ -16,7 +16,7 @@ class Metric(BaseModel):
     title: str
     value: str
     hint: Optional[str] = None
-    # icon: Optional[IconType] = None
+    icon: Optional[str] = None
 
 
 # Flexible record for chart data rows: keys are column names, values are string or number

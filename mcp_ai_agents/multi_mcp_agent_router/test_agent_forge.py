@@ -4,9 +4,9 @@ import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
-from mcp.types import CallToolResult, TextContent, Tool
+from mcp.types import CallToolResult, ListToolsResult, TextContent, Tool
 
 import agent_forge as forge
 
@@ -40,7 +40,7 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(answer, "No response generated.")
 
-    async def connect(self, events, failure=None):
+    async def connect(self, events, failure=None, pages=None, listings=None):
         @asynccontextmanager
         async def transport(params):
             events.append(f"open {params.command}")
@@ -53,9 +53,13 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
         async def session(name, _):
             events.append(f"enter {name}")
             initialize = AsyncMock()
-            list_tools = AsyncMock(return_value=SimpleNamespace(tools=[
+            list_tools = AsyncMock(return_value=ListToolsResult(tools=[
                 Tool(name=name, description="Example tool", inputSchema={"type": "object"}),
             ]))
+            if pages and name in pages:
+                list_tools.side_effect = pages[name]
+            if listings is not None:
+                listings[name] = list_tools
             if name == "second":
                 if failure == "initialize":
                     initialize.side_effect = RuntimeError("initialize failed")
@@ -95,6 +99,49 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await stack.aclose()
         self.assertEqual(events[-4:], ["exit second", "close second", "exit first", "close first"])
+
+    async def test_discovers_all_pages_and_keeps_the_owning_session(self):
+        events, listings = [], {}
+        pages = {"first": [
+            ListToolsResult(tools=[Tool(name="first", inputSchema={"type": "object"})], nextCursor="page-2"),
+            ListToolsResult(tools=[Tool(name="later", inputSchema={"type": "object"})]),
+        ]}
+        stack, tools, sessions = await self.connect(events, pages=pages, listings=listings)
+        try:
+            self.assertEqual([tool["name"] for tool in tools], ["first", "later", "second"])
+            self.assertIs(sessions["later"], sessions["first"])
+            self.assertIsNot(sessions["later"], sessions["second"])
+            self.assertEqual(listings["first"].await_args_list, [call(), call(cursor="page-2")])
+        finally:
+            await stack.aclose()
+
+    async def test_duplicate_names_are_rejected_before_dispatch(self):
+        shared = Tool(name="shared", inputSchema={"type": "object"})
+        for across_servers in (False, True):
+            with self.subTest(across_servers=across_servers):
+                events = []
+                pages = {
+                    "first": [ListToolsResult(tools=[shared], nextCursor=None if across_servers else "page-2")],
+                    "second": [ListToolsResult(tools=[shared])],
+                }
+                if not across_servers:
+                    pages["first"].append(ListToolsResult(tools=[shared]))
+                with self.assertRaisesRegex(ValueError, "Duplicate MCP tool name.*shared"):
+                    await self.connect(events, pages=pages)
+                for name in ("first", "second"):
+                    self.assertEqual(events.count(f"open {name}"), events.count(f"close {name}"))
+                    self.assertEqual(events.count(f"enter {name}"), events.count(f"exit {name}"))
+
+    async def test_repeated_page_cursor_fails_without_leaking_connections(self):
+        events, listings = [], {}
+        pages = {"first": [
+            ListToolsResult(tools=[Tool(name="first", inputSchema={"type": "object"})], nextCursor="page-2"),
+            ListToolsResult(tools=[Tool(name="later", inputSchema={"type": "object"})], nextCursor="page-2"),
+        ]}
+        with self.assertRaisesRegex(ValueError, "Repeated MCP tools cursor"):
+            await self.connect(events, pages=pages, listings=listings)
+        self.assertEqual(listings["first"].await_count, 2)
+        self.assertEqual(events, ["open first", "enter first", "exit first", "close first"])
 
     async def test_tool_error_flag_reaches_model_with_original_content(self):
         for is_error in (True, False):

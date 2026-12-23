@@ -1,7 +1,11 @@
+import os
+
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.models.google import Gemini
+
+GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-helium"
 
 st.set_page_config(
     page_title="AI Health & Fitness Planner",
@@ -74,6 +78,13 @@ def display_fitness_plan(plan_content):
                     st.info(tip)
 
 def main():
+    mode = st.sidebar.radio("Planner", ["Health and fitness", "Recipes and meal planning"])
+    if mode == "Recipes and meal planning":
+        from meals import render_meals
+
+        render_meals()
+        return
+
     if 'dietary_plan' not in st.session_state:
         st.session_state.dietary_plan = {}
         st.session_state.fitness_plan = {}
@@ -105,7 +116,7 @@ def main():
 
     if gemini_api_key:
         try:
-            gemini_model = Gemini(id="gemini-2.5-flash-preview-05-20", api_key=gemini_api_key)
+            gemini_model = Gemini(id=GEMINI_MODEL, api_key=gemini_api_key)
         except Exception as e:
             st.error(f"❌ Error initializing Gemini model: {e}")
             return

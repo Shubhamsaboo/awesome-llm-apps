@@ -45,6 +45,19 @@ class CompanyReportTests(unittest.TestCase):
     def company_input(self, app):
         return next(widget for widget in app.text_input if widget.label == "Company Name")
 
+    def test_market_context_is_cleared_on_company_change(self):
+        module = ModuleType("market_context")
+        module.market_context = Mock(return_value="Alpha news")
+        with patch.dict(sys.modules, {"market_context": module}):
+            app = AppTest.from_file(str(APP)).run()
+            self.company_input(app).input(self.company)
+            next(w for w in app.text_input if w.label == "Google API Key").input("offline-key").run()
+            app.button(key="market_btn").click().run()
+            self.assertEqual(app.session_state["market_response"], "Alpha news")
+            self.company_input(app).input("Beta Company").run()
+            self.assert_reports_empty(app)
+            module.market_context.assert_called_once_with(self.company, "offline-key")
+
     def app_with_reports(self):
         app = AppTest.from_file(str(APP)).run()
         for widget in app.text_input:
@@ -61,6 +74,7 @@ class CompanyReportTests(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         for report in REPORTS:
             self.assertIsNone(app.session_state[f"{report}_response"])
+        self.assertIsNone(app.session_state["market_response"])
         self.assertFalse(any("Report for Alpha Company" in x.value for x in app.markdown))
 
     def test_changing_company_clears_all_reports_before_the_next_request(self):

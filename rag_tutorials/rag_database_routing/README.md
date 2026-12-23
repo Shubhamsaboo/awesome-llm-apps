@@ -20,7 +20,7 @@ A Streamlit application that demonstrates an advanced implementation of RAG Agen
 1. **Clone the Repository**:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd rag_tutorials/rag_database_routing
+   cd awesome-llm-apps/rag_tutorials/rag_database_routing
    ```
 
 2. **Install Dependencies**:

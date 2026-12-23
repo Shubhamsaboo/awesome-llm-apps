@@ -1,3 +1,0 @@
-openai-agents
-streamlit
-firecrawl-py>=4.46.0
