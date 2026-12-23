@@ -1,0 +1,22 @@
+{
+  "name": "excaliflow-live",
+  "version": "1.0.0",
+  "description": "Full-screen voice-controlled ExcaliFlow whiteboard powered by Gemini Live 1 (Talk & Sketch).",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "postinstall": "npm run build",
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "@google/genai": "^3.12.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
+  "license": "Apache-2.0"
+}

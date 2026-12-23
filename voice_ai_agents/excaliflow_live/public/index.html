@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExcaliFlow Live: Talk &amp; Sketch</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body class="theme-light">
+  <iframe
+    id="canvasFrame"
+    src="/canvas.html"
+    title="ExcaliFlow Whiteboard"
+    allow="clipboard-read; clipboard-write"
+  ></iframe>
+
+  <div class="top-banner-stack" aria-live="assertive">
+    <div id="apiKeyBanner" class="top-banner hidden" role="alert">
+      <strong>Missing API key:</strong> Set <code>GEMINI_API_KEY</code> (or <code>GOOGLE_API_KEY</code>) in <code>voice_ai_agents/excaliflow_live/.env</code> or your shell and restart.
+    </div>
+    <div id="errorBanner" class="top-banner error hidden" role="alert">
+      <span id="errorBannerText"></span>
+      <button id="dismissErrorBtn" class="banner-close" type="button" aria-label="Dismiss error">×</button>
+    </div>
+  </div>
+
+  <!-- The one hint, shown only while the board is blank and nobody is talking -->
+  <div id="emptyHint" class="empty-hint">Say <strong>“Draw a RAG pipeline”</strong></div>
+
+  <!-- Floating bottom-center voice dock -->
+  <div id="voiceDock" class="voice-dock">
+    <div id="helpPopover" class="help-popover hidden" role="dialog" aria-label="Voice commands">
+      <div class="help-header">
+        <span class="help-title">Voice commands</span>
+        <button id="closeHelpBtn" class="banner-close" type="button" aria-label="Close voice commands">×</button>
+      </div>
+      <ul class="help-list">
+        <li><strong>Sketch:</strong> “Draw a vertical flowchart: Client → API → DB”</li>
+        <li><strong>Edit:</strong> “Put Redis between API and DB” · “Elaborate this”</li>
+        <li><strong>Zones &amp; Pulses:</strong> “Group API and DB into a Backend zone” · “Pulse from Client”</li>
+        <li><strong>Walkthrough:</strong> “Walk me through it” · “Save that as a video”</li>
+        <li><strong>Selection:</strong> Click any box, then say “Make this red” or “Delete what I selected”</li>
+        <li><strong>Studio:</strong> “Slow down the flow” · “Switch to dark mode” · “Tidy” · “Undo” · “Export PNG”</li>
+      </ul>
+    </div>
+
+    <div id="voicePill" class="voice-pill idle">
+      <!-- Idle / Connecting button -->
+      <button id="talkBtn" class="talk-btn" type="button">
+        <span id="talkDot" class="talk-dot hidden" aria-hidden="true"></span>
+        <svg id="micIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" x2="12" y1="19" y2="22"/>
+        </svg>
+        <span id="talkBtnText">Talk &amp; Sketch</span>
+      </button>
+
+      <!-- One bar while talking: what Gemini is doing, one line of words, controls -->
+      <div id="liveControls" class="live-controls hidden">
+        <canvas id="voiceMeter" class="voice-meter" aria-hidden="true"></canvas>
+        <div class="voice-text">
+          <div class="voice-top">
+            <span id="voiceState" class="voice-state">Listening</span>
+            <span id="sessionTimer" class="timer mono" title="Session duration" aria-label="Session duration">00:00</span>
+          </div>
+          <div id="captionLine" class="caption-line" aria-live="polite"><span id="captionText"></span></div>
+        </div>
+        <button id="muteBtn" class="pill-icon-btn" type="button" title="Mute microphone" aria-label="Mute microphone" aria-pressed="false">
+          <svg id="muteOnIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+          <svg id="muteOffIcon" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="2" x2="22" y1="2" y2="22"/>
+            <path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/>
+            <path d="M5 10v2a7 7 0 0 0 12 5"/>
+            <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/>
+            <path d="M9 9v3a3 3 0 0 0 5.12 2.12"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </button>
+        <button id="endBtn" class="end-btn" type="button">End</button>
+      </div>
+
+      <button id="helpBtn" class="pill-icon-btn help-btn" type="button" title="Voice command examples" aria-label="Voice command examples" aria-expanded="false">?</button>
+    </div>
+  </div>
+
+  <audio id="remoteAudio" autoplay playsinline></audio>
+  <script type="module" src="/dist/live-client.bundle.js"></script>
+</body>
+</html>

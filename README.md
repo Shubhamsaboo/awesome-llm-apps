@@ -18,8 +18,8 @@ AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude and open-s
 <table>
   <tr>
     <td align="center" width="33%" valign="top">
-      <a href="advanced_llm_apps/excaliflow/"><img src="docs/gallery/adaptive/excaliflow.svg" alt="Sketch a system and animate how data moves through it"></a><br>
-      <a href="advanced_llm_apps/excaliflow/"><sub><b>ExcaliFlow</b></sub></a>
+      <a href="voice_ai_agents/excaliflow_live/"><img src="docs/gallery/adaptive/excaliflow.svg" alt="Talk through a system to sketch, route arrows, and animate how data moves through it"></a><br>
+      <a href="voice_ai_agents/excaliflow_live/"><sub><b>ExcaliFlow Live</b></sub></a>
     </td>
     <td align="center" width="33%" valign="top">
       <a href="voice_ai_agents/insurance_claim_live_agent_team/"><img src="docs/gallery/adaptive/insurance-claim-live-team.svg" alt="Collect a claim for an adjuster to review"></a><br>
@@ -160,6 +160,7 @@ streamlit run travel_agent.py
 
 *Build Voice AI Agents with real-time conversations, speech generation, and multimodal interactions.*
 
+*   [🎨 ExcaliFlow Live](voice_ai_agents/excaliflow_live/) - Voice-controlled ExcaliFlow whiteboard on Gemini Live 1 that sketches, edits, routes arrows, and records narrated walkthroughs
 *   [🗣️ AI Audio Tour Agent](voice_ai_agents/ai_audio_tour_agent/) - Self-guided audio tours from your location, interests, and pace
 *   [📞 Customer Support Voice Agent](voice_ai_agents/customer_support_voice_agent/) - Voice answers grounded in your own docs
 *   [🛡️ Insurance Claim Live Agent Team](voice_ai_agents/insurance_claim_live_agent_team/) - Voice claim intake on Gemini 3.8 Live that writes a field notebook, looks at damage through the webcam, and sketches the incident
