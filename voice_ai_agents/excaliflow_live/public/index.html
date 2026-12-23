@@ -9,6 +9,7 @@
 <body class="theme-light">
   <iframe
     id="canvasFrame"
+    data-excaliflow-studio
     src="/canvas.html"
     title="ExcaliFlow Whiteboard"
     allow="clipboard-read; clipboard-write"
@@ -26,10 +27,10 @@
   </div>
 
   <!-- The one hint, shown only while the board is blank and nobody is talking -->
-  <div id="emptyHint" class="empty-hint">Say <strong>“Draw a RAG pipeline”</strong></div>
+  <div id="emptyHint" class="empty-hint hidden">Say <strong>“Draw a RAG pipeline”</strong></div>
 
   <!-- Floating bottom-center voice dock -->
-  <div id="voiceDock" class="voice-dock">
+  <div id="voiceDock" class="voice-dock hidden">
     <div id="helpPopover" class="help-popover hidden" role="dialog" aria-label="Voice commands">
       <div class="help-header">
         <span class="help-title">Voice commands</span>

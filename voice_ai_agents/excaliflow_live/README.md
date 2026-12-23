@@ -16,12 +16,14 @@ Open [http://127.0.0.1:4188](http://127.0.0.1:4188). You can draw, edit, animate
 
 ## Turn on voice
 
+Click **Voice** next to **Flow** in the top toolbar to show or hide the voice controls. This setting is saved in your browser. On your first visit the controls appear if a Gemini key is configured. Only **Talk & Sketch** starts a microphone session.
+
 1. Get a [Gemini API key](https://aistudio.google.com/) with access to `gemini-live-1`. Copy [`.env.example`](.env.example) to `.env` in this directory if you don't already have one. Set `GEMINI_API_KEY` there. **Set up voice** shows this reminder on the whiteboard.
 2. Restart the server with `npm start`, refresh the page and click **Talk & Sketch**. Allow microphone access.
 3. Try “Draw a client connected to an API and a database.” Then say “Put Redis between the API and the database.”
 4. Say “Walk me through it” to hear the explanation or “Save that as a video” for a narrated recording with captions.
 
-Use **Mute** to pause your microphone or **End** to stop voice and keep editing the same diagram.
+Use **Mute** to pause your microphone or **End** to finish a session. Switching **Voice** off also ends the session and brings back the canvas tabs. Your diagram stays open.
 
 The whiteboard routes arrows as you move shapes. Try “Group the API and database into a backend zone” or “Pulse the flow from the client.” Export a PNG, animated SVG or WebM, or download a narrated tour with captions as MP4 or WebM.
 

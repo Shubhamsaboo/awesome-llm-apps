@@ -17,6 +17,7 @@ const DOCK_GAP_PX = 14;
 const DRAWING_FLASH_MS = 900;
 const MAX_RECONNECT_ATTEMPTS = 3;
 const STOP_COMPLETE_TIMEOUT_MS = 1500;
+const VOICE_PREF = 'excaliflow_live_voice_enabled';
 const WORKSPACE_STORAGE_KEY = 'excaliflow_live_workspace_v1';
 const LEGACY_BOARD_STORAGE_KEY = 'excaliflow_live_board_v1';
 
@@ -31,6 +32,7 @@ const els = {
   helpBtn: document.getElementById('helpBtn'),
   closeHelpBtn: document.getElementById('closeHelpBtn'),
   helpPopover: document.getElementById('helpPopover'),
+  voiceDock: document.getElementById('voiceDock'),
   voicePill: document.getElementById('voicePill'),
   talkBtn: document.getElementById('talkBtn'),
   talkBtnText: document.getElementById('talkBtnText'),
@@ -56,7 +58,8 @@ const meter = createVoiceMeter(els.voiceMeter);
 const state = {
   noteTimer: null,
   sentNotes: {},
-  hasApiKey: true,
+  voiceEnabled: false,
+  hasApiKey: false,
   excaliflowFound: true,
   elementCount: 0,
   sessionActive: false,
@@ -197,8 +200,23 @@ function hearMic(rms) {
 
 /** Tells the canvas how much of its bottom edge the bar covers, so diagrams fit above it. */
 function reportDock() {
+  if (!state.voiceEnabled) return;
   const top = els.voicePill.getBoundingClientRect().top;
   if (top > 0) getBridge()?.setSafeBottom?.(window.innerHeight - top + DOCK_GAP_PX);
+}
+
+function setVoiceEnabled(enabled) {
+  state.voiceEnabled = enabled;
+  els.voiceDock.classList.toggle('hidden', !enabled);
+  els.emptyHint.classList.toggle('hidden', !enabled);
+  getBridge()?.setVoiceEnabled(enabled);
+  if (!enabled) {
+    setHelpOpen(false);
+    els.apiKeyBanner.classList.add('hidden');
+    showError('');
+    if (state.sessionActive || state.sessionConnecting) void stopSession();
+  }
+  reportDock();
 }
 
 function setHelpOpen(open) {
@@ -578,7 +596,7 @@ function setUiMode(mode) {
 }
 
 async function startSession() {
-  if (state.sessionActive || state.sessionConnecting) return;
+  if (!state.voiceEnabled || state.stopping || state.sessionActive || state.sessionConnecting) return;
   showError('');
 
   if (!state.hasApiKey) {
@@ -610,14 +628,12 @@ async function startSession() {
   state.stopping = false;
   setUiMode('connecting');
 
-  let pendingInteractionId = null;
-
   try {
     const initialElements = bridge.getElements();
     const initialDiagramSummary = summarizeElements(initialElements);
     const studioState = bridge.getStudioState?.() || null;
 
-    const [micResult, sessResult] = await Promise.allSettled([
+    const [micStream, sessionMeta] = await Promise.all([
       navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -625,6 +641,11 @@ async function startSession() {
           autoGainControl: true
         },
         video: false
+      }).then(stream => {
+        // Off may be pressed while the permission prompt or session request is pending.
+        if (gen !== state.sessionGen) stopStreamTracks(stream);
+        else state.micStream = stream;
+        return stream;
       }),
       fetch('/api/live/session', {
         method: 'POST',
@@ -637,34 +658,13 @@ async function startSession() {
       }).then(async resp => {
         const data = await resp.json();
         if (!resp.ok) throw new Error(data?.error || `Session HTTP ${resp.status}`);
+        if (gen !== state.sessionGen) void cancelInteractionQuietly(data.interactionId);
+        else state.activeInteractionId = data.interactionId;
         return data;
       })
     ]);
 
-    if (micResult.status === 'fulfilled') {
-      state.micStream = micResult.value;
-    }
-    if (sessResult.status === 'fulfilled') {
-      pendingInteractionId = sessResult.value.interactionId;
-      state.activeInteractionId = pendingInteractionId;
-    }
-
-    if (micResult.status === 'rejected' || sessResult.status === 'rejected') {
-      const firstErr = micResult.status === 'rejected' ? micResult.reason : sessResult.reason;
-      throw firstErr;
-    }
-
-    const micStream = micResult.value;
-    const sessionMeta = sessResult.value;
-
-    if (gen !== state.sessionGen || state.stopping) {
-      stopStreamTracks(micStream);
-      if (state.micStream === micStream) state.micStream = null;
-      void cancelInteractionQuietly(pendingInteractionId);
-      if (state.activeInteractionId === pendingInteractionId) state.activeInteractionId = null;
-      return;
-    }
-
+    if (gen !== state.sessionGen) return;
     const transport = new InteractionWebRTCTransport({
       mediaStream: micStream,
       audioElement: els.remoteAudio
@@ -680,15 +680,10 @@ async function startSession() {
     if (gen !== state.sessionGen || state.stopping) {
       session.detach?.();
       try { transport.close?.(); } catch {}
-      stopStreamTracks(micStream);
-      if (state.micStream === micStream) state.micStream = null;
-      void cancelInteractionQuietly(pendingInteractionId);
-      if (state.activeInteractionId === pendingInteractionId) state.activeInteractionId = null;
       return;
     }
 
     state.activeSession = session;
-    pendingInteractionId = null;
 
     state.sessionActive = true;
     state.sessionConnecting = false;
@@ -716,7 +711,9 @@ async function startSession() {
     if (hasBoard) {
       state.sentNotes = {};
       await sendBoardNotes();
+      if (gen !== state.sessionGen) return;
       await sendCanvasSnapshot(true);
+      if (gen !== state.sessionGen) return;
     }
     void session
       .send(
@@ -738,10 +735,7 @@ async function startSession() {
         }
       });
   } catch (err) {
-    if (pendingInteractionId) {
-      void cancelInteractionQuietly(pendingInteractionId);
-      if (state.activeInteractionId === pendingInteractionId) state.activeInteractionId = null;
-    }
+    if (gen !== state.sessionGen) return;
     showError(humanizeStartError(err));
     await stopSession();
   }
@@ -751,6 +745,7 @@ async function stopSession() {
   if (state.stopping) return;
   state.stopping = true;
   state.sessionGen++;
+  releaseLocalMediaAndAudio();
 
   clearInterval(state.timerInterval);
   clearInterval(state.barTimer);
@@ -790,7 +785,6 @@ async function stopSession() {
     }
     try { transport?.close?.(); } catch {}
   } finally {
-    releaseLocalMediaAndAudio();
     state.sessionActive = false;
     state.sessionConnecting = false;
     state.muted = false;
@@ -802,6 +796,7 @@ async function stopSession() {
 function syncFromBridge() {
   const b = getBridge();
   if (!b || !b.isReady()) return;
+  b.setVoiceEnabled(state.voiceEnabled);
   applyTheme(Boolean(b.isDarkTheme()));
   state.elementCount = typeof b.getElementCount === 'function' ? b.getElementCount() : 0;
   reportDock();
@@ -814,15 +809,14 @@ async function init() {
   els.talkBtn.disabled = true;
 
   window.addEventListener('message', ev => {
-    if (ev.origin !== window.location.origin) return;
+    if (ev.origin !== window.location.origin || ev.source !== els.canvasFrame.contentWindow) return;
     if (ev.data?.source !== 'excaliflow-live-canvas') return;
 
     if (ev.data.type === 'CANVAS_READY') {
-      state.elementCount = Number(ev.data.elementCount) || 0;
-      applyTheme(Boolean(ev.data.isDark));
-      reportDock();
-      restorePersistedBoard(getBridge());
-      syncEmptyHint();
+      syncFromBridge();
+    } else if (ev.data.type === 'TOGGLE_VOICE') {
+      setVoiceEnabled(!state.voiceEnabled);
+      try { localStorage.setItem(VOICE_PREF, String(state.voiceEnabled)); } catch {}
     } else if (ev.data.type === 'CANVAS_CHANGED') {
       state.elementCount = Number(ev.data.elementCount) || 0;
       syncEmptyHint();
@@ -904,6 +898,7 @@ async function init() {
   els.dismissErrorBtn.addEventListener('click', () => showError(''));
 
   const cleanup = () => {
+    state.sessionGen++;
     persistBoardNow();
     const session = state.activeSession;
     const transport = state.activeTransport;
@@ -930,6 +925,12 @@ async function init() {
     const cfg = await resp.json();
     state.hasApiKey = Boolean(cfg.hasApiKey);
     state.excaliflowFound = cfg.excaliflowFound !== false;
+    let enabled = state.hasApiKey;
+    try {
+      const saved = localStorage.getItem(VOICE_PREF);
+      if (saved !== null) enabled = saved === 'true';
+    } catch {}
+    setVoiceEnabled(enabled);
     if (!state.hasApiKey) {
       els.emptyHint.textContent = 'Draw by hand or add voice control';
     }

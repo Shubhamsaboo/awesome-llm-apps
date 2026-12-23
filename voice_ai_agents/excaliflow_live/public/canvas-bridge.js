@@ -199,6 +199,18 @@
       }, { capture: true, passive: true });
     }
 
+    const button = document.createElement('button');
+    button.id = 'voiceToggle';
+    button.type = 'button';
+    button.className = 'ui-btn';
+    button.setAttribute('role', 'switch');
+    button.setAttribute('aria-label', 'Voice');
+    button.setAttribute('aria-checked', 'false');
+    button.textContent = 'Voice: OFF';
+    button.title = 'Show or hide voice controls';
+    button.addEventListener('click', () => postToParent({ type: 'TOGGLE_VOICE' }));
+    document.getElementById('masterFlowPill').after(button);
+
     calmFlow();
     if (window.__canvasFeel) window.__canvasFeel.onPen = busy => postToParent({ type: 'PEN', busy });
 
@@ -673,6 +685,15 @@
         background: window.state?.canvasBg || '#faf8f4',
         dark: isDarkTheme()
       };
+    },
+    setVoiceEnabled(enabled) {
+      const button = document.getElementById('voiceToggle');
+      if (!button) return;
+      button.classList.toggle('active', enabled);
+      button.setAttribute('aria-checked', String(enabled));
+      button.textContent = enabled ? 'Voice: ON' : 'Voice: OFF';
+      document.body.classList.toggle('voice-enabled', enabled);
+      window.__canvasFeel?.setVoiceEnabled(enabled);
     },
     /** Pixels at the bottom that the voice bar covers. */
     setSafeBottom(px) {
