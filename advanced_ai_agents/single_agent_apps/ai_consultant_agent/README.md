@@ -36,7 +36,7 @@ A powerful business consultant powered by Google's Agent Development Kit that pr
 1. Clone this repository:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd advanced_ai_agents/single_agent_apps
+   cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_consultant_agent
    ```
 
 2. Install the required packages:
@@ -56,6 +56,7 @@ A powerful business consultant powered by Google's Agent Development Kit that pr
 
 2. Start the Google ADK web interface:
    ```bash
+   cd ..
    adk web 
    ```
 

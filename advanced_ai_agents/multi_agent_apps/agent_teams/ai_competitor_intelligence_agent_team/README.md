@@ -51,7 +51,7 @@ Follow these steps to set up and run the application:
 1. **Clone the Repository**:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team
+   cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team
    ```
 
 2. **Install the dependencies**:
@@ -79,3 +79,7 @@ Follow these steps to set up and run the application:
    - Competitor comparison table
    - Detailed analysis report
    - Strategic recommendations
+
+## Start with your own website
+
+Enter a Firecrawl key and a public company URL, then select **Import profile from website**. Review the name, description, mission, features and source before running the comparison. Enter a description manually to skip extraction.

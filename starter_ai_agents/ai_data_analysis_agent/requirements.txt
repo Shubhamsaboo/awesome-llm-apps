@@ -1,6 +1,7 @@
 streamlit==1.41.1
 openai==1.80.0
 duckdb>=1.4.1
-pandas
-numpy==1.26.4
+pandas>=2,<3
+numpy>=2.0.2,<3
 agno>=2.2.10
+openpyxl

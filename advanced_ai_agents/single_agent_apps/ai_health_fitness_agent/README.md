@@ -23,6 +23,12 @@ The **AI Health & Fitness Planner** is a personalized health and fitness Agent p
 - **Interactive Q&A**: Allows users to ask follow-up questions about their plans.
 
 
+## Recipes and meal planning
+
+Select **Recipes and meal planning** in the sidebar. Pick a balanced or vegetarian menu, household size, number of days and budget. This sample planner runs locally without API keys. Its shopping list combines the ingredients in the selected meals. Prices and nutrition figures are illustrative.
+
+For the optional recipe chat, set `OPENAI_API_KEY` in your environment or local `.env`. Set `SPOONACULAR_API_KEY` for ingredient search with diet filters and nutrition lookups. Try “Find vegan recipes with tomatoes and chickpeas.” Chat uses OpenAI and may call Spoonacular or DuckDuckGo. The Gemini planner uses a separate key.
+
 ## Requirements
 
 The application requires the following Python libraries:
@@ -36,12 +42,12 @@ Ensure these dependencies are installed via the `requirements.txt` file accordin
 ## How to Run
 
 Follow the steps below to set up and run the application:
-Before anything else, Please get a free Gemini API Key provided by Google AI here: https://aistudio.google.com/apikey
+For **Health and fitness**, get a [Gemini API key](https://aistudio.google.com/apikey).
 
 1. **Clone the Repository**:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd advanced_ai_agents/single_agent_apps/ai_health_fitness_agent
+   cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_health_fitness_agent
    ```
 
 2. **Install the dependencies**

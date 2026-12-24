@@ -32,6 +32,7 @@ def _fake_streamlit():
     streamlit = ModuleType("streamlit")
     streamlit.session_state = _SessionState()
     streamlit.sidebar = _Context()
+    streamlit.sidebar.radio = lambda label, options: options[0]
     streamlit.columns = lambda *args, **kwargs: (_Context(), _Context())
     streamlit.text_input = lambda *args, **kwargs: "dummy-google-key"
     streamlit.number_input = lambda *args, **kwargs: 30

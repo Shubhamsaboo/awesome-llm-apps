@@ -309,6 +309,13 @@ def schedule_interview(scheduler: Agent, candidate_email: str, email_agent: Agen
 
 
 def main() -> None:
+    mode = st.sidebar.radio("Workspace", ["Recruiter", "Applicant (local)"])
+    if mode == "Applicant (local)":
+        from local_match import render_local_match
+
+        render_local_match(extract_text_from_pdf)
+        return
+
     st.title("AI Recruitment System")
 
     init_session_state()

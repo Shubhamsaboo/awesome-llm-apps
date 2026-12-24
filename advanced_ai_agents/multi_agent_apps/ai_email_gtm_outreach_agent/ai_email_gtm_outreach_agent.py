@@ -7,7 +7,7 @@ import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.db.sqlite import SqliteDb
-from agno.models.openai import OpenAIChat, OpenAIResponses
+from agno.models.openai import OpenAIResponses
 from agno.tools.exa import ExaTools
 
 
@@ -53,7 +53,7 @@ def create_contact_finder_agent() -> Agent:
     exa_tools = ExaTools()
     db = SqliteDb(db_file="tmp/gtm_outreach.db")
     return Agent(
-        model=OpenAIChat(id="gpt-4o"),
+        model=OpenAIResponses(id=get_openai_model_id()),
         tools=[exa_tools],
         db=db,
         update_memory_on_run=True,
@@ -192,20 +192,24 @@ def run_email_writer(agent: Agent, contacts_data: List[Dict[str, Any]], research
     return data.get("emails", [])
 
 
-def run_pipeline(target_desc: str, offering_desc: str, sender_name: str, sender_company: str, calendar_link: Optional[str], num_companies: int):
-    company_agent = create_company_finder_agent()
-    contact_agent = create_contact_finder_agent()
-    research_agent = create_research_agent()
+def research_targets(target, offering, count, cache, progress, reuse=False):
+    """Reuse only a complete research pass for identical inputs in this session."""
+    key = (target, offering, count, get_openai_model_id())
+    if reuse and cache.get("key") == key:
+        progress(75, "Using research from this session")
+        return cache["results"]
 
-    companies = run_company_finder(company_agent, target_desc, offering_desc, max_companies=num_companies)
-    contacts_data = run_contact_finder(contact_agent, companies, target_desc, offering_desc) if companies else []
-    research_data = run_research(research_agent, companies) if companies else []
-    return {
-        "companies": companies,
-        "contacts": contacts_data,
-        "research": research_data,
-        "emails": [],
-    }
+    cache.clear()
+    progress(0, "Finding companies...")
+    companies = run_company_finder(create_company_finder_agent(), target, offering, max_companies=count)
+    progress(25, "Finding contacts...")
+    contacts = run_contact_finder(create_contact_finder_agent(), companies, target, offering) if companies else []
+    progress(50, "Researching companies...")
+    research = run_research(create_research_agent(), companies) if companies else []
+    results = (companies, contacts, research)
+    if companies and contacts and research:
+        cache.update(key=key, results=results)
+    return results
 
 
 def main() -> None:
@@ -246,6 +250,7 @@ def main() -> None:
             help="Choose the tone/format for the generated emails",
         )
 
+    reuse = st.checkbox("Reuse the last search for this audience, offer and company count")
     if st.button("Start Outreach", type="primary"):
         # Validate
         if not openai_key or not exa_key:
@@ -258,42 +263,16 @@ def main() -> None:
             stage_msg = st.empty()
             details = st.empty()
             try:
-                # Prepare agents
-                company_agent = create_company_finder_agent()
-                contact_agent = create_contact_finder_agent()
-                research_agent = create_research_agent()
-                email_agent = create_email_writer_agent(email_style)
+                def report(percent, message):
+                    progress.progress(percent)
+                    stage_msg.info(message)
 
-                # 1. Companies
-                stage_msg.info("1/4 Finding companies...")
-                companies = run_company_finder(
-                    company_agent,
-                    target_desc.strip(),
-                    offering_desc.strip(),
-                    max_companies=int(num_companies),
+                companies, contacts_data, research_data = research_targets(
+                    target_desc.strip(), offering_desc.strip(), int(num_companies),
+                    st.session_state.setdefault("last_search", {}), report, reuse,
                 )
-                progress.progress(25)
-                details.write(f"Found {len(companies)} companies")
-
-                # 2. Contacts
-                stage_msg.info("2/4 Finding contacts (2–3 per company)...")
-                contacts_data = run_contact_finder(
-                    contact_agent,
-                    companies,
-                    target_desc.strip(),
-                    offering_desc.strip(),
-                ) if companies else []
-                progress.progress(50)
-                details.write(f"Collected contacts for {len(contacts_data)} companies")
-
-                # 3. Research
-                stage_msg.info("3/4 Researching insights (website + Reddit)...")
-                research_data = run_research(research_agent, companies) if companies else []
-                progress.progress(75)
-                details.write(f"Compiled research for {len(research_data)} companies")
-
-                # 4. Emails
-                stage_msg.info("4/4 Writing personalized emails...")
+                report(75, "Writing personalized emails...")
+                email_agent = create_email_writer_agent(email_style)
                 emails = run_email_writer(
                     email_agent,
                     contacts_data,
@@ -368,5 +347,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-

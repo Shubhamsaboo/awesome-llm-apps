@@ -24,7 +24,7 @@ Each child agent writes results to a distinct key in shared state to avoid overw
 ## 📁 Project Structure
 
 ```
-9_3_parallel agent/
+9_3_parallel_agent/
 ├── agent.py              # Parallel workflow (3 research agents + ParallelAgent)
 ├── app.py                # Streamlit UI to run and view snapshot
 ├── requirements.txt      # Python dependencies
@@ -36,7 +36,7 @@ Each child agent writes results to a distinct key in shared state to avoid overw
 
 ### 1. Install Dependencies
 ```bash
-cd "9_3_parallel agent"
+cd "9_3_parallel_agent"
 pip install -r requirements.txt
 ```
 

@@ -78,6 +78,13 @@ def display_fitness_plan(plan_content):
                     st.info(tip)
 
 def main():
+    mode = st.sidebar.radio("Planner", ["Health and fitness", "Recipes and meal planning"])
+    if mode == "Recipes and meal planning":
+        from meals import render_meals
+
+        render_meals()
+        return
+
     if 'dietary_plan' not in st.session_state:
         st.session_state.dietary_plan = {}
         st.session_state.fitness_plan = {}

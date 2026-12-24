@@ -38,7 +38,7 @@ This is an AI-powered application designed to help users emotionally recover fro
 1. **Clone the Repository:**
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps
-   cd starter_ai_agents/ai_breakup_recovery_agent
+   cd awesome-llm-apps/starter_ai_agents/ai_breakup_recovery_agent
    ```
 
 2. **Install Dependencies:**

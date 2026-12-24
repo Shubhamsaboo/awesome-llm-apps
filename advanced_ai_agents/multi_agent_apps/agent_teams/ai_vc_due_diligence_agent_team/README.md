@@ -43,6 +43,7 @@ echo "GOOGLE_API_KEY=your_api_key" > .env
 ### 3. Install & Run
 ```bash
 pip install -r requirements.txt
+cd ..
 adk web
 ```
 

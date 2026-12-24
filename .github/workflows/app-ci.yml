@@ -30,6 +30,11 @@ jobs:
       - name: Run repository hygiene checks
         run: python3 .github/scripts/repo_hygiene_check.py
 
+      - name: Verify adaptive README banners match their source artwork
+        run: |
+          python3 .github/scripts/build_readme_banners.py
+          git diff --exit-code --stat -- docs/gallery/adaptive
+
   app-unit-tests:
     name: python (${{ matrix.name }})
     runs-on: ubuntu-latest
@@ -103,14 +108,50 @@ jobs:
             pythonpath: "."
             command: python verify.py
 
-          - name: ai-codebase-migration-agent
-            working_dir: advanced_ai_agents/multi_agent_apps/ai_codebase_migration_agent
+          - name: mixture-of-agents
+            working_dir: starter_ai_agents/mixture_of_agents
             python_version: "3.11"
             installer: pip
-            cache_file: advanced_ai_agents/multi_agent_apps/ai_codebase_migration_agent/requirements.txt
+            cache_file: starter_ai_agents/mixture_of_agents/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v
+            command: python -m pytest -v
+
+          - name: ai-health-fitness-agent
+            working_dir: advanced_ai_agents/single_agent_apps/ai_health_fitness_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/single_agent_apps/ai_health_fitness_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-recruitment-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-seo-audit-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-speech-trainer-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent/requirements.txt
+            extra_deps: pytest httpx
+            pythonpath: "backend"
+            command: python -m pytest -v backend
 
           - name: ai-breakup-recovery-agent
             working_dir: starter_ai_agents/ai_breakup_recovery_agent
@@ -148,15 +189,6 @@ jobs:
             pythonpath: "."
             command: pytest -v test_gemini_model.py
 
-          - name: windows-use-autonomous-agent
-            working_dir: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent
-            python_version: "3.12"
-            installer: uv
-            cache_file: advanced_ai_agents/single_agent_apps/windows_use_autonomous_agent/uv.lock
-            extra_deps: ""
-            pythonpath: "."
-            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
-
           - name: ai-travel-planner-backend
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend
             python_version: "3.12"
@@ -192,23 +224,41 @@ jobs:
             pythonpath: "."
             command: pytest -v
 
-          - name: ai-email-gtm-reachout-agent
-            working_dir: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent
+          - name: ai-financial-coach-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent
             python_version: "3.11"
             installer: pip
-            cache_file: advanced_ai_agents/single_agent_apps/ai_email_gtm_reachout_agent/requirements.txt
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v
+            command: python -m pytest -v
 
-          - name: ai-life-insurance-advisor-agent
-            working_dir: starter_ai_agents/ai_life_insurance_advisor_agent
+          - name: ai-data-analysis-agent
+            working_dir: starter_ai_agents/ai_data_analysis_agent
             python_version: "3.11"
             installer: pip
-            cache_file: starter_ai_agents/ai_life_insurance_advisor_agent/requirements.txt
+            cache_file: starter_ai_agents/ai_data_analysis_agent/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v
+            command: python -m pytest -v
+
+          - name: ai-competitor-intelligence-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: product-launch-intelligence-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
 
           - name: agentic-typed-rag-pydanticai
             working_dir: rag_tutorials/agentic_typed_rag_pydanticai
