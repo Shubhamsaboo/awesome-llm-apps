@@ -1,6 +1,6 @@
 # 💼 AI Recruitment Agent Team
 
-A Streamlit application that simulates a full-service recruitment team using multiple AI agents to automate and streamline the hiring process. Each agent represents a different recruitment specialist role - from resume analysis and candidate evaluation to interview scheduling and communication - working together to provide comprehensive hiring solutions. The system combines the expertise of technical recruiters, HR coordinators, and scheduling specialists into a cohesive automated workflow.
+Review resumes against a role, draft a response and schedule interviews in Streamlit. Recruiters decide whether to invite or decline each candidate. Applicants can also compare a resume with a job description locally.
 
 ## Applicant mode with local Ollama
 
@@ -8,22 +8,15 @@ Install the dependencies below, run `ollama pull llama3` and start Ollama on the
 
 This mode sends the documents to Ollama on localhost. Run Streamlit locally to keep uploads on your machine. It does not use OpenAI, email, Zoom or the recruiter's selection workflow.
 
-## Recruiter features
+## Recruiter workflow
 
-#### Specialized AI Agents
+1. Choose a role, upload the resume and enter the candidate’s email address.
+2. Click **Analyze Resume** to see a recommendation and private feedback. This step sends no email and creates no meeting. If the analysis fails, retry it.
+3. Choose **Invite to interview** or **Decline**. You can choose either outcome regardless of the recommendation.
+4. Check the recipient and subject, edit the message and click **Send invitation email** or **Send rejection email**. The app sends the reviewed text directly. If delivery is uncertain, check sent mail before retrying.
+5. After sending an invitation, click **Schedule interview and email details** to let the scheduling and email agents coordinate the Zoom follow-up.
 
-- Technical Recruiter Agent: Analyzes resumes and evaluates technical skills
-- Communication Agent: Handles professional email correspondence
-- Scheduling Coordinator Agent: Manages interview scheduling and coordination
-- Each agent has specific expertise and collaborates for comprehensive recruitment
-
-
-#### End-to-End Recruitment Process
-- Automated resume screening and analysis
-- Role-specific technical evaluation
-- Professional candidate communication
-- Automated interview scheduling
-- Integrated feedback system
+Changing the role, resume or recipient clears the review. Choose **New Application** to start over. Send and scheduling status only persist in the current Streamlit session.
 
 ## Recruiter account setup
 
@@ -58,32 +51,6 @@ This mode sends the documents to Ollama on localhost. Run Streamlit locally to k
    streamlit run ai_recruitment_agent_team.py
    ```
 
-## System Components
-
-- **Resume Analyzer Agent**
-  - Skills matching algorithm
-  - Experience verification
-  - Technical assessment
-  - Selection decision making
-
-- **Email Communication Agent**
-  - Professional email drafting
-  - Automated notifications
-  - Feedback communication
-  - Follow-up management
-
-- **Interview Scheduler Agent**
-  - Zoom meeting coordination
-  - Calendar management
-  - Timezone handling
-  - Reminder system
-
-- **Candidate Experience**
-  - Simple upload interface
-  - Real-time feedback
-  - Clear communication
-  - Streamlined process
-
 ## Technical Stack
 
 - **Framework**: Agno
@@ -96,7 +63,7 @@ This mode sends the documents to Ollama on localhost. Run Streamlit locally to k
 
 ## Disclaimer
 
-This tool is designed to assist in the recruitment process but should not completely replace human judgment in hiring decisions. All automated decisions should be reviewed by human recruiters for final approval.
+This demo supports human review. Verify the recommendation against the original resume and role requirements before contacting a candidate.
 
 ## Future Enhancements
 

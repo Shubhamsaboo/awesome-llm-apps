@@ -2,7 +2,9 @@ from typing import Literal, Tuple, Dict, Optional
 from analysis_result import parse_analysis_result
 import os
 import time
-import json
+from uuid import uuid4
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 import requests
 import pypdf
 from datetime import datetime, timedelta
@@ -91,8 +93,8 @@ ROLE_REQUIREMENTS: Dict[str, str] = {
 def init_session_state() -> None:
     """Initialize only necessary session state variables."""
     defaults = {
-        'candidate_email': "", 'openai_api_key': "", 'resume_text': "", 'analysis_complete': False,
-        'is_selected': False, 'zoom_account_id': "", 'zoom_client_id': "", 'zoom_client_secret': "",
+        'candidate_email': "", 'openai_api_key': "", 'resume_text': "",
+        'zoom_account_id': "", 'zoom_client_id': "", 'zoom_client_secret': "",
         'email_sender': "", 'email_passkey': "", 'company_name': "", 'current_pdf': None
     }
     for key, value in defaults.items():
@@ -102,10 +104,6 @@ def init_session_state() -> None:
 
 def create_resume_analyzer() -> Agent:
     """Creates and returns a resume analysis agent."""
-    if not st.session_state.openai_api_key:
-        st.error("Please enter your OpenAI API key first.")
-        return None
-
     return Agent(
         model=OpenAIChat(
             id="gpt-4o",
@@ -119,8 +117,18 @@ def create_resume_analyzer() -> Agent:
             "Value hands-on experience with key technologies",
             "Return a JSON response with selection decision and feedback"
         ],
-        markdown=True
+        markdown=False
     )
+
+
+def candidate_mailbox() -> EmailTools:
+    return EmailTools(
+        receiver_email=st.session_state.candidate_email,
+        sender_email=st.session_state.email_sender,
+        sender_name=st.session_state.company_name,
+        sender_passkey=st.session_state.email_passkey
+    )
+
 
 def create_email_agent() -> Agent:
     return Agent(
@@ -128,12 +136,7 @@ def create_email_agent() -> Agent:
             id="gpt-4o",
             api_key=st.session_state.openai_api_key
         ),
-        tools=[EmailTools(
-            receiver_email=st.session_state.candidate_email,
-            sender_email=st.session_state.email_sender,
-            sender_name=st.session_state.company_name,
-            sender_passkey=st.session_state.email_passkey
-        )],
+        tools=[candidate_mailbox()],
         description="You are a professional recruitment coordinator handling email communications.",
         instructions=[
             "Draft and send professional recruitment emails",
@@ -143,8 +146,7 @@ def create_email_agent() -> Agent:
             "Never include the sender's or receiver's name in the signature",
             f"The name of the company is '{st.session_state.company_name}'"
         ],
-        markdown=True,
-        debug_mode=True
+        markdown=True
     )
 
 
@@ -171,8 +173,7 @@ def create_scheduler_agent() -> Agent:
             "Use ISO 8601 format for dates",
             "Handle scheduling errors gracefully"
         ],
-        markdown=True,
-        debug_mode=True
+        markdown=True
     )
 
 
@@ -182,7 +183,7 @@ def extract_text_from_pdf(pdf_file) -> str:
         text = ""
         for page in pdf_reader.pages:
             text += page.extract_text()
-        return text
+        return text.strip()
     except Exception as e:
         st.error(f"Error extracting PDF text: {str(e)}")
         return ""
@@ -193,79 +194,40 @@ def analyze_resume(
     role: Literal["ai_ml_engineer", "frontend_engineer", "backend_engineer"],
     analyzer: Agent
 ) -> Tuple[bool, str]:
-    try:
-        response: RunOutput = analyzer.run(
-            f"""Please analyze this resume against the following requirements and provide your response in valid JSON format:
-            Role Requirements:
-            {ROLE_REQUIREMENTS[role]}
-            Resume Text:
-            {resume_text}
-            Your response must be a valid JSON object like this:
-            {{
-                "selected": true/false,
-                "feedback": "Detailed feedback explaining the decision",
-                "matching_skills": ["skill1", "skill2"],
-                "missing_skills": ["skill3", "skill4"],
-                "experience_level": "junior/mid/senior"
-            }}
-            Evaluation criteria:
-            1. Match at least 70% of required skills
-            2. Consider both theoretical knowledge and practical experience
-            3. Value project experience and real-world applications
-            4. Consider transferable skills from similar technologies
-            5. Look for evidence of continuous learning and adaptability
-            Important: Return ONLY the JSON object without any markdown formatting or backticks.
-            """
-        )
-
-        return parse_analysis_result(response)
-
-    except (json.JSONDecodeError, ValueError) as e:
-        st.error(f"Error processing response: {str(e)}")
-        return False, f"Error analyzing resume: {str(e)}"
-
-
-def send_selection_email(email_agent: Agent, to_email: str, role: str) -> None:
-    email_agent.run(
-        f"""
-        Send an email to {to_email} regarding their selection for the {role} position.
-        The email should:
-        1. Congratulate them on being selected
-        2. Explain the next steps in the process
-        3. Mention that they will receive interview details shortly
-        4. The name of the company is 'AI Recruiting Team'
+    response: RunOutput = analyzer.run(
+        f"""Please analyze this resume against the following requirements and provide your response in valid JSON format:
+        Role Requirements:
+        {ROLE_REQUIREMENTS[role]}
+        Resume Text:
+        {resume_text}
+        Your response must be a valid JSON object like this:
+        {{
+            "selected": true/false,
+            "feedback": "Detailed feedback explaining the decision",
+            "matching_skills": ["skill1", "skill2"],
+            "missing_skills": ["skill3", "skill4"],
+            "experience_level": "junior/mid/senior"
+        }}
+        Evaluation criteria:
+        1. Match at least 70% of required skills
+        2. Consider both theoretical knowledge and practical experience
+        3. Value project experience and real-world applications
+        4. Consider transferable skills from similar technologies
+        5. Look for evidence of continuous learning and adaptability
+        Important: Return ONLY the JSON object without any markdown formatting or backticks.
         """
     )
 
-
-def send_rejection_email(email_agent: Agent, to_email: str, role: str, feedback: str) -> None:
-    """
-    Send a rejection email with constructive feedback.
-    """
-    email_agent.run(
-        f"""
-        Send an email to {to_email} regarding their application for the {role} position.
-        Use this specific style:
-        1. use all lowercase letters
-        2. be empathetic and human
-        3. mention specific feedback from: {feedback}
-        4. encourage them to upskill and try again
-        5. suggest some learning resources based on missing skills
-        6. end the email with exactly:
-           best,
-           the ai recruiting team
-        
-        Do not include any names in the signature.
-        The tone should be like a human writing a quick but thoughtful email.
-        """
-    )
+    return parse_analysis_result(response)
 
 
-def schedule_interview(scheduler: Agent, candidate_email: str, email_agent: Agent, role: str) -> None:
+def schedule_interview(candidate_email: str, role: str) -> bool:
     """
     Schedule interviews during business hours (9 AM - 5 PM IST).
     """
     try:
+        scheduler = create_scheduler_agent()
+        email_agent = create_email_agent()
         # Get current time in IST
         ist_tz = pytz.timezone('Asia/Kolkata')
         current_time_ist = datetime.now(ist_tz)
@@ -297,20 +259,126 @@ def schedule_interview(scheduler: Agent, candidate_email: str, email_agent: Agen
             - Clearly specify that the time is in IST (India Standard Time)
             - Ask the candidate to join 5 minutes early
             - Include timezone conversion link if possible
-            - Ask him to be confident and not so nervous and prepare well for the interview
+            - Encourage the candidate to prepare for the interview
             """
         )
         
-        st.success("Interview scheduled successfully! Check your email for details.")
-        
-    except Exception as e:
-        logger.error(f"Error scheduling interview: {str(e)}")
-        st.error("Unable to schedule interview. Please try again.")
+        return True
+    except Exception as exc:
+        logger.error(f"Interview scheduling failed ({type(exc).__name__})")
+        return False
+
+
+def review_application(role: str, email: str) -> None:
+    """Keep analysis separate from candidate communication and scheduling."""
+    state = st.session_state
+    # Streamlit reruns on each edit. Never reuse approval across applications.
+    context = (state.current_pdf.file_id, role, email, state.email_sender, state.company_name)
+    review = state.get("review")
+    if review and review["context"] != context:
+        state.pop("review")
+        review = None
+
+    if not email or not state.resume_text:
+        return
+
+    try:
+        recipient = Address(addr_spec=email)
+        if not recipient.username or not recipient.domain:
+            raise ValueError
+    except (ValueError, HeaderParseError, IndexError):
+        st.error("Enter a single candidate email address.")
+        return
+
+    if not review:
+        if not st.button("Analyze Resume"):
+            return
+        with st.spinner("Analyzing resume..."):
+            try:
+                selected, feedback = analyze_resume(state.resume_text, role, create_resume_analyzer())
+            except Exception as exc:
+                logger.error(f"Resume analysis failed ({type(exc).__name__})")
+                st.error("Resume analysis failed. No decision was made or email sent. Try again.")
+                return
+        review = {"context": context, "id": uuid4().hex, "selected": selected, "feedback": feedback}
+        state.review = review
+
+    st.subheader("Recruiter review")
+    recommendation = "Invite to interview" if review["selected"] else "Decline"
+    st.text(f"AI recommendation: {recommendation}")
+    st.text(review["feedback"])
+    st.caption("The decision email includes only the message you approve.")
+    st.text(f"To: {email}\nFrom: {state.company_name} <{state.email_sender}>")
+
+    if "sent" not in review:
+        panel = st.empty()
+        with panel.container():
+            review_email(review, role)
+        if "sent" not in review:
+            return
+        panel.empty()
+
+    st.success(f"{review['sent']} email sent to {email}.")
+    if review["sent"] == "Invitation":
+        review_scheduling(review, email, role)
+
+
+def review_scheduling(review: dict, email: str, role: str) -> None:
+    if "scheduled" not in review:
+        action = st.empty()
+        if not action.button("Schedule interview and email details", key=f"schedule_{review['id']}"):
+            return
+        action.empty()
+        review["scheduled"] = False
+        with st.spinner("Scheduling interview..."):
+            review["scheduled"] = schedule_interview(email, role)
+    if review["scheduled"]:
+        st.info("Interview request processed. Check Zoom and your sent mail.")
+    else:
+        st.warning("Could not confirm scheduling. Check Zoom and sent mail before retrying.")
+
+
+def review_email(review: dict, role: str) -> None:
+    decision = st.radio("Your decision", ["Invite to interview", "Decline"], index=None,
+                        key=f"decision_{review['id']}")
+    if decision is None:
+        return
+
+    invite = decision == "Invite to interview"
+    title = "AI/ML Engineer" if role == "ai_ml_engineer" else role.replace("_", " ").title()
+    subject = f"Interview invitation for {title}" if invite else f"Your application for {title}"
+    outcome = (
+        "We would like to invite you to an interview. We will follow up with the details."
+        if invite else "We have decided not to move forward with your application for this role."
+    )
+    draft = (f"Thank you for applying for the {title} position at {st.session_state.company_name}.\n\n"
+             f"{outcome}\n\nBest,\n{st.session_state.company_name} recruiting team")
+    key = f"{review['id']}_{decision}"
+    st.text(f"Subject: {subject}")
+    body = st.text_area("Message to candidate", draft, height=190, key=f"body_{key}")
+    label = "Send invitation email" if invite else "Send rejection email"
+    attempts = review.get("attempts", 0)
+    if attempts:
+        st.warning("Delivery is uncertain. Check sent mail before trying again.")
+        if not st.checkbox("I checked sent mail and want to retry", key=f"retry_{key}_{attempts}"):
+            return
+    if st.button(label, key=f"send_{key}_{attempts}", disabled=not body.strip()):
+        review["attempts"] = attempts + 1
+        # Send the reviewed text directly. No model can rewrite it or call another tool.
+        try:
+            result = candidate_mailbox().email_user(subject=subject, body=body)
+        except Exception:
+            result = None
+        if result != "email sent successfully":
+            st.error("Could not confirm delivery. Check sent mail before trying again.")
+            return
+        review["sent"] = "Invitation" if invite else "Rejection"
 
 
 def main() -> None:
     mode = st.sidebar.radio("Workspace", ["Recruiter", "Applicant (local)"])
     if mode == "Applicant (local)":
+        st.session_state.pop("review", None)
         from local_match import render_local_match
 
         render_local_match(extract_text_from_pdf)
@@ -325,7 +393,7 @@ def main() -> None:
         # OpenAI Configuration
         st.subheader("OpenAI Settings")
         api_key = st.text_input("OpenAI API Key", type="password", value=st.session_state.openai_api_key, help="Get your API key from platform.openai.com")
-        if api_key: st.session_state.openai_api_key = api_key
+        st.session_state.openai_api_key = api_key
 
         st.subheader("Zoom Settings")
         zoom_account_id = st.text_input("Zoom Account ID", type="password", value=st.session_state.zoom_account_id)
@@ -337,12 +405,12 @@ def main() -> None:
         email_passkey = st.text_input("Email App Password", type="password", value=st.session_state.email_passkey, help="App-specific password for email")
         company_name = st.text_input("Company Name", value=st.session_state.company_name, help="Name to use in email communications")
 
-        if zoom_account_id: st.session_state.zoom_account_id = zoom_account_id
-        if zoom_client_id: st.session_state.zoom_client_id = zoom_client_id
-        if zoom_client_secret: st.session_state.zoom_client_secret = zoom_client_secret
-        if email_sender: st.session_state.email_sender = email_sender
-        if email_passkey: st.session_state.email_passkey = email_passkey
-        if company_name: st.session_state.company_name = company_name
+        st.session_state.zoom_account_id = zoom_account_id
+        st.session_state.zoom_client_id = zoom_client_id
+        st.session_state.zoom_client_secret = zoom_client_secret
+        st.session_state.email_sender = email_sender
+        st.session_state.email_passkey = email_passkey
+        st.session_state.company_name = company_name
 
         required_configs = {'OpenAI API Key': st.session_state.openai_api_key, 'Zoom Account ID': st.session_state.zoom_account_id,
                           'Zoom Client ID': st.session_state.zoom_client_id, 'Zoom Client Secret': st.session_state.zoom_client_secret,
@@ -351,32 +419,28 @@ def main() -> None:
 
     missing_configs = [k for k, v in required_configs.items() if not v]
     if missing_configs:
+        st.session_state.pop("review", None)
         st.warning(f"Please configure the following in the sidebar: {', '.join(missing_configs)}")
         return
 
-    if not st.session_state.openai_api_key:
-        st.warning("Please enter your OpenAI API key in the sidebar to continue.")
-        return
-
-    role = st.selectbox("Select the role you're applying for:", ["ai_ml_engineer", "frontend_engineer", "backend_engineer"])
+    role = st.selectbox("Select the role:", ["ai_ml_engineer", "frontend_engineer", "backend_engineer"])
     with st.expander("View Required Skills", expanded=True): st.markdown(ROLE_REQUIREMENTS[role])
 
-    # Add a "New Application" button before the resume upload
     if st.button("📝 New Application"):
-        # Clear only the application-related states
-        keys_to_clear = ['resume_text', 'analysis_complete', 'is_selected', 'candidate_email', 'current_pdf']
-        for key in keys_to_clear:
-            if key in st.session_state:
-                st.session_state[key] = None if key == 'current_pdf' else ""
+        for key in ("resume_text", "candidate_email", "current_pdf", "email_input", "review"):
+            st.session_state.pop(key, None)
+        st.session_state.upload_id = st.session_state.get("upload_id", 0) + 1
         st.rerun()
 
-    resume_file = st.file_uploader("Upload your resume (PDF)", type=["pdf"], key="resume_uploader")
-    if resume_file is not None and resume_file != st.session_state.get('current_pdf'):
+    resume_file = st.file_uploader("Upload resume (PDF)", type=["pdf"],
+                                   key=f"resume_uploader_{st.session_state.get('upload_id', 0)}")
+    if resume_file != st.session_state.current_pdf:
+        if st.session_state.current_pdf is not None:
+            st.session_state.pop("email_input", None)
+            st.session_state.candidate_email = ""
         st.session_state.current_pdf = resume_file
         st.session_state.resume_text = ""
-        st.session_state.analysis_complete = False
-        st.session_state.is_selected = False
-        st.rerun()
+        st.session_state.pop("review", None)
 
     if resume_file:
         st.subheader("Uploaded Resume")
@@ -385,7 +449,7 @@ def main() -> None:
         with col1:
             import tempfile, os
             with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
-                tmp_file.write(resume_file.read())
+                tmp_file.write(resume_file.getvalue())
                 tmp_file_path = tmp_file.name
             resume_file.seek(0)
             try: pdf_viewer(tmp_file_path)
@@ -404,112 +468,12 @@ def main() -> None:
                     st.error("Could not process the PDF. Please try again.")
 
     # Email input with session state
-    email = st.text_input(
-        "Candidate's email address",
-        value=st.session_state.candidate_email,
-        key="email_input"
-    )
-    st.session_state.candidate_email = email
-
-    # Analysis and next steps
-    if st.session_state.resume_text and email and not st.session_state.analysis_complete:
-        if st.button("Analyze Resume"):
-            with st.spinner("Analyzing your resume..."):
-                resume_analyzer = create_resume_analyzer()
-                email_agent = create_email_agent()  # Create email agent here
-                
-                if resume_analyzer and email_agent:
-                    print("DEBUG: Starting resume analysis")
-                    is_selected, feedback = analyze_resume(
-                        st.session_state.resume_text,
-                        role,
-                        resume_analyzer
-                    )
-                    print(f"DEBUG: Analysis complete - Selected: {is_selected}, Feedback: {feedback}")
-
-                    if is_selected:
-                        st.success("Congratulations! Your skills match our requirements.")
-                        st.session_state.analysis_complete = True
-                        st.session_state.is_selected = True
-                        st.rerun()
-                    else:
-                        st.warning("Unfortunately, your skills don't match our requirements.")
-                        st.write(f"Feedback: {feedback}")
-                        
-                        # Send rejection email
-                        with st.spinner("Sending feedback email..."):
-                            try:
-                                send_rejection_email(
-                                    email_agent=email_agent,
-                                    to_email=email,
-                                    role=role,
-                                    feedback=feedback
-                                )
-                                st.info("We've sent you an email with detailed feedback.")
-                            except Exception as e:
-                                logger.error(f"Error sending rejection email: {e}")
-                                st.error("Could not send feedback email. Please try again.")
-
-    if st.session_state.get('analysis_complete') and st.session_state.get('is_selected', False):
-        st.success("Congratulations! Your skills match our requirements.")
-        st.info("Click 'Proceed with Application' to continue with the interview process.")
-        
-        if st.button("Proceed with Application", key="proceed_button"):
-            print("DEBUG: Proceed button clicked")  # Debug
-            with st.spinner("🔄 Processing your application..."):
-                try:
-                    print("DEBUG: Creating email agent")  # Debug
-                    email_agent = create_email_agent()
-                    print(f"DEBUG: Email agent created: {email_agent}")  # Debug
-                    
-                    print("DEBUG: Creating scheduler agent")  # Debug
-                    scheduler_agent = create_scheduler_agent()
-                    print(f"DEBUG: Scheduler agent created: {scheduler_agent}")  # Debug
-
-                    # 3. Send selection email
-                    with st.status("📧 Sending confirmation email...", expanded=True) as status:
-                        print(f"DEBUG: Attempting to send email to {st.session_state.candidate_email}")  # Debug
-                        send_selection_email(
-                            email_agent,
-                            st.session_state.candidate_email,
-                            role
-                        )
-                        print("DEBUG: Email sent successfully")  # Debug
-                        status.update(label="✅ Confirmation email sent!")
-
-                    # 4. Schedule interview
-                    with st.status("📅 Scheduling interview...", expanded=True) as status:
-                        print("DEBUG: Attempting to schedule interview")  # Debug
-                        schedule_interview(
-                            scheduler_agent,
-                            st.session_state.candidate_email,
-                            email_agent,
-                            role
-                        )
-                        print("DEBUG: Interview scheduled successfully")  # Debug
-                        status.update(label="✅ Interview scheduled!")
-
-                    print("DEBUG: All processes completed successfully")  # Debug
-                    st.success("""
-                        🎉 Application Successfully Processed!
-                        
-                        Please check your email for:
-                        1. Selection confirmation ✅
-                        2. Interview details with Zoom link 🔗
-                        
-                        Next steps:
-                        1. Review the role requirements
-                        2. Prepare for your technical interview
-                        3. Join the interview 5 minutes early
-                    """)
-
-                except Exception as e:
-                    print(f"DEBUG: Error occurred: {str(e)}")  # Debug
-                    print(f"DEBUG: Error type: {type(e)}")  # Debug
-                    import traceback
-                    print(f"DEBUG: Full traceback: {traceback.format_exc()}")  # Debug
-                    st.error(f"An error occurred: {str(e)}")
-                    st.error("Please try again or contact support.")
+    if "email_input" not in st.session_state:
+        st.session_state.email_input = st.session_state.candidate_email
+    email = st.text_input("Candidate's email address", key="email_input")
+    st.session_state.candidate_email = email.strip()
+    if resume_file:
+        review_application(role, st.session_state.candidate_email)
 
     # Reset button
     if st.sidebar.button("Reset Application"):
