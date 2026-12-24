@@ -79,6 +79,9 @@ class Viewer(BaseHTTPRequestHandler):
                 self.send_error(503)
                 return
             kind = "application/json"
+        elif self.path == "/live/README.md":
+            data = (ROOT / "live" / "README.md").read_bytes()
+            kind = "text/plain; charset=utf-8"
         elif self.path == "/config.json":
             data = json.dumps({"film": self.server.film is not None}).encode()
             kind = "application/json"

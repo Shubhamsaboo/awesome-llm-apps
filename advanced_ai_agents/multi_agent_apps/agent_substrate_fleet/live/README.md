@@ -1,4 +1,4 @@
-# Live worker handoff
+# Run locally on kind
 
 Run 20 Antigravity SDK agents on five gVisor workers in [kind](https://kind.sigs.k8s.io/). The default uses scripted model replies, real SDK file tools and real Substrate snapshots. No GKE cluster, model key or Google Cloud login is needed. Setup downloads images, Go modules and Python packages.
 
@@ -48,7 +48,7 @@ kubectl config current-context   # expect kind-agent-fleet
 python3 live/run.py --live
 ```
 
-Open the [viewer](../README.md) in another terminal. The driver creates the `agent-fleet` namespace and atespace. Agents save ten signups each in four batches of five. Each batch uses the same two pools, with three workers on the left and two on the right. After each save the actor suspends. Agents 001 and 011 then resume in the opposite pool for their follow-ups. Expect 22 turns and two verified handoffs.
+Keep the [viewer](../README.md) running in another terminal (`python3 app.py` from the example directory). It switches from the GKE recording to the local run automatically. Select **Replay** to go back to the recording. The driver creates the `agent-fleet` namespace and atespace. Agents save ten signups each in four batches of five. Each batch uses the same two pools, with three workers on the left and two on the right. After each save the actor suspends. Agents 001 and 011 then resume in the opposite pool for their follow-ups. Expect 22 turns and two verified handoffs.
 
 The app adds a Friday signup after each save. Each returning agent must resume its conversation, reopen its updated CSV and return its own batch ID and `1 3 2 1 4`. The driver checks the read and the worker Pod UIDs. The viewer gets only synthetic labels, counts and elapsed times in `.runs/live.json`. Timing excludes setup. This is a placement test, not a model benchmark.
 

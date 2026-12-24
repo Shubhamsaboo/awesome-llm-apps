@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { metrics, phase, Practice, previewRun, snapshot, validRun } from "../static/replay.mjs";
+import { metrics, phase, newLocalRun, snapshot, validRun } from "../static/replay.mjs";
 
 const run = JSON.parse(readFileSync(new URL("../static/sample.json", import.meta.url)));
 
@@ -49,41 +49,15 @@ test("the file follows Sofia, not the agent who took her first worker", () => {
   assert.equal(snapshot(run, next.released).slots[15], null);
 });
 
-test("the same actor resumes on another worker after its slot is reused", () => {
-  const demo = new Practice();
-  assert.equal(demo.slots.filter(Boolean).length, 0);
-  demo.send(1);
-  demo.send(1);
-  assert.deepEqual(demo.slots, [1, null, null, null, null]);
-  demo.release(0);
-  demo.send(6);
-  demo.send(1);
-  assert.deepEqual(demo.slots, [6, 1, null, null, null]);
-  assert.equal(demo.saved.get(1), 0);
-  assert.equal(demo.moved, 1);
-});
-
-test("a full pool queues each actor once and admits the next on release", () => {
-  const demo = new Practice();
-  for (let id = 1; id <= 7; id++) demo.send(id);
-  demo.send(6);
-  assert.deepEqual(demo.queue, [6, 7]);
-  demo.release(2);
-  assert.deepEqual(demo.slots, [1, 2, 6, 4, 5]);
-  assert.deepEqual(demo.queue, [7]);
-});
-
-test("the interactive preview fills all five slots and counts handoffs as they finish", () => {
-  const preview = previewRun();
-  assert.ok(validRun(preview));
-  assert.equal(preview.model, "simulation");
-  assert.equal(preview.agents.length, 20);
-  for (const time of [4, 14, 24, 34]) assert.equal(snapshot(preview, time).busy, 5);
-  assert.equal(snapshot(preview, 24).done, 10);
-  assert.equal(metrics(preview, 24).moved, 0);
-  assert.equal(metrics(preview).moved, 2);
-  assert.equal(snapshot(preview, preview.elapsed).done, 22);
-  assert.equal(snapshot(preview, preview.elapsed).busy, 0);
+test("only a new running driver takes over the recorded replay", () => {
+  const running = { status: "running", workers: 5, elapsed: 10 };
+  const complete = { ...running, status: "complete" };
+  assert.equal(newLocalRun(null, complete), false);
+  assert.equal(newLocalRun(null, running), true);
+  assert.equal(newLocalRun(complete, running), true);
+  assert.equal(newLocalRun(running, { ...running, elapsed: 11 }), false);
+  assert.equal(newLocalRun(running, { ...running, elapsed: 0 }), true);
+  assert.equal(newLocalRun(running, complete), false);
 });
 
 test("live data may be pending, assigned or failed without an answer", () => {

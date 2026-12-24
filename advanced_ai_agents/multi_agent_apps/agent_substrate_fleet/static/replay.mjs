@@ -12,91 +12,14 @@ export function snapshot(run, time) {
   return { slots, done, queued, busy: slots.filter(Boolean).length };
 }
 
-// An illustration of the default local schedule, never a measured run.
-export function previewRun() {
-  const agents = [
-    "Sofia",
-    "Leo",
-    "Ella",
-    "Ruby",
-    "Max",
-    "Daniel",
-    "Ava",
-    "Tom",
-    "Nina",
-    "Sam",
-    "Ivy",
-    "Ben",
-    "Maya",
-    "Kai",
-    "Grace",
-    "Jo",
-    "Alex",
-    "Finn",
-    "Tara",
-    "Lucy",
-  ];
-  const turns = [];
-  function add(agent, worker, batch, turn) {
-    const start = batch * 10;
-    const offset = turn === 1 ? ((agent - 1) % 5) * 0.45 : agent === 1 ? 0 : 1;
-    turns.push({
-      agent,
-      worker,
-      turn,
-      start,
-      file: "signup_clean.csv",
-      assigned: start + 1 + offset,
-      tool: start + 5,
-      end: start + 7 + offset,
-      released: start + 8 + offset,
-      ...(turn === 2 ? { counts: [1, 3, 2, 1, 4] } : {}),
-    });
-  }
-  // Each batch alternates between the three left and two right workers.
-  agents.forEach((_, i) => add(i + 1, [1, 4, 2, 5, 3][i % 5], Math.floor(i / 5), 1));
-  add(1, 4, 4, 2);
-  add(11, 5, 4, 2);
-  return { agents, workers: 5, turns, elapsed: 50, status: "complete", model: "simulation" };
-}
-
-// The hands-on board is independent of the measured trace and live events.
-// Reuse the newly freed slot first, but prefer a different worker on resume.
-export class Practice {
-  slots = Array(5).fill(null);
-  queue = [];
-  saved = new Map();
-  turns = 0;
-  moved = 0;
-  available = 0;
-
-  target(agent) {
-    const previous = this.saved.get(agent);
-    if (!this.slots[this.available] && this.available !== previous) return this.available;
-    const other = this.slots.findIndex((id, i) => !id && i !== previous);
-    return other < 0 ? this.slots.indexOf(null) : other;
-  }
-
-  send(agent) {
-    if (this.slots.includes(agent) || this.queue.includes(agent)) return;
-    const index = this.target(agent);
-    if (index < 0) {
-      this.queue.push(agent);
-      return;
-    }
-    if (this.saved.has(agent) && this.saved.get(agent) !== index) this.moved++;
-    this.slots[index] = agent;
-  }
-
-  release(index) {
-    const agent = this.slots[index];
-    if (!agent) return;
-    this.saved.set(agent, index);
-    this.slots[index] = null;
-    this.available = index;
-    this.turns++;
-    if (this.queue.length) this.send(this.queue.shift());
-  }
+// A completed run left on disk must not take over on page load.
+export function newLocalRun(previous, current) {
+  return (
+    current.status === "running" &&
+    (previous?.status !== "running" ||
+      current.elapsed < previous.elapsed ||
+      current.workers !== previous.workers)
+  );
 }
 
 export function metrics(run, time = run.elapsed) {

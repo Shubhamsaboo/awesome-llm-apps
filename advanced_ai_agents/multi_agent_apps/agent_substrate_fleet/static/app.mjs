@@ -1,7 +1,5 @@
-import { clock, metrics, phase, Practice, previewRun, snapshot, validRun } from "./replay.mjs";
+import { clock, metrics, phase, snapshot, validRun, newLocalRun } from "./replay.mjs";
 import { buildFlow, paintFlow, shade } from "./flow.mjs";
-
-const preview = previewRun();
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, "0");
@@ -26,12 +24,6 @@ async function read(path) {
   if (!response.ok) throw Error("Cannot read recording");
   return response.json();
 }
-let practice, suggested, sourceMode, tour;
-function stopTour() {
-  window.clearTimeout(tour);
-  tour = null;
-  $("tour").lastElementChild.textContent = "Show me how";
-}
 let sample,
   run,
   live = false,
@@ -44,8 +36,7 @@ let sample,
 let history = [],
   stages = [],
   lastOutput = "",
-  lastData = "",
-  generation = 0;
+  localRun = null;
 const color = (n) => shade(n, run.agents[n - 1]);
 function puck(id) {
   const image = element("img", undefined, "puck");
@@ -53,32 +44,11 @@ function puck(id) {
   image.alt = "";
   return image;
 }
-function buildDeck() {
-  buildFlow(
-    run,
-    puck,
-    (id) => {
-      if (practice) {
-        practice.send(id);
-        select(id);
-      } else select(id, true);
-    },
-    (index, id) => {
-      if (!id) return;
-      if (practice) practice.release(index);
-      select(id);
-    },
-  );
-}
 function select(id, jump = false) {
   selected = id;
   label("name", run.agents[id - 1]);
   label("agent-label", `Actor ${String(id).padStart(3, "0")} · Antigravity SDK`);
   $("avatar").src = `${color(id)}.webp`;
-  if (practice) {
-    teach();
-    return;
-  }
   history = run.turns.filter((t) => t.agent === id).sort((a, b) => a.turn - b.turn);
   const [first, second] = history;
   stages = [];
@@ -163,111 +133,10 @@ function positions(ids, waiting, animate) {
   label("occupied", `${busy}/${run.workers}`);
   label("busy", `${busy} busy · ${run.workers - busy} free`);
   $("light").classList.toggle("on", !!busy);
-  paintFlow(run, ids, waiting, selected, puck, animate, !!practice);
-}
-function teach() {
-  const { slots, saved, queue } = practice;
-  const name = run.agents[selected - 1];
-  const slot = slots.indexOf(selected);
-  const previous = saved.get(selected);
-  const target = practice.target(selected);
-  const resumed = slot >= 0 && previous != null;
-  const swapped = resumed && previous !== slot;
-  const queued = queue.includes(selected);
-  const full = target < 0;
-  const other = previous != null && slots[previous];
-  label("completed", String(practice.turns));
-  label("summary", String(practice.moved));
-  label("file", previous != null || slot >= 0 ? "signup_clean.csv" : "Actor workspace");
-  label(
-    "output",
-    resumed
-      ? "Same session, same CSV. Signups by day:"
-      : previous != null
-        ? "The CSV is saved with the actor, even when it has no worker."
-        : slot >= 0
-          ? `${name} is saving the signup list. The file belongs to ${name}, not the worker.`
-          : "Each actor keeps its own files and conversation. A worker runs just one actor at a time.",
-  );
-  showCounts(resumed && [1, 3, 2, 1, 4]);
-  let title, detail, route, action;
-  let illustrated = selected;
-  if (slot >= 0) {
-    route = `${name} → Worker ${pad(slot + 1)}`;
-    title = swapped
-      ? `Back on worker ${pad(slot + 1)}`
-      : resumed
-        ? "Conversation restored"
-        : `Worker ${pad(slot + 1)} is running ${name}`;
-    detail = swapped
-      ? `${name} last ran on worker ${pad(previous + 1)}. The new worker reopened the same file.`
-      : `Click worker ${pad(slot + 1)} to suspend ${name}. Another actor can use the worker while ${name} keeps the file.`;
-    action = `Suspend ${name} · free W${pad(slot + 1)}`;
-    suggested = () => {
-      practice.release(slot);
-      select(selected);
-    };
-  } else if (queued) {
-    route = `${name} is queued`;
-    title = "All five workers are busy";
-    detail = `Click any occupied worker to free it. ${run.agents[queue[0] - 1]} is next in line.`;
-    action = "Free worker 01";
-    suggested = () => {
-      const next = queue[0];
-      practice.release(0);
-      select(next);
-    };
-  } else if (
-    previous != null &&
-    practice.available === previous &&
-    slots.every((id) => !id) &&
-    saved.size === 1
-  ) {
-    const replacement = selected === 6 ? 2 : 6;
-    illustrated = replacement;
-    const guest = run.agents[replacement - 1];
-    route = `${name} suspended · W${pad(previous + 1)} is free`;
-    title = "Let someone else use it";
-    detail = `Put ${guest} on ${name}’s old worker. Then bring ${name} back on another worker.`;
-    action = `Run ${guest} on W${pad(previous + 1)}`;
-    suggested = () => {
-      practice.send(replacement);
-      select(selected);
-    };
-  } else {
-    route = full ? `All workers busy · Queue ${name}` : `${name} → Free worker ${pad(target + 1)}`;
-    title = previous != null ? `Resume ${name}` : "Click a colored actor";
-    detail = full
-      ? "All workers are occupied. The next actor you click will wait for a free worker."
-      : previous != null
-        ? `${other ? run.agents[other - 1] + " took worker " + pad(previous + 1) + ". " : ""}Click ${name} to restore the session on worker ${pad(target + 1)}.`
-        : `Click ${name} in the top grid. Watch the actor move into the free slot on worker ${pad(target + 1)}.`;
-    action = full ? `Queue ${name}` : `${previous != null ? "Resume" : "Run"} ${name} on W${pad(target + 1)}`;
-    suggested = () => {
-      practice.send(selected);
-      select(selected);
-    };
-  }
-  label("guide-title", title);
-  label("guide-text", detail);
-  label("route", route);
-  if (sourceMode === "try")
-    label(
-      "caption",
-      `Interactive simulation · ${practice.turns || slots.some(Boolean) ? "Click an actor to run it, or its worker to suspend it" : "Click an actor to start"}`,
-    );
-  const destination = slot >= 0 ? slot : practice.target(illustrated);
-  $("from-actor").src = `${color(illustrated)}.webp`;
-  label("from-name", run.agents[illustrated - 1]);
-  label("to-number", destination >= 0 ? `Worker ${pad(destination + 1)}` : "Queued");
-  $("to-seat").replaceChildren(...(slot >= 0 ? [puck(selected)] : []));
-  label("direction", queued ? "…" : "→");
-  label("story-name", action);
-  $("story").disabled = false;
-  positions([...slots], queue, true);
+  paintFlow(run, ids, waiting, selected, puck, animate);
 }
 function draw() {
-  if (!run || practice) return;
+  if (!run) return;
   const frame = snapshot(run, time);
   const total = live ? run.agents.length + Math.ceil(run.agents.length / 10) : run.turns.length;
   if (live) label("summary", String(metrics(run, time).moved));
@@ -339,11 +208,6 @@ function seek(seconds) {
   draw();
 }
 function toggle() {
-  if (practice) {
-    stopTour();
-    suggested();
-    return;
-  }
   if (!run || !run.elapsed) return;
   if (following) {
     seek(time);
@@ -364,20 +228,12 @@ function tick(now) {
   }
   requestAnimationFrame(tick);
 }
-function load(data, fresh, handsOn = false) {
-  if (fresh) stopTour();
-  if (!validRun(data)) throw Error("Invalid event data");
+function load(data, fresh) {
   run = data;
-  practice = handsOn ? new Practice() : null;
-  $("guide").hidden = !handsOn;
-  $("events").hidden = handsOn;
-  $("practice-tools").hidden = !handsOn;
-  $("transport").hidden = handsOn;
-  $("story-icon").setAttribute("href", handsOn ? "#play" : "#restart");
-  $("story-icon").parentElement.classList.toggle("solid", handsOn);
+  live = run !== sample;
   $("bench").hidden = false;
-  $("connect").hidden = sourceMode !== "live";
-  $("metrics").hidden = false;
+  $("sample").setAttribute("aria-pressed", String(!live));
+  $("live").setAttribute("aria-pressed", String(live));
   label("headline", `${run.agents.length} agents.`);
   label("capacity", `${run.workers} workers.`);
   if (!live) label("summary", `${metrics(run).median.toFixed(2)} s`);
@@ -385,44 +241,35 @@ function load(data, fresh, handsOn = false) {
   $("metric-label").title = live
     ? "Actors that resumed on a different worker"
     : "All 110 turns: dispatch to acceptance, excluding queue and inference.";
-  const source =
-    run === preview
-      ? sourceMode === "live"
-        ? "Simulated demo · Waiting for your live run"
-        : handsOn
-          ? "Hands-on simulation · Click an actor to start"
-          : "Simulated run · Four batches and two follow-ups"
-      : live
-        ? `Live mode · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
-        : "Antigravity SDK + Gemini · Recorded on GKE";
-  label("caption", source);
-  $("caption").classList.toggle("preview", run === preview);
+  label(
+    "caption",
+    live
+      ? `Local run · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
+      : "Recorded on GKE · Antigravity SDK + Gemini",
+  );
   label(
     "note",
-    run === preview
-      ? handsOn
-        ? "Click an actor to run it. Click its worker to release it."
-        : "Select Try it to place actors yourself."
-      : live
-        ? run.status === "failed"
-          ? "Run stopped. See the driver output in your terminal."
-          : run.status === "running"
-            ? "Following the local driver. No cloud actions run from this page."
-            : "Last local run. Select a step to inspect it."
-        : "Select a worker or an agent to inspect its history. Times are from the recorded run.",
+    !live
+      ? "Select an actor or a worker to follow its history."
+      : run.status === "failed"
+        ? "Run stopped. See the driver output in your terminal."
+        : run.status === "running"
+          ? "Receiving events from your local driver."
+          : "Local run complete. Select a step to inspect it.",
   );
   if (fresh) {
     if ($("people").open) $("people").close();
     transport(false);
     selected = live ? 1 : 2;
-    following = live && run !== preview;
-    time =
-      run === preview
-        ? 0
-        : live
-          ? run.elapsed
-          : run.turns.find((t) => t.agent === selected && t.turn === 2).end;
-    buildDeck();
+    following = live;
+    time = 0;
+    stopAt = run.elapsed;
+    buildFlow(
+      run,
+      puck,
+      (id) => select(id, true),
+      (id) => select(id),
+    );
   }
   if (following) {
     time = run.elapsed;
@@ -435,83 +282,44 @@ function load(data, fresh, handsOn = false) {
   histogram();
   select(selected);
 }
-async function liveFeed(version) {
+
+function replay(autoplay = true) {
+  load(sample, true);
+  if (autoplay) transport(true);
+  else seek(sample.turns.find((t) => t.agent === selected && t.turn === 2).end);
+}
+$("sample").onclick = () => replay();
+$("live").onclick = () => {
+  if (localRun) load(localRun, true);
+};
+
+// Switch once on a new run, not on every update: readers can return to Replay.
+async function liveFeed() {
   try {
     const data = await read("live.json");
-    if (version !== generation) return;
-    const key = JSON.stringify(data);
-    if (key !== lastData) {
-      if (data === null) load(preview, true, true);
-      else
-        load(
-          data,
-          !lastData || !run || run === preview || run.elapsed > data.elapsed || run.workers !== data.workers,
-        );
-      lastData = key;
+    if (data === null) {
+      localRun = null;
+      $("live").hidden = true;
+      if (live) replay();
+    } else if (validRun(data)) {
+      const started = newLocalRun(localRun, data);
+      const changed = !localRun || localRun.elapsed !== data.elapsed || localRun.status !== data.status;
+      localRun = data;
+      $("live").hidden = false;
+      label("live-label", data.status === "running" ? "Live" : "Last run");
+      if (started || (live && changed)) load(data, started || run.workers !== data.workers);
     }
   } catch {
-    if (version === generation) {
-      if (lastData !== "error") {
-        load(preview, true, true);
-        label("caption", "Simulated preview · Cannot read the live run");
-        lastData = "error";
-      }
-    }
+    if (live) label("note", "Waiting for the local driver to reconnect.");
   } finally {
-    if (version === generation) setTimeout(() => liveFeed(version), 850);
+    window.setTimeout(liveFeed, 1000);
   }
 }
-function mode(source) {
-  generation++;
-  sourceMode = source;
-  live = source !== "replay";
-  lastData = "";
-  transport(false);
-  following = false;
-  $("try").setAttribute("aria-pressed", String(source === "try"));
-  $("sample").setAttribute("aria-pressed", String(source === "replay"));
-  $("live").setAttribute("aria-pressed", String(source === "live"));
-  if (source === "live") liveFeed(generation);
-  else if (source === "try") load(preview, true, true);
-  else if (sample) load(sample, true);
-}
-$("clear").onclick = () => load(preview, true, true);
-// Demonstrate the same four actions that the reader can perform by hand.
-$("tour").onclick = () => {
-  if (tour) {
-    stopTour();
-    return;
-  }
-  load(preview, true, true);
-  $("tour").lastElementChild.textContent = "Stop tour";
-  let remaining = 4;
-  function advance() {
-    suggested();
-    if (--remaining) tour = window.setTimeout(advance, 2300);
-    else stopTour();
-  }
-  advance();
-};
-document.addEventListener(
-  "click",
-  (event) => {
-    if (tour && !$("tour").contains(event.target)) stopTour();
-  },
-  true,
-);
-$("watch").onclick = () => {
-  load(preview, true);
-  $("speed").value = "2";
-  toggle();
-};
+
 $("toggle").onclick = toggle;
 $("reset").onclick = () => seek(0);
 $("seek").oninput = (event) => seek(Number(event.target.value));
 $("story").onclick = () => {
-  if (practice) {
-    suggested();
-    return;
-  }
   const [first, second] = history;
   seek(Math.max(0, first.assigned - 1));
   stopAt = second?.end ?? first.end ?? run.elapsed;
@@ -525,19 +333,6 @@ $("follow").onclick = () => {
 };
 $("prev").onclick = () => select(((selected - 2 + run.agents.length) % run.agents.length) + 1, true);
 $("next").onclick = () => select((selected % run.agents.length) + 1, true);
-function fromURL() {
-  const source = window.location.hash.slice(1);
-  mode(["try", "live", "replay"].includes(source) ? source : "try");
-}
-function switchTo(source) {
-  if (window.location.hash === "#" + source) mode(source);
-  else window.location.hash = source;
-}
-$("try").onclick = () => switchTo("try");
-$("live").onclick = () => switchTo("live");
-$("sample").onclick = () => switchTo("replay");
-$("connect").onclick = () => $("setup").showModal();
-window.addEventListener("hashchange", fromURL);
 function roster() {
   const term = $("search").value.trim().toLowerCase();
   const buttons = [];
@@ -565,6 +360,65 @@ $("browse").onclick = () => {
   $("search").focus();
 };
 $("explain").onclick = () => $("about").showModal();
+
+// The guide is the checkout's live/README.md, not a separate copy of the commands.
+async function readGuide() {
+  const response = await fetch("live/README.md");
+  if (!response.ok) throw Error("Cannot load the local guide");
+  return response.text();
+}
+function guideParagraph(block) {
+  const paragraph = element("p");
+  // Render the guide's inline code, emphasis and HTTPS references as text nodes.
+  for (const part of block.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g)) {
+    const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
+    if (part.startsWith("`")) paragraph.append(element("code", part.slice(1, -1)));
+    else if (part.startsWith("**"))
+      paragraph.append(element("strong", part.slice(2, -2).replaceAll("`", "")));
+    else if (link && link[2].startsWith("https://")) {
+      const anchor = element("a", link[1]);
+      anchor.href = link[2];
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      paragraph.append(anchor);
+    } else paragraph.append(link ? link[1].replaceAll("`", "") : part);
+  }
+  return paragraph;
+}
+function showGuide(markdown) {
+  const body = $("steps");
+  body.replaceChildren();
+  for (const block of markdown.trim().split(/\r?\n\r?\n/)) {
+    if (block.startsWith("# ")) continue;
+    if (block.startsWith("## ")) body.append(element("h3", block.slice(3)));
+    else if (block.startsWith("```")) body.append(element("pre", block.split("\n").slice(1, -1).join("\n")));
+    else if (block.startsWith("- ")) {
+      const list = element("ul");
+      for (const row of block.slice(2).split("\n- ")) {
+        const item = element("li");
+        item.append(guideParagraph(row));
+        list.append(item);
+      }
+      body.append(list);
+    } else body.append(guideParagraph(block));
+  }
+}
+let pausedForGuide = false;
+$("local").onclick = async (event) => {
+  event.preventDefault();
+  pausedForGuide = playing && !live;
+  if (pausedForGuide) transport(false);
+  $("setup").showModal();
+  $("setup").scrollTop = 0;
+  try {
+    showGuide(await readGuide());
+  } catch {
+    label("steps", "Open live/README.md in your Awesome LLM Apps checkout for the kind setup steps.");
+  }
+};
+$("setup").onclose = () => {
+  if (pausedForGuide && !live) transport(true);
+};
 $("film").onclick = async () => {
   if (playing && !following) transport(false);
   const full = await read("config.json")
@@ -596,6 +450,7 @@ $("cinema").onclose = () => {
 };
 for (const dialog of document.querySelectorAll("dialog"))
   dialog.addEventListener("click", (event) => {
+    if (event.target.closest(".close")) return dialog.close();
     if (event.target !== dialog) return;
     const bounds = dialog.getBoundingClientRect();
     if (
@@ -619,7 +474,9 @@ document.addEventListener("keydown", (event) => {
 });
 try {
   sample = await read("sample.json");
-  fromURL();
+  if (!validRun(sample)) throw Error("Invalid recording");
+  replay(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  liveFeed();
   requestAnimationFrame(tick);
 } catch {
   label("note", "The recording could not be loaded. Start the dashboard with python3 app.py.");

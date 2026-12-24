@@ -38,7 +38,15 @@ function trace() {
   const end = focus && routes.children[1].getPointAtLength(routes.children[1].getTotalLength());
   routes.children[2].setAttribute("d", end ? `M${end.x - 5} ${end.y - 5}l5 5 5-5` : "");
 }
-new window.ResizeObserver(trace).observe(flow);
+function clearFlights() {
+  for (const flight of flow.querySelectorAll(".traveler, #routes path:not([id])")) flight.remove();
+}
+
+// Motion paths use pixel coordinates from the previous layout.
+new window.ResizeObserver(() => {
+  clearFlights();
+  trace();
+}).observe(flow);
 
 function travel(id, index, departing) {
   const origin = flow.getBoundingClientRect();
@@ -82,10 +90,10 @@ function travel(id, index, departing) {
   target?.animate([{ opacity: 0 }, { opacity: 0, offset: 0.87 }, { opacity: 1 }], { duration });
 }
 
-export function buildFlow(run, puck, choose, release) {
+export function buildFlow(run, puck, choose, inspect) {
   last = [];
   focus = signature = null;
-  for (const flight of flow.querySelectorAll(".traveler, #routes path:not([id])")) flight.remove();
+  clearFlights();
   flow.dataset.size = run.workers;
   actors.replaceChildren(
     ...run.agents.map((name, index) => {
@@ -113,13 +121,13 @@ export function buildFlow(run, puck, choose, release) {
       const name = document.createElement("span");
       name.className = "name";
       button.append(label, seat, name);
-      button.onclick = () => release(i, last[i]);
+      button.onclick = () => inspect(last[i]);
       return button;
     }),
   );
 }
 
-export function paintFlow(run, ids, waiting, selected, puck, animate, manual) {
+export function paintFlow(run, ids, waiting, selected, puck, animate) {
   const key = `${ids}|${selected}|${waiting}`;
   if (signature === key) return;
   signature = key;
@@ -131,7 +139,7 @@ export function paintFlow(run, ids, waiting, selected, puck, animate, manual) {
       slot.dataset.color = id ? shade(id, name) : "free";
       slot.children[1].replaceChildren(...(id ? [puck(id)] : []));
       slot.children[2].textContent = name.replace(/^Agent 0/, "");
-      slot.setAttribute("aria-label", `Worker ${i + 1}: ${name}${manual && id ? ", click to suspend" : ""}`);
+      slot.setAttribute("aria-label", `Worker ${i + 1}: ${name}`);
       slot.disabled = !id;
       if (last[i]) changes.push([last[i], i, true]);
       if (id) changes.push([id, i, false]);
@@ -157,7 +165,7 @@ export function paintFlow(run, ids, waiting, selected, puck, animate, manual) {
   if (animate && !reduced.matches) {
     for (const change of changes) travel(...change);
   } else {
-    for (const ghost of flow.querySelectorAll(".traveler")) ghost.remove();
+    clearFlights();
   }
   last = ids;
 }

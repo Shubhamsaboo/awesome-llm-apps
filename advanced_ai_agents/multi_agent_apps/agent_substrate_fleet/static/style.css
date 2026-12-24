@@ -150,7 +150,6 @@ nav {
   padding: 4px;
 }
 .segmented button,
-.film,
 .plain,
 .action {
   display: flex;
@@ -174,23 +173,14 @@ nav {
   background: white;
   box-shadow: 0 1px 4px #1f291b20;
 }
-.film,
 .plain {
   border-radius: 40px;
   border: 1px solid #cdd1c7;
   padding: 10px 16px;
 }
-.film:hover,
 .plain:hover {
   background: white;
   border-color: #a5afa3;
-}
-.film span {
-  font: 12px var(--mono);
-  color: var(--sub);
-}
-.film svg {
-  width: 14px;
 }
 .intro {
   padding: 38px 0 30px;
@@ -428,6 +418,8 @@ h1 i {
 }
 #flow {
   position: relative;
+  overflow: clip;
+  overflow-clip-margin: 6px;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -684,88 +676,6 @@ h1 i {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   flex: 0 0 auto;
 }
-#guide h3 {
-  font-size: 26px;
-  letter-spacing: -0.048em;
-  line-height: 1.13;
-  margin-bottom: 10px;
-}
-#guide p {
-  line-height: 1.55;
-  color: #46564e;
-  font-size: 16px;
-}
-#practice-tools {
-  gap: 8px;
-}
-#practice-tools button {
-  min-height: 40px;
-}
-#tour {
-  background: #163529;
-  color: white;
-}
-#tour:hover {
-  background: var(--green);
-}
-.transfer {
-  margin: 20px auto 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  font-size: 14px;
-  color: var(--green);
-}
-.transfer > div {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  min-width: 82px;
-}
-.transfer > div > .puck,
-.transfer .seat {
-  width: 54px;
-}
-.transfer #direction {
-  margin-bottom: 22px;
-  font:
-    italic 42px Georgia,
-    serif;
-}
-.transfer b {
-  font-weight: 650;
-}
-.transfer #from-actor {
-  transform: rotate(-9deg);
-}
-@media (max-height: 830px) and (min-width: 921px) {
-  .transfer {
-    margin-top: 11px;
-  }
-  .transfer > div > .puck,
-  .transfer .seat {
-    width: 38px;
-  }
-  .transfer > div {
-    gap: 4px;
-  }
-  .inspector #guide p {
-    font-size: 14px;
-  }
-}
-@media (max-width: 670px) {
-  #practice-tools {
-    gap: 5px;
-  }
-  #practice-tools button {
-    font-size: 12px;
-    padding: 6px 9px;
-  }
-  #practice-tools svg {
-    display: none;
-  }
-}
 .links {
   gap: 10px;
 }
@@ -801,13 +711,6 @@ h1 i {
   font-size: 14px;
   font-weight: 670;
   white-space: nowrap;
-}
-
-.empty-live code.flag {
-  display: inline;
-  padding: 1px 4px;
-  background: #edf2e9;
-  color: var(--ink);
 }
 
 .deck.pair {
@@ -1132,7 +1035,7 @@ select {
 }
 .foot {
   padding: 22px 1px 26px;
-  gap: 15px;
+  gap: 12px;
   font-size: 13px;
   color: var(--sub);
   line-height: 1.55;
@@ -1165,8 +1068,7 @@ select {
   background: #0a191679;
   backdrop-filter: blur(6px);
 }
-.dialog h2,
-.empty-live h2 {
+.dialog h2 {
   letter-spacing: -0.04em;
   font-size: 25px;
   margin: 0;
@@ -1174,8 +1076,7 @@ select {
 .dialog h3 {
   margin: 18px 0 5px;
 }
-.dialog p,
-.empty-live p {
+.dialog p {
   color: var(--sub);
   line-height: 1.55;
   margin: 12px 0 0;
@@ -1197,7 +1098,7 @@ select {
 .dialog #movie {
   object-fit: contain;
 }
-.dialog form {
+.dialog-head {
   position: sticky;
   top: -26px;
   background: #fffefb;
@@ -1233,30 +1134,88 @@ select {
 .roster .puck {
   width: 32px;
 }
-#connect {
-  margin-left: 8px;
+#local {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 15px;
   color: var(--green);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  font-weight: 650;
+  font-size: 14px;
+  font-weight: 690;
+  text-decoration: none;
+  border-radius: 99px;
+  white-space: nowrap;
 }
-#caption.preview {
-  color: #815009;
-  font-weight: 600;
+#local:hover {
+  background: #f8fbf5;
 }
-.empty-live code {
-  display: block;
-  margin-top: 15px;
+#setup {
+  width: min(780px, 94%);
+  padding-top: 0;
+  scrollbar-gutter: stable;
+}
+#setup .dialog-head {
+  position: sticky;
+  top: 0;
+  background: #fffefb;
+  border-bottom: 1px solid var(--rule);
+  padding: 21px 0 16px;
+  z-index: 1;
+}
+#setup h2 {
+  margin-top: 5px;
+}
+#steps {
+  font-size: 15px;
+  line-height: 1.58;
+}
+#steps h3 {
+  margin-top: 24px;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+#steps code {
+  font: 0.9em var(--mono);
+  background: #edf1e9;
+  padding: 2px 4px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+#steps pre {
   padding: 16px;
   background: #18392d;
   color: white;
-  border-radius: 10px;
+  border-radius: 12px;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font: 13px/1.6 var(--mono);
 }
-
-.empty-live a {
+#steps a {
   color: var(--green);
+}
+#steps ul {
+  padding-left: 21px;
+}
+#steps strong {
+  color: var(--ink);
+}
+@media (max-width: 670px) {
+  #local {
+    padding: 7px 10px;
+    flex: 1;
+    font-size: 12px;
+  }
+  #local svg {
+    display: none;
+  }
+  #steps pre {
+    font-size: 12px;
+    padding: 11px;
+  }
+  .foot .repo-url {
+    width: 100%;
+  }
 }
 @media (max-width: 1100px) {
   .workbench {
@@ -1359,9 +1318,6 @@ select {
   .seat {
     width: 50px;
   }
-  .film span {
-    display: none;
-  }
   nav {
     gap: 10px;
   }
@@ -1382,16 +1338,6 @@ select {
   }
   .brand .mark {
     width: 26px;
-  }
-  .film {
-    font-size: 0;
-    gap: 0;
-    height: 34px;
-    width: 34px;
-    padding: 0;
-  }
-  .film svg {
-    width: 14px;
   }
   .segmented {
     margin-left: auto;
@@ -1526,14 +1472,11 @@ select {
   .dialog {
     padding: 20px;
   }
-  .dialog form {
+  .dialog-head {
     top: -20px;
   }
   .roster {
     grid-template-columns: 1fr 1fr;
-  }
-  .empty-live {
-    padding: 21px;
   }
   .sheet {
     margin: 0;
@@ -1674,9 +1617,6 @@ select {
   .segmented button {
     padding: 8px 11px;
   }
-  .film span {
-    display: none;
-  }
   .links {
     gap: 6px;
   }
@@ -1718,10 +1658,6 @@ select {
   }
   .foot #note {
     width: 100%;
-  }
-  .inspector:has(#guide:not([hidden])) {
-    display: flex;
-    align-items: stretch;
   }
 }
 @media (max-width: 670px) {
@@ -1835,21 +1771,8 @@ select {
   .foot #note {
     font-size: 12px;
   }
-  #guide h3 {
-    font-size: 21px;
-  }
-  #guide p {
-    font-size: 14px;
-  }
-  #practice-tools button {
-    font-size: 13px;
-    min-height: 36px;
-  }
 }
 @media (max-width: 465px) {
-  .links .film {
-    display: none;
-  }
   .brand .mark {
     display: none;
   }

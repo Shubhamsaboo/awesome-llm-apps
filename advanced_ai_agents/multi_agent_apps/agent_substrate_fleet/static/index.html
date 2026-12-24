@@ -52,18 +52,17 @@
           ><span>Agent Substrate</span><b class="times">×</b><strong class="agy">Antigravity SDK</strong>
         </div>
         <div class="segmented" aria-label="Data source">
-          <button id="try" aria-pressed="true">Try it</button>
-          <button id="sample" aria-pressed="false">
-            <svg><use href="#restart" /></svg>Replay 100
+          <button id="sample" aria-pressed="true" title="Restart the recorded GKE run">
+            <svg><use href="#restart" /></svg>Replay
           </button>
-          <button id="live" aria-pressed="false">
-            <svg><use href="#radio" /></svg>Live
+          <button id="live" aria-pressed="false" hidden>
+            <svg><use href="#radio" /></svg><span id="live-label">Live</span>
           </button>
+          <a href="live/README.md" aria-haspopup="dialog" id="local"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 6 6-6 6M13 18h7" /></svg>Run locally</a
+          >
         </div>
         <div class="row links">
-          <button class="film" id="film" aria-label="Watch The Handoff, 24 seconds">
-            <svg class="solid"><use href="#play" /></svg>Watch film <span>0:24</span>
-          </button>
           <a
             class="github"
             id="github"
@@ -88,7 +87,6 @@
           <h1><span id="headline">100 agents.</span> <i id="capacity">20 workers.</i></h1>
           <p>
             <span id="caption">Recorded on GKE · Antigravity SDK with Gemini</span>
-            <button id="connect" hidden>Live setup</button>
           </p>
         </div>
         <div class="row figures" id="metrics">
@@ -97,22 +95,15 @@
           <div><strong id="summary"></strong><span id="metric-label"></span></div>
         </div>
       </div>
-      <dialog id="setup" class="dialog empty-live">
-        <form method="dialog" class="row between">
-          <h2>Connect a live run</h2>
+      <dialog id="setup" class="dialog" aria-labelledby="setup-title">
+        <div class="dialog-head row between">
+          <div>
+            <div class="eyebrow">Awesome LLM Apps · Agent Substrate</div>
+            <h2 id="setup-title">Run locally on kind</h2>
+          </div>
           <button class="square close" aria-label="Close">×</button>
-        </form>
-        <p id="waiting-message">
-          The dashboard only reads events. It never creates a cluster or calls a model.
-        </p>
-        <p>With Substrate installed on kind and your images ready, run this from the example directory:</p>
-        <code>python3 live/run.py --live</code>
-        <p>
-          By default, 20 agents share 5 workers (12.5 GiB for workers alone). Add
-          <code class="flag">--small</code>
-          for 3 agents on 2 workers (5 GiB). Both use real SDK tools and scripted model replies. See the Live
-          setup guide for prerequisites. The dashboard connects automatically.
-        </p>
+        </div>
+        <div id="steps">Loading the setup guide…</div>
       </dialog>
       <div class="workbench" id="bench" hidden>
         <section class="console" aria-label="Worker pool and playback">
@@ -141,17 +132,6 @@
               <path id="tip" />
             </svg>
           </section>
-          <div id="practice-tools" class="row between" hidden>
-            <button class="plain" id="clear">
-              <svg><use href="#restart" /></svg>Reset
-            </button>
-            <button class="plain" id="tour">
-              <svg class="solid"><use href="#play" /></svg><span>Show me how</span>
-            </button>
-            <button class="plain" id="watch">
-              <svg class="solid"><use href="#play" /></svg>Play all 20
-            </button>
-          </div>
           <div class="transport row" id="transport">
             <button id="toggle" aria-label="Play replay" class="round">
               <svg class="solid"><use id="toggle-icon" href="#play" /></svg></button
@@ -188,15 +168,6 @@
               <svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6" /></svg>
             </button>
           </div>
-          <div id="guide" hidden>
-            <h3 id="guide-title"></h3>
-            <p id="guide-text"></p>
-            <div class="transfer" aria-hidden="true">
-              <div><img class="puck" id="from-actor" alt="" /><b id="from-name"></b></div>
-              <span id="direction">→</span>
-              <div><span class="seat" id="to-seat"></span><b id="to-number"></b></div>
-            </div>
-          </div>
           <ol class="events" id="events"></ol>
           <div class="sheet" id="sheet">
             <div class="row">
@@ -207,7 +178,7 @@
             <div id="bars" class="bars"></div>
           </div>
           <button id="story" class="action">
-            <svg><use id="story-icon" href="#restart" /></svg><span id="story-name">Replay handoff</span>
+            <svg><use href="#restart" /></svg><span id="story-name">Replay handoff</span>
           </button>
         </section>
       </div>
@@ -220,13 +191,16 @@
           rel="noopener noreferrer"
           >github.com/agent-substrate/substrate ↗</a
         >
+        <button id="film" aria-label="Watch The Handoff, 24 seconds">
+          <svg class="solid"><use href="#play" /></svg>Watch film · 0:24
+        </button>
         <button id="explain">
           <svg><use href="#info" /></svg>How it works
         </button>
       </footer>
     </main>
     <dialog class="dialog" id="people">
-      <form method="dialog">
+      <div class="dialog-head">
         <div class="row between">
           <h2>All agents</h2>
           <button class="square close" aria-label="Close">×</button>
@@ -239,31 +213,25 @@
           aria-label="Find an agent"
           autocomplete="off"
         />
-      </form>
+      </div>
       <div class="roster" id="roster"></div>
     </dialog>
     <dialog class="dialog" id="cinema">
-      <form method="dialog" class="row between">
+      <div class="dialog-head row between">
         <h2>The Handoff</h2>
         <button class="square close" aria-label="Close">×</button>
-      </form>
+      </div>
       <div id="player"></div>
       <p id="credit"></p>
     </dialog>
     <dialog class="dialog" id="about">
-      <form method="dialog" class="row between">
+      <div class="dialog-head row between">
         <h2>How it works</h2>
         <button class="square close" aria-label="Close">×</button>
-      </form>
+      </div>
       <p>
         Each person has an agent with its own session and files. Only an active agent needs a worker. When it
         suspends, another agent can use the same worker.
-      </p>
-      <h3>Try it</h3>
-      <p>
-        Click a colored actor to send it to a free worker. Click its worker to save the file and suspend the
-        actor. Run it again to see the file move with it. If all workers are busy, the next actor waits in the
-        queue.
       </p>
       <h3>Replay</h3>
       <p>
@@ -274,12 +242,11 @@
         Median wake time was 0.44 s from dispatch to task acceptance. It excludes the app queue and model
         inference. The timeline shows occupied workers, not cost or response time.
       </p>
-      <h3>Live</h3>
+      <h3>Run locally</h3>
       <p>
-        Try it simulates 20 agents on five workers in your browser. Its times and assignments are
-        illustrative. Start a separate run from your terminal for real events. The default uses kind and
-        scripted model replies. The SDK really reads and writes files. The live demo forces a worker change,
-        so its numbers are not a benchmark.
+        Use the kind guide to run 20 agents on five workers. The viewer follows local events automatically.
+        The default uses scripted model replies and real SDK file tools. It forces a worker change to test
+        state recovery, not model latency.
       </p>
     </dialog>
     <noscript>This viewer needs JavaScript. All replay data is local.</noscript>

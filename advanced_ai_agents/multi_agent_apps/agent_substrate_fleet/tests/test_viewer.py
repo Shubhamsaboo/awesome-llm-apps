@@ -36,6 +36,13 @@ class ViewerTest(unittest.TestCase):
         with patch.object(app, "LIVE", app.ROOT / "missing-run.json"):
             self.assertEqual(self.get("/live.json"), (200, b"null"))
 
+    def test_run_locally_uses_the_checked_out_guide(self):
+        self.assertEqual(
+            self.get("/live/README.md"),
+            (200, (app.ROOT / "live" / "README.md").read_bytes()),
+        )
+        self.assertEqual(self.get("/live/.env.example")[0], 404)
+
     def test_no_cloud_or_filesystem_controls(self):
         self.assertEqual(self.get("/", Host="other.example")[0], 403)
         for path in ("/.env", "/app.py", "/live/run.py", "/film.mp4", "/deploy"):
