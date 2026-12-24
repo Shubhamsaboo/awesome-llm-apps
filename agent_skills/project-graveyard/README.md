@@ -69,7 +69,9 @@ project-graveyard/                  # ← this is all that gets copied
 ├── SKILL.md                        # agent instructions: report format, epitaph rules, resurrection protocol
 ├── README.md                       # this file
 ├── scripts/graveyard.py            # scanner + autopsy + pulse ranking (Python 3.8+, stdlib, offline)
-└── references/causes-of-death.md   # the taxonomy: signals, confidence, resurrection strategy per cause
+├── scripts/found_prior.py          # necromancer lookup: idea words -> prior attempts in the state file
+├── references/causes-of-death.md   # the taxonomy: signals, confidence, resurrection strategy per cause
+└── references/necromancer-mode.md  # how to check the graveyard before starting a new project
 ```
 
 Part of [awesome-llm-apps](https://github.com/Shubhamsaboo/awesome-llm-apps) · Apache-2.0 · Last verified: July 2026

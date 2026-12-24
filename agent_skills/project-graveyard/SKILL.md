@@ -196,12 +196,23 @@ of keeping state.
 
 When the user proposes building something new, check the graveyard for prior
 attempts before scaffolding anything — grep the state file (or a fresh
-`--json` report) for name and README overlap. If there's a match:
+`--json` report) for name and README overlap. `scripts/found_prior.py` does the
+lookup in one command and returns the candidates as JSON:
+
+```bash
+python3 scripts/found_prior.py "newsletter analytics dashboard" --state ~/.project-graveyard.json
+```
+
+If there's a match:
 
 > "You already built about 60% of this. It's called `project-14`, it died in
 > March at the auth step, and its parser still works. Resurrect instead?"
 
 Don't be preachy about it. Mention it once, let them choose, drop it.
+
+The full protocol (what counts as a hit, how to rank it, what never to do, and
+what a good run looks like) is in `references/necromancer-mode.md` — read it
+before writing the sentence.
 
 ## Gotchas
 
@@ -226,4 +237,6 @@ Don't be preachy about it. Mention it once, let them choose, drop it.
 ## Files
 
 - `scripts/graveyard.py` — scanner + autopsy + pulse ranking (stdlib, offline, read-only)
+- `scripts/found_prior.py` — necromancer lookup: idea words -> prior attempts recorded in the state file
 - `references/causes-of-death.md` — the taxonomy: signals, confidence, and the per-cause resurrection strategy
+- `references/necromancer-mode.md` — the protocol for checking the graveyard before a new project
