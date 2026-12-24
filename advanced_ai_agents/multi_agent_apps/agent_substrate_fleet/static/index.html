@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent Substrate · Fleet explorer</title>
+    <meta
+      name="description"
+      content="Replay 100 Antigravity SDK agents sharing 20 workers. Inspect file recovery across workers or follow a local live run."
+    />
+    <link rel="icon" href="jade.webp" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.mjs"></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true">
+      <defs>
+        <symbol viewBox="0 0 24 24" id="play">
+          <path d="M6 3.9a1.2 1.2 0 0 1 1.8-1l13.1 8.05a1.2 1.2 0 0 1 0 2.1L7.8 21.1a1.2 1.2 0 0 1-1.8-1Z" />
+        </symbol>
+        <symbol viewBox="0 0 24 24" id="pause">
+          <rect x="5" y="3" width="5" height="18" rx="1.4" />
+          <rect x="14" y="3" width="5" height="18" rx="1.4" />
+        </symbol>
+        <symbol viewBox="0 0 24 24" id="restart"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 .6 6" /></symbol>
+        <symbol viewBox="0 0 24 24" id="grid">
+          <rect x="3" y="3" width="7" height="7" rx="2" />
+          <rect x="14" y="3" width="7" height="7" rx="2" />
+          <rect x="3" y="14" width="7" height="7" rx="2" />
+          <rect x="14" y="14" width="7" height="7" rx="2" />
+        </symbol>
+        <symbol viewBox="0 0 24 24" id="radio">
+          <circle cx="12" cy="12" r="2" />
+          <path
+            d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"
+          />
+        </symbol>
+        <symbol viewBox="0 0 24 24" id="check"><path d="m4 12 5 5L20 6" /></symbol>
+        <symbol viewBox="0 0 24 24" id="info">
+          <circle cx="12" cy="12" r="9.7" />
+          <path d="M12 16v-5m0-3v-.2" />
+        </symbol>
+      </defs>
+    </svg>
+    <header>
+      <nav class="wrap row between" aria-label="Fleet controls">
+        <div class="brand row">
+          <svg viewBox="0 0 36 36" class="mark" aria-hidden="true">
+            <path
+              d="M1 11 18 2l17 9-17 9zM1 18l4-2.2L18 22.7l13-6.9 4 2.2-17 9zM1 25l4-2.2L18 29.7l13-6.9 4 2.2-17 9z"
+            /></svg
+          >Agent Substrate
+        </div>
+        <div class="segmented" aria-label="Data source">
+          <button id="sample" aria-pressed="true">
+            <svg><use href="#restart" /></svg>Replay</button
+          ><button id="live" aria-pressed="false">
+            <svg><use href="#radio" /></svg>Live
+          </button>
+        </div>
+        <button class="film" id="film" aria-label="Watch The Handoff, 24 seconds">
+          <svg class="solid"><use href="#play" /></svg>Watch film <span>0:24</span>
+        </button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <div class="row between intro">
+        <div>
+          <h1><span id="headline">100 agents.</span> <i id="capacity">20 workers.</i></h1>
+          <p id="caption">Recorded on GKE · Antigravity SDK with Gemini</p>
+        </div>
+        <div class="row figures" id="metrics">
+          <div><strong id="completed"></strong><span>Turns completed</span></div>
+          <div><strong id="occupied"></strong><span>Busy workers</span></div>
+          <div><strong id="summary"></strong><span id="metric-label"></span></div>
+        </div>
+      </div>
+      <section id="empty-live" class="empty-live" hidden>
+        <img src="jade.webp" alt="" />
+        <h2 id="waiting-title">Waiting for a local run</h2>
+        <p id="waiting-message">
+          The dashboard only reads events. It never creates a cluster or calls a model.
+        </p>
+        <p>With Substrate installed on kind and your images ready, run this from the example directory:</p>
+        <code>python3 live/run.py --live</code>
+        <p>
+          Uses real SDK tools and scripted model replies by default. See the Live setup guide in the project
+          for prerequisites. The dashboard connects automatically.
+        </p>
+        <button class="plain" id="back">Back to replay</button>
+      </section>
+      <div class="workbench" id="bench" hidden>
+        <section class="console" aria-label="Worker pool and playback">
+          <div class="console-head row between">
+            <div class="row">
+              <h2>Worker pool</h2>
+              <span class="light" id="light"></span><span class="busy" id="busy"></span>
+            </div>
+            <button class="plain" id="browse">
+              <svg><use href="#grid" /></svg>All agents
+            </button>
+          </div>
+          <div class="deck" id="deck"></div>
+          <div class="transport row">
+            <button id="toggle" aria-label="Play replay" class="round">
+              <svg class="solid"><use id="toggle-icon" href="#play" /></svg></button
+            ><button class="square" id="reset" title="Restart" aria-label="Restart">
+              <svg><use href="#restart" /></svg>
+            </button>
+            <div class="rail" id="rail">
+              <svg id="chart" viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"></svg><i></i
+              ><input id="seek" type="range" min="0" step="0.001" aria-label="Replay time" />
+            </div>
+            <div class="timing">
+              <b id="elapsed"></b><span> / <span id="duration"></span></span>
+            </div>
+            <select id="speed" aria-label="Playback speed">
+              <option value="1">1×</option>
+              <option value="2">2×</option>
+              <option value="5" selected>5×</option>
+              <option value="10">10×</option>
+              <option value="20">20×</option>
+            </select>
+            <button id="follow" class="follow" hidden>Go live</button>
+          </div>
+        </section>
+        <section class="inspector" aria-label="Agent history">
+          <div class="person row">
+            <div class="portrait"><img class="puck" id="avatar" alt="" /></div>
+            <div class="identity">
+              <div id="agent-label" class="eyebrow"></div>
+              <h2 id="name"></h2>
+            </div>
+            <button class="square" id="prev" aria-label="Previous agent">
+              <svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6" /></svg></button
+            ><button class="square" id="next" aria-label="Next agent">
+              <svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6" /></svg>
+            </button>
+          </div>
+          <ol class="events" id="events"></ol>
+          <div class="sheet" id="sheet">
+            <div class="row">
+              <svg viewBox="0 0 24 24"><path d="M14 2H5v20h14V7zM14 2v6h5M8 12h8M8 16h8m-5-4v4" /></svg
+              ><strong id="file"></strong>
+            </div>
+            <p id="output"></p>
+            <div id="bars" class="bars"></div>
+          </div>
+          <button id="story" class="action">
+            <svg><use href="#restart" /></svg><span id="story-name">Replay handoff</span>
+          </button>
+        </section>
+      </div>
+      <footer class="foot row between">
+        <span id="note" role="status"></span
+        ><button id="explain">
+          <svg><use href="#info" /></svg>How it works
+        </button>
+      </footer>
+    </main>
+    <dialog class="dialog" id="people">
+      <form method="dialog">
+        <div class="row between">
+          <h2>All agents</h2>
+          <button class="square close" aria-label="Close">×</button>
+        </div>
+        <input
+          class="search"
+          id="search"
+          type="search"
+          placeholder="Find a name or agent number"
+          aria-label="Find an agent"
+          autocomplete="off"
+          autofocus
+        />
+      </form>
+      <div class="roster" id="roster"></div>
+    </dialog>
+    <dialog class="dialog" id="cinema">
+      <form method="dialog" class="row between">
+        <h2>The Handoff</h2>
+        <button class="square close" aria-label="Close">×</button>
+      </form>
+      <div id="player"></div>
+      <p id="credit"></p>
+    </dialog>
+    <dialog class="dialog" id="about">
+      <form method="dialog" class="row between">
+        <h2>How it works</h2>
+        <button class="square close" aria-label="Close">×</button>
+      </form>
+      <p>
+        Each person has an agent with its own session and files. Only an active agent needs a worker. When it
+        suspends, another agent can use the same worker.
+      </p>
+      <h3>Replay</h3>
+      <p>
+        The 100 names are simulated users. The worker assignments and times come from an Antigravity SDK run
+        on GKE. All 110 turns finished. Eight of ten follow-ups used a different worker.
+      </p>
+      <p>
+        Median wake time was 0.44 s from dispatch to task acceptance. It excludes the app queue and model
+        inference. The timeline shows occupied workers, not cost or response time.
+      </p>
+      <h3>Live</h3>
+      <p>
+        Start a separate run from your terminal. The default uses kind and scripted model replies. The SDK
+        really reads and writes files. The live demo forces a worker change, so its numbers are not a
+        benchmark.
+      </p>
+    </dialog>
+    <noscript>This viewer needs JavaScript. All replay data is local.</noscript>
+  </body>
+</html>

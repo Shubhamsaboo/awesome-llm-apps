@@ -1,0 +1,57 @@
+# 100 Antigravity SDK agents on 20 workers
+
+<img align="right" src="static/handoff.webp" width="224" alt="Sofia saves a CSV on worker 11. Daniel takes that worker. Sofia reads the same file on worker 16.">
+
+Sofia asks her agent to clean a signup list. The agent saves the CSV and goes to sleep. Daniel gets its worker. When Sofia asks for daily totals, her agent wakes up on a different worker. Can it still read the file?
+
+[Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent a sandbox called an *actor*. An idle actor can suspend, leaving a snapshot of its memory and files. Another actor can use the worker Pod in the meantime.
+
+**Try the recorded run first.** It needs Python 3.11+ and a browser. No package install, API key, Docker or cloud account.
+
+```bash
+# From the root of this checkout:
+cd advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
+python3 app.py
+```
+
+Open **http://127.0.0.1:8174/** and click **Replay handoff**. Watch worker 11 change hands, then look for Sofia on 16. Click a timestamp to jump to that event. Select **All agents** to follow another session, or restart the timeline to see the full run.
+
+<br clear="all">
+
+![Fleet explorer replay paused on Sofia's second turn](assets/fleet.jpg)
+
+## What's recorded?
+
+The [sample](static/sample.json) contains relative event times from one run on Google Kubernetes Engine (GKE) with Agent Substrate v1.1.0, Antigravity SDK 0.1.24 and Gemini 3.8 Flash. The names and tasks are synthetic. The assignments and tool events were recorded. The 24-second film is a time-lapse, not a screen recording.
+
+- **100 agents** shared 20 worker Pods. At most 20 were assigned at once.
+- All **110 turns** finished. Eight of the ten follow-ups ran on a different worker.
+- **0.44 s** was the median time from dispatch to task acceptance. It excludes queueing and model inference. For example, Sofia's follow-up waited 3.68 s in the app queue before its 0.41 s wake.
+
+The bars under the workers show occupancy. The viewer starts paused at Sofia's result, 56 seconds into the run. The counters follow the playhead; the median covers the full recording.
+
+## Run it yourself
+
+Follow the [live setup guide](live/README.md) in another terminal, then choose **Live** in the viewer. The browser never provisions resources. The driver writes a local, untracked event file that the viewer reads.
+
+| Mode | What runs | Cost |
+| --- | --- | --- |
+| Replay | Bundled recording, no network calls outside localhost | No cloud or model use |
+| Live on kind (default live setup) | Three SDK agents share two gVisor workers. A script supplies the model replies. | Local compute only. The workers request 5 GiB plus room for cluster components. |
+| Optional live variants | `--gemini` uses a real model. `--fleet` scales to 100 agents on 20 workers. An existing GKE cluster can replace kind. | Gemini and GKE are billed separately when selected. The larger run needs 50 GiB for workers alone. |
+
+The live example deliberately moves the first agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. The scripted responder reads the SDK tool output. This tests state recovery, not the original run's latency.
+
+To stop the viewer, press Ctrl+C. If you started a live run, follow [Clean up](live/README.md#clean-up) before leaving the cluster.
+
+## Offline checks
+
+```bash
+python3 -B -m unittest discover -s tests
+python3 -B -m unittest discover -s live
+node --test tests/replay.test.mjs  # Node 20+ for the replay checks only
+```
+
+## Credits
+
+*The Handoff* is included as a silent animated preview. To play a local copy with sound and [English captions](static/handoff.vtt), start the viewer with `python3 app.py --film /path/to/the-handoff.mp4`. The video stays on the host. Yolo, the [Agent Substrate mascot](https://github.com/agent-substrate/substrate/tree/main/logo), was designed by Nan Hockin and appears resized under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The viewer bundles [DM Sans](static/OFL-dm-sans.txt) and [Instrument Serif](static/OFL-instrument.txt) under the SIL Open Font License.
