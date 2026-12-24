@@ -2,7 +2,7 @@ import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.team import Team
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.tools.firecrawl import FirecrawlTools
 from dotenv import load_dotenv
 from textwrap import dedent
@@ -18,6 +18,7 @@ st.set_page_config(
 
 # ---------------- Environment & Agent ----------------
 load_dotenv()
+openai_model_id = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6-luna"
 
 # Add API key inputs in sidebar
 st.sidebar.header("🔑 API Configuration")
@@ -56,7 +57,7 @@ if openai_key and firecrawl_key:
             Always cite observable signals (messaging, pricing actions, channel mix, timing, engagement metrics). Maintain a crisp, executive tone and focus on strategic value.
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
-        model=OpenAIChat(id="gpt-4o"),
+        model=OpenAIResponses(id=openai_model_id),
         tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
@@ -78,7 +79,7 @@ if openai_key and firecrawl_key:
             Focus on extracting sentiment signals from social platforms, review sites, forums, and customer feedback channels.
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
-        model=OpenAIChat(id="gpt-4o"),
+        model=OpenAIResponses(id=openai_model_id),
         tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
@@ -101,7 +102,7 @@ if openai_key and firecrawl_key:
             Always provide quantitative insights with context and benchmark against industry standards when possible.
             IMPORTANT: Conclude your report with a 'Sources:' section, listing all URLs of websites you crawled or searched for this analysis.
         """),
-        model=OpenAIChat(id="gpt-4o"),
+        model=OpenAIResponses(id=openai_model_id),
         tools=[FirecrawlTools(enable_search=True, enable_crawl=True, poll_interval=10)],
         debug_mode=True,
         markdown=True,
@@ -112,7 +113,7 @@ if openai_key and firecrawl_key:
     # Create the coordinated team
     product_intelligence_team = Team(
         name="Product Intelligence Team",
-        model=OpenAIChat(id="gpt-4o"),
+        model=OpenAIResponses(id=openai_model_id),
         members=[launch_analyst, sentiment_analyst, metrics_analyst],
         instructions=[
             "Coordinate the analysis based on the user's request type:",

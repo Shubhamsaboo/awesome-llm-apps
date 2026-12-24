@@ -24,7 +24,7 @@ class CompanyReportTests(unittest.TestCase):
             "agno.agent": {"Agent": Mock()},
             "agno.run.agent": {"RunOutput": object},
             "agno.team": {"Team": Mock(return_value=SimpleNamespace(run=self.run_team))},
-            "agno.models.openai": {"OpenAIChat": Mock()},
+            "agno.models.openai": {"OpenAIResponses": Mock()},
             "agno.tools.firecrawl": {"FirecrawlTools": Mock()},
         }
         modules = {}
