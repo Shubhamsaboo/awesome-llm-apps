@@ -23,16 +23,17 @@ in the browser"* and writes a ready-to-play `index.html`.
    cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/ai_self_evolving_agent
    ```
 
-2. **Install dependencies**
+2. **Install dependencies** in a fresh Python 3.11 environment with Git available.
    ```bash
-   pip install -r requirements.txt
-   pip install git+https://github.com/ANative-Lab/EvoAgentX.git
+   python -m pip install -r requirements.txt
    ```
+
+   The requirements pin EvoAgentX and include the tool, storage and visualization packages it imports. Run `python -m unittest test_self_evolving_agent` to verify the installation without API keys.
 
 3. **Set your API keys**
    ```bash
-   export OPENAI_API_KEY=<your-openai-api-key>
-   export ANTHROPIC_API_KEY=<your-anthropic-api-key>
+   export OPENAI_API_KEY='your-openai-api-key'
+   export ANTHROPIC_API_KEY='your-anthropic-api-key'
    ```
    (Or place them in a `.env` file in this folder; see `.env.example`.) Optional: `OPENAI_MODEL`
    (default `gpt-4o-mini`) and `ANTHROPIC_MODEL` (default `anthropic/claude-sonnet-5-5`; a bare

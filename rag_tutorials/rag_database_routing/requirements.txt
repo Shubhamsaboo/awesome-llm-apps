@@ -5,8 +5,7 @@ langchain-text-splitters==0.3.4
 qdrant-client==1.12.1
 streamlit>=1.29.0
 pypdf>=4.0.0
-sentence-transformers>=2.2.2
 agno
 langchain-openai==0.2.14
 langgraph==0.2.53
-ddgs
+ddgs>=9

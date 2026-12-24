@@ -13,9 +13,8 @@ from agno.agent import Agent
 from agno.models.openai import OpenAIChat
 from langchain_core.messages import HumanMessage
 from langchain.chains.combine_documents import create_stuff_documents_chain
-from langchain import hub
 from langgraph.prebuilt import create_react_agent
-from langchain_community.tools import DuckDuckGoSearchRun
+from ddgs import DDGS
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.prompts import ChatPromptTemplate
 from qdrant_client import QdrantClient
@@ -141,7 +140,7 @@ def create_routing_agent() -> Agent:
         ),
         tools=[],
         description="""You are a query routing expert. Your only job is to analyze questions and determine which database they should be routed to.
-        You must respond with exactly one of these three options: 'products', 'support', or 'finance'. The user's question is: {question}""",
+        You must respond with exactly one of these three options: 'products', 'support', or 'finance'. If none fits, return an empty response.""",
         instructions=[
             "Follow these rules strictly:",
             "1. For questions about products, features, specifications, or item details, or product manuals → return 'products'",
@@ -150,8 +149,7 @@ def create_routing_agent() -> Agent:
             "4. Return ONLY the database name, no other text or explanation",
             "5. If you're not confident about the routing, return an empty response"
         ],
-        markdown=False,
-        show_tool_calls=False
+        markdown=False
     )
 
 def route_query(question: str) -> Optional[DatabaseType]:
@@ -188,7 +186,7 @@ def route_query(question: str) -> Optional[DatabaseType]:
         routing_agent = create_routing_agent()
         response = routing_agent.run(question)
         
-        db_type = (response.content
+        db_type = ((response.content or "")
                   .strip()
                   .lower()
                   .translate(str.maketrans('', '', '`\'"')))
@@ -201,8 +199,8 @@ def route_query(question: str) -> Optional[DatabaseType]:
         return None
         
     except Exception as e:
-        st.error(f"Routing error: {str(e)}")
-        return None
+        # Only an explicit no-match should send a question to web research.
+        raise RuntimeError("Routing failed. Check the database and model connections.") from e
 
 def create_fallback_agent(chat_model: BaseLanguageModel):
     """Create a LangGraph agent for web research."""
@@ -210,9 +208,8 @@ def create_fallback_agent(chat_model: BaseLanguageModel):
     def web_research(query: str) -> str:
         """Web search with result formatting."""
         try:
-            search = DuckDuckGoSearchRun(num_results=5)
-            results = search.run(query)
-            return results
+            results = DDGS().text(query, backend="duckduckgo", max_results=5)
+            return "\n".join(f"{item['title']} ({item['href']}): {item['body']}" for item in results)
         except Exception as e:
             return f"Search failed: {str(e)}. Providing answer based on general knowledge."
 
@@ -232,10 +229,9 @@ def query_database(db: Qdrant, question: str) -> tuple[str, list]:
             search_kwargs={"k": 4}
         )
 
-        relevant_docs = retriever.get_relevant_documents(question)
+        relevant_docs = retriever.invoke(question)
 
         if relevant_docs:
-            # Use simpler chain creation with hub prompt
             retrieval_qa_prompt = ChatPromptTemplate.from_messages([
                 ("system", """You are a helpful AI assistant that answers questions based on provided context.
                              Always be direct and concise in your responses.
@@ -328,6 +324,7 @@ def main():
                 st.success("Connected to OpenAI and Qdrant successfully!")
             else:
                 st.error("Failed to initialize. Please check your credentials.")
+                st.stop()
         else:
             st.warning("Please enter all required credentials to continue")
             st.stop()
@@ -368,7 +365,11 @@ def main():
     if question:
         with st.spinner('Finding answer...'):
             # Route the question
-            collection_type = route_query(question)
+            try:
+                collection_type = route_query(question)
+            except RuntimeError as error:
+                st.error(str(error))
+                return
             
             if collection_type is None:
                 # Use web search fallback directly

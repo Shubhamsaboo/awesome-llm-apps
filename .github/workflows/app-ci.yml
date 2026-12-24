@@ -126,6 +126,51 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
+          - name: ai-real-estate-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_real_estate_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_real_estate_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: xai-finance-agent
+            working_dir: starter_ai_agents/xai_finance_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/xai_finance_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-investment-agent
+            working_dir: advanced_ai_agents/single_agent_apps/ai_investment_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/single_agent_apps/ai_investment_agent/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: rag-database-routing
+            working_dir: rag_tutorials/rag_database_routing
+            python_version: "3.11"
+            installer: pip
+            cache_file: rag_tutorials/rag_database_routing/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: ai-self-evolving-agent
+            working_dir: advanced_ai_agents/multi_agent_apps/ai_self_evolving_agent
+            python_version: "3.11"
+            installer: uv
+            cache_file: advanced_ai_agents/multi_agent_apps/ai_self_evolving_agent/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: uv run --no-project --python 3.11 --with-requirements requirements.txt --with pytest python -m pytest -v
+
           - name: ai-recruitment-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team
             python_version: "3.11"
