@@ -34,9 +34,10 @@ Then: "hand this task to my labmate", "package this for my student", "write a ta
 | `REF_MISSING` (warning) | BRIEF.md or START_HERE.md names a file that is neither in the bundle nor in the manifest |
 | `CRITERIA_MISSING`, `CRITERIA_VAGUE` | no acceptance table, or a row without a command in backticks or without an expected output ("works" does not count) |
 | `NO_PROMPT` | START_HERE.md has no paste-in prompt, or it does not point the agent at BRIEF.md |
-| `SECRET`, `CRED_FILE`, `JUNK` | key and token patterns (placeholders like `<your key>` pass), `.env` and key files (`.env.example` passes), `.git/` and caches |
+| `SECRET`, `CRED_FILE`, `JUNK` | keys, tokens and passwords (placeholders like `<your key>` and code like `api_key = os.environ["API_KEY"]` pass), `.env` and key files (`.env.example` passes), `.git/` and caches |
 | `ABS_PATH`, `USERNAME` | `/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`, and any name passed with `--user` |
 | `NOTEBOOK_OUTPUT` (warning) | notebooks that still carry outputs |
+| `NOT_READ` (warning) | a file over 50 MB, which is not searched for secrets, paths and names |
 
 ```bash
 python3 scripts/check_bundle.py my-task-brief --user mylogin --user "My Name"   # exit 0 = no errors
