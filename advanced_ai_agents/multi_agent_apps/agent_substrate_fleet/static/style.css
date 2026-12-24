@@ -444,6 +444,81 @@ h1 i {
   font-weight: 620;
   letter-spacing: -0.018em;
 }
+.deck.single-row {
+  flex: 0 0 auto;
+}
+.single-row .slot {
+  min-height: clamp(100px, 15vh, 145px);
+}
+#batches {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 5px;
+}
+#agents {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+}
+#agents button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 41px;
+  border-radius: 10px;
+  background: #e4e7e0;
+  font: 14px var(--mono);
+  color: var(--sub);
+}
+#agents .puck {
+  width: 29px;
+}
+#agents button[data-state="pending"] .puck {
+  filter: grayscale(1);
+  opacity: 0.38;
+}
+#agents button[data-state="saved"] {
+  background: #fffefb;
+  color: var(--ink);
+}
+#agents button[data-state="active"] {
+  background: #c6f0d5;
+  color: #04583e;
+}
+#agents button[aria-pressed="true"],
+#agents button:hover {
+  background: #163529;
+  color: white;
+}
+.empty-live code.flag {
+  display: inline;
+  padding: 1px 4px;
+  background: #edf2e9;
+  color: var(--ink);
+}
+@media (max-width: 670px) {
+  .single-row .slot {
+    min-height: 85px;
+  }
+  #agents {
+    gap: 4px;
+  }
+  #agents button {
+    font-size: 11px;
+    gap: 3px;
+    min-height: 34px;
+  }
+  #agents .puck {
+    width: 21px;
+  }
+  #batches {
+    gap: 8px;
+  }
+}
 .deck.pair {
   grid-template-columns: 1fr 1fr;
   max-height: none;

@@ -37,10 +37,10 @@ Follow the [live setup guide](live/README.md) in another terminal, then choose *
 | Mode | What runs | Cost |
 | --- | --- | --- |
 | Replay | Bundled recording, no network calls outside localhost | No cloud or model use |
-| Live on kind (default live setup) | Three SDK agents share two gVisor workers. A script supplies the model replies. | Local compute only. The workers request 5 GiB plus room for cluster components. |
-| Optional live variants | `--gemini` uses a real model. `--fleet` scales to 100 agents on 20 workers. An existing GKE cluster can replace kind. | Gemini and GKE are billed separately when selected. The larger run needs 50 GiB for workers alone. |
+| Live on kind (default live setup) | 20 SDK agents share five gVisor workers in four batches, then two agents resume on different workers. Model replies are scripted. | Local compute only. The workers request 12.5 GiB. Leave room for cluster components. |
+| Optional live variants | `--small` runs 3 agents on 2 workers (5 GiB). `--fleet` scales to 100 agents on 20 workers. `--gemini` uses a real model. An existing GKE cluster can replace kind. | Gemini and GKE are billed separately when selected. The larger run needs 50 GiB for workers alone. |
 
-The live example deliberately moves the first agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. The scripted responder reads the SDK tool output. This tests state recovery, not the original run's latency.
+The live example deliberately moves each returning agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. The scripted responder reads the SDK tool output. This tests state recovery, not the original run's latency.
 
 To stop the viewer, press Ctrl+C. If you started a live run, follow [Clean up](live/README.md#clean-up) before leaving the cluster.
 

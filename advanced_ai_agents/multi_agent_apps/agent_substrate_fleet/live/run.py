@@ -151,8 +151,9 @@ def turn(cluster, board, slots, number, action, token):
     save = action == "save"
     if save:
         cluster.actor("create", actor, "--template=signups")
-    # Odd agents save on the left. All ten fleet follow-ups are odd.
-    side = "left" if number % 2 else "right"
+    # Restart the alternation each batch so the larger pool gets the extra actor.
+    position = (number - 1) % len(slots)
+    side = "left" if position % 2 == 0 else "right"
     if not save:
         side = "right" if side == "left" else "left"
     cluster.actor("update", actor, "--worker-selector=side=" + side)
@@ -199,9 +200,8 @@ def access_token():
     return token
 
 
-def run(cluster, replicas, gemini):
-    workers = 2 * replicas
-    agents = 3 if replicas == 1 else 100
+def run(cluster, agents, workers, gemini):
+    replicas = {"left": (workers + 1) // 2, "right": workers // 2}
     followups = range(1, agents + 1, 10)
     board = Board(agents, workers, gemini)
     try:
@@ -220,7 +220,7 @@ def run(cluster, replicas, gemini):
                 }
                 for n, job in jobs.items():
                     saved[n] = job.result()
-            if replicas == 1 and saved[1] != saved[3]:
+            if workers == 2 and saved[1] != saved[3]:
                 raise RuntimeError("Agent 003 did not reuse the first worker")
             token = access_token() if gemini else None
             jobs = {
@@ -240,18 +240,32 @@ def run(cluster, replicas, gemini):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--live", action="store_true", help="create and run three actors")
+    mode.add_argument(
+        "--live", action="store_true", help="run 20 agents on 5 workers by default"
+    )
     mode.add_argument(
         "--cleanup", action="store_true", help="confirm removal of this demo"
     )
-    parser.add_argument(
-        "--fleet", action="store_true", help="100 actors and 20 workers"
+    size = parser.add_mutually_exclusive_group()
+    size.add_argument(
+        "--small",
+        dest="size",
+        action="store_const",
+        const=(3, 2),
+        help="3 agents on 2 workers",
+    )
+    size.add_argument(
+        "--fleet",
+        dest="size",
+        action="store_const",
+        const=(100, 20),
+        help="100 agents on 20 workers",
     )
     parser.add_argument(
         "--gemini", action="store_true", help="use billable Gemini calls"
     )
     args = parser.parse_args()
-    if args.cleanup and (args.gemini or args.fleet):
+    if args.cleanup and (args.gemini or args.size):
         parser.error("Use --cleanup alone")
     OUTPUT.parent.mkdir(mode=0o700, exist_ok=True)
     with (OUTPUT.parent / "live.lock").open("a") as lock:
@@ -263,7 +277,8 @@ def main():
         if args.cleanup:
             cluster.cleanup()
         else:
-            run(cluster, 10 if args.fleet else 1, args.gemini)
+            agents, workers = args.size or (20, 5)
+            run(cluster, agents, workers, args.gemini)
 
 
 if __name__ == "__main__":

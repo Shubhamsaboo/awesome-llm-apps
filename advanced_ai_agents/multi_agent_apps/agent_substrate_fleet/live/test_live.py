@@ -25,16 +25,24 @@ class LiveTest(unittest.TestCase):
         self.enterContext(redirect_stdout(io.StringIO()))
         self.enterContext(patch.dict(os.environ, {}, clear=True))
 
-    def test_both_sizes(self):
-        for replicas, agents, followups in [(1, 3, 1), (10, 100, 10)]:
-            with self.subTest(agents=agents):
-                self.check_run(replicas, agents, followups)
+    def test_live_sizes(self):
+        for flag, agents, left, right, followups in [
+            ([], 20, 3, 2, 2),
+            (["--small"], 3, 1, 1, 1),
+            (["--fleet"], 100, 10, 10, 10),
+        ]:
+            with (
+                self.subTest(agents=agents),
+                patch.object(run.sys, "argv", ["run.py", "--live", *flag]),
+            ):
+                self.check_run(agents, {"left": left, "right": right}, followups)
 
-    def check_run(self, replicas, agents, followups):
+    def check_run(self, agents, replicas, followups):
+        workers = sum(replicas.values())
         assignments = {}
         slots = {}
-        for side in ("left", "right"):
-            for index in range(replicas):
+        for side, count in replicas.items():
+            for index in range(count):
                 slots[f"uid-{side}-{index}"] = ("sdk-" + side, len(slots) + 1)
 
         def actor(verb, name, *args):
@@ -43,11 +51,8 @@ class LiveTest(unittest.TestCase):
                 self.assertNotIn(number, assignments)
             elif verb == "update":
                 side = args[0].removeprefix("--worker-selector=side=")
-                index = (
-                    (number - 1) // 10
-                    if number in assignments
-                    else (number - 1) // 2 % replicas
-                )
+                position = (number - 1) % workers
+                index = (number - 1) // 10 if number in assignments else position // 2
                 uid = f"uid-{side}-{index}"
                 assignments[number] = {
                     "workerPool": "sdk-" + side,
@@ -83,15 +88,20 @@ class LiveTest(unittest.TestCase):
         api.provision.return_value = slots
         api.actor.side_effect = actor
         api.proxy.side_effect = lambda name: nullcontext(int(name.split("-")[1]))
-        with patch.object(run, "ask", ask), patch.object(run, "access_token") as auth:
-            run.run(api, replicas, False)
+        with (
+            patch.object(run, "Cluster", return_value=api),
+            patch.object(run, "ask", ask),
+            patch.object(run, "access_token") as auth,
+        ):
+            run.main()
             auth.assert_not_called()
+            api.provision.assert_called_once_with(replicas, run.model())
         raw = run.OUTPUT.read_text()
         self.assertNotIn("uid-", raw)
         board = json.loads(raw)
         self.assertEqual(board["status"], "complete")
         self.assertEqual(board["model"], "scripted")
-        self.assertEqual(board["workers"], replicas * 2)
+        self.assertEqual(board["workers"], workers)
         self.assertEqual(len(board["agents"]), agents)
         self.assertEqual(len(board["turns"]), agents + followups)
         saved = {}
@@ -106,15 +116,19 @@ class LiveTest(unittest.TestCase):
                 self.assertNotEqual(entry["worker"], saved[entry["agent"]])
                 self.assertEqual(entry["counts"], [1, 3, 2, 1, 4])
         self.assertEqual(set(saved), set(range(1, agents + 1)))
-        self.assertEqual(set(saved.values()), set(range(1, 2 * replicas + 1)))
-        if replicas == 1:
+        for start in range(1, agents - workers + 2, workers):
+            self.assertEqual(
+                {saved[n] for n in range(start, start + workers)},
+                set(range(1, workers + 1)),
+            )
+        if workers == 2:
             self.assertEqual(saved[1], saved[3])
 
     def test_setup_failure_is_visible_without_exporting_error_details(self):
         api = Mock(spec=cluster.Cluster)
         api.provision.side_effect = RuntimeError("private details")
         with self.assertRaises(RuntimeError):
-            run.run(api, 1, False)
+            run.run(api, 20, 5, False)
         raw = run.OUTPUT.read_text()
         self.assertNotIn("private", raw)
         self.assertEqual(json.loads(raw)["status"], "failed")

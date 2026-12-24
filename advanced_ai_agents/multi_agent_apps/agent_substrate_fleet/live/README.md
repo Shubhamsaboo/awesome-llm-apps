@@ -1,10 +1,10 @@
 # Live worker handoff
 
-Run three Antigravity SDK agents on two real gVisor workers in [kind](https://kind.sigs.k8s.io/). The default uses scripted model replies, real SDK file tools and real Substrate snapshots. No GKE cluster, model key or Google Cloud login is needed. Setup downloads images, Go modules and Python packages.
+Run 20 Antigravity SDK agents on five gVisor workers in [kind](https://kind.sigs.k8s.io/). The default uses scripted model replies, real SDK file tools and real Substrate snapshots. No GKE cluster, model key or Google Cloud login is needed. Setup downloads images, Go modules and Python packages.
 
 ## Set up a disposable cluster
 
-Use Linux x86-64 with Docker Engine and Buildx, Go 1.27, Git, kubectl and Python 3.11+. The two workers request 5 GiB of memory in total. Leave room for Kubernetes, Substrate and the build. Start in the `agent_substrate_fleet` directory in a fresh Bash shell. Keep it open for the setup and run.
+Use Linux x86-64 with Docker Engine and Buildx, Go 1.27, Git, kubectl and Python 3.11+. The five workers request **12.5 GiB of memory and 1.25 CPUs** in total. Leave room for Kubernetes, Substrate and the build. If memory is tight, add `--small` to the run command for two workers (5 GiB). Start in the `agent_substrate_fleet` directory in a fresh Bash shell. Keep it open for the setup and run.
 
 These steps follow the [Substrate v1.1.0 quickstart](https://github.com/agent-substrate/substrate/blob/v1.1.0/docs/get-started/quickstart.md). The demo doesn't need the counter app or egress credential injection.
 
@@ -48,9 +48,9 @@ kubectl config current-context   # expect kind-agent-fleet
 python3 live/run.py --live
 ```
 
-Open the [viewer](../README.md) in another terminal. The driver creates the `agent-fleet` namespace and atespace. Agents 001 and 002 save ten signups each and suspend. Agent 003 reuses 001's worker. The driver then changes 001's worker selector to force its follow-up onto the other worker.
+Open the [viewer](../README.md) in another terminal. The driver creates the `agent-fleet` namespace and atespace. Agents save ten signups each in four batches of five. Each batch uses the same two pools, with three workers on the left and two on the right. After each save the actor suspends. Agents 001 and 011 then resume in the opposite pool for their follow-ups. Expect 22 turns and two verified handoffs.
 
-The app added a Friday signup after the first save. Agent 001 must resume the conversation, reopen the updated CSV and return its original batch ID and `1 3 2 1 4`. The driver checks the read and the worker Pod UIDs. The viewer gets only synthetic labels, counts and elapsed times in `.runs/live.json`. Timing excludes setup. This is a placement test, not a model benchmark.
+The app adds a Friday signup after each save. Each returning agent must resume its conversation, reopen its updated CSV and return its own batch ID and `1 3 2 1 4`. The driver checks the read and the worker Pod UIDs. The viewer gets only synthetic labels, counts and elapsed times in `.runs/live.json`. Timing excludes setup. This is a placement test, not a model benchmark.
 
 ```bash
 kubectl ate get actors -a agent-fleet    # expect SUSPENDED
@@ -59,8 +59,9 @@ kubectl ate get workers -n agent-fleet
 
 ## Optional runs
 
-Clean up the demo between runs. The `--fleet` and `--gemini` flags are independent.
+Clean up the demo between runs. Pick at most one size flag. You can add `--gemini` to any size.
 
+- `python3 live/run.py --live --small` runs three agents on two workers (5 GiB). Agent 003 reuses agent 001's worker before agent 001 resumes on the other worker.
 - `python3 live/run.py --live --fleet` runs five batches of 20 saves, then ten follow-ups. The workers request **50 GiB and 5 CPUs**. This does not add nodes.
 - `python3 live/run.py --live --gemini` makes billable model calls. Export `PROJECT_ID` and use a local `gcloud` account authorized for `GEMINI_MODEL` (default `gemini-3.8-flash`) at the global Vertex AI endpoint. Each turn allows six model calls and four tool calls. The driver relays requests over HTTPS. The access token stays on the host.
 - For an existing, dedicated amd64 GKE development cluster with Substrate v1.1.0, skip the kind setup. Select and explicitly export the exact `gke_...` context as `FLEET_CONTEXT`. Set `WORKER_IMAGE` to your installation's gVisor image by digest and `image` to a writable registry path the cluster can pull. Use the matching `kubectl-ate` and follow **Build and run**. GKE and registry charges apply.

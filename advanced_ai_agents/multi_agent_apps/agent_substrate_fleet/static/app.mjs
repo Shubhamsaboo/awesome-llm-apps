@@ -70,6 +70,18 @@ function puck(id) {
 function buildDeck() {
   lastSlot = [];
   $("deck").classList.toggle("pair", run.workers === 2);
+  $("batches").hidden = run.workers !== 5;
+  $("deck").classList.toggle("single-row", !$("batches").hidden);
+  if (!$("batches").hidden) {
+    $("agents").replaceChildren(
+      ...run.agents.map((name, i) => {
+        const button = element("button");
+        button.append(puck(i + 1), element("span", pad(i + 1)));
+        button.onclick = () => select(i + 1, true);
+        return button;
+      }),
+    );
+  }
   $("deck").replaceChildren(
     ...Array.from({ length: run.workers }, (_, i) => {
       const slot = element("button", undefined, "slot");
@@ -169,7 +181,19 @@ function output() {
 function draw() {
   if (!run) return;
   const frame = snapshot(run, time);
-  const total = live ? (run.agents.length === 3 ? 4 : 110) : run.turns.length;
+  const total = live ? run.agents.length + Math.ceil(run.agents.length / 10) : run.turns.length;
+  if (!$("batches").hidden) {
+    const saved = new Set(run.turns.filter((t) => t.turn === 1 && t.end <= time).map((t) => t.agent));
+    label("batch-count", `${saved.size}/${run.agents.length} saved`);
+    Array.from($("agents").children).forEach((button, i) => {
+      const slot = frame.slots.findIndex((t) => t?.agent === i + 1);
+      const state = slot >= 0 ? "active" : saved.has(i + 1) ? "saved" : "pending";
+      button.dataset.state = state;
+      button.title = `${run.agents[i]} · ${slot >= 0 ? `Worker ${pad(slot + 1)}` : state}`;
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(selected === i + 1));
+    });
+  }
   label("completed", `${frame.done}/${total}`);
   label("occupied", `${frame.busy}/${run.workers}`);
   label(

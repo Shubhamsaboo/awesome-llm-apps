@@ -84,8 +84,10 @@
         <p>With Substrate installed on kind and your images ready, run this from the example directory:</p>
         <code>python3 live/run.py --live</code>
         <p>
-          Uses real SDK tools and scripted model replies by default. See the Live setup guide in the project
-          for prerequisites. The dashboard connects automatically.
+          By default, 20 agents share 5 workers (12.5 GiB for workers alone). Add
+          <code class="flag">--small</code>
+          for 3 agents on 2 workers (5 GiB). Both use real SDK tools and scripted model replies. See the Live
+          setup guide for prerequisites. The dashboard connects automatically.
         </p>
         <button class="plain" id="back">Back to replay</button>
       </section>
@@ -101,6 +103,13 @@
             </button>
           </div>
           <div class="deck" id="deck"></div>
+          <section id="batches" hidden aria-label="Agent batches">
+            <div class="row between">
+              <h2>Agents</h2>
+              <span class="busy" id="batch-count"></span>
+            </div>
+            <div id="agents"></div>
+          </section>
           <div class="transport row">
             <button id="toggle" aria-label="Play replay" class="round">
               <svg class="solid"><use id="toggle-icon" href="#play" /></svg></button

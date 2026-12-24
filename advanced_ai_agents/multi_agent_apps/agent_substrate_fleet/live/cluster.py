@@ -111,11 +111,11 @@ class Cluster:
         self.command("kubectl", "create", "-f", "-", manifest=json.dumps(namespace))
         workload = f"{SPACE}-{uid}"
         pool = Template((HERE / "workerpool.yaml.tmpl").read_text())
-        for side in ("left", "right"):
+        for side, count in replicas.items():
             manifest = pool.substitute(
                 SIDE=side,
                 WORKLOAD=workload,
-                REPLICAS=replicas,
+                REPLICAS=count,
                 WORKER_IMAGE=worker_image,
             )
             self.command("kubectl", "create", "-f", "-", manifest=manifest)
@@ -149,7 +149,10 @@ class Cluster:
                 if worker["status"]["state"] == "WORKER_STATE_ACTIVE"
             )
             pools = [pool for pool, _ in active]
-            if pools == ["sdk-left"] * replicas + ["sdk-right"] * replicas:
+            if (
+                pools
+                == ["sdk-left"] * replicas["left"] + ["sdk-right"] * replicas["right"]
+            ):
                 return {uid: (pool, slot) for slot, (pool, uid) in enumerate(active, 1)}
             time.sleep(2)
         raise TimeoutError(
