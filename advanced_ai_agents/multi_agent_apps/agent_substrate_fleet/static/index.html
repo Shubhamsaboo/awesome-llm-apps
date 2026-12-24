@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Agent Substrate · Fleet explorer</title>
+    <title>Antigravity SDK × Agent Substrate · Fleet explorer</title>
     <meta
       name="description"
       content="Replay 100 Antigravity SDK agents sharing 20 workers. Inspect file recovery across workers or follow a local live run."
@@ -49,18 +49,37 @@
             <path
               d="M1 11 18 2l17 9-17 9zM1 18l4-2.2L18 22.7l13-6.9 4 2.2-17 9zM1 25l4-2.2L18 29.7l13-6.9 4 2.2-17 9z"
             /></svg
-          >Agent Substrate
+          ><span>Agent Substrate</span><b class="times">×</b><strong class="agy">Antigravity SDK</strong>
         </div>
         <div class="segmented" aria-label="Data source">
-          <button id="sample" aria-pressed="true">
-            <svg><use href="#restart" /></svg>Replay</button
-          ><button id="live" aria-pressed="false">
+          <button id="try" aria-pressed="true">Try it</button>
+          <button id="sample" aria-pressed="false">
+            <svg><use href="#restart" /></svg>Replay 100
+          </button>
+          <button id="live" aria-pressed="false">
             <svg><use href="#radio" /></svg>Live
           </button>
         </div>
-        <button class="film" id="film" aria-label="Watch The Handoff, 24 seconds">
-          <svg class="solid"><use href="#play" /></svg>Watch film <span>0:24</span>
-        </button>
+        <div class="row links">
+          <button class="film" id="film" aria-label="Watch The Handoff, 24 seconds">
+            <svg class="solid"><use href="#play" /></svg>Watch film <span>0:24</span>
+          </button>
+          <a
+            class="github"
+            id="github"
+            href="https://github.com/agent-substrate/substrate"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Agent Substrate on GitHub"
+          >
+            <svg viewBox="0 0 24 24" class="solid" aria-hidden="true">
+              <path
+                d="M12 .6A11.7 11.7 0 0 0 8.3 23.4c.6.1.8-.3.8-.6v-2.2c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.7.4-1.2.7-1.5-2.6-.3-5.4-1.3-5.4-5.8 0-1.3.5-2.4 1.3-3.2-.2-.3-.6-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.6 11.6 0 0 1 6 0c2.2-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.5-2.8 5.5-5.5 5.8.5.4.8 1.1.8 2.2v3.1c0 .3.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"
+              />
+            </svg>
+            <span>GitHub</span> ↗
+          </a>
+        </div>
       </nav>
     </header>
     <main class="wrap">
@@ -98,23 +117,42 @@
       <div class="workbench" id="bench" hidden>
         <section class="console" aria-label="Worker pool and playback">
           <div class="console-head row between">
-            <div class="row">
-              <h2>Worker pool</h2>
-              <span id="light"></span><span class="busy" id="busy"></span>
+            <div>
+              <h2>Actors <span class="hint">One per Antigravity agent</span></h2>
             </div>
             <button class="plain" id="browse">
-              <svg><use href="#grid" /></svg>All agents
+              <svg><use href="#grid" /></svg>Find agent
             </button>
           </div>
-          <div class="deck" id="deck"></div>
-          <section id="batches" hidden aria-label="Agent batches">
-            <div class="row between">
-              <h2>Agents</h2>
-              <span class="busy" id="batch-count"></span>
+          <section id="flow" aria-label="Actors and their workers">
+            <div id="agents" aria-label="Actors"></div>
+            <div class="dispatch row between">
+              <span id="route" aria-live="polite"></span>
+              <div id="queue" class="row" hidden></div>
             </div>
-            <div id="agents"></div>
+            <div class="row between workers-head">
+              <h2>Workers <span class="hint">One actor at a time</span></h2>
+              <span class="row"><span id="light"></span><span class="busy" id="busy"></span></span>
+            </div>
+            <div class="deck" id="deck"></div>
+            <svg id="routes" aria-hidden="true">
+              <path id="underlay" />
+              <path id="trail" />
+              <path id="tip" />
+            </svg>
           </section>
-          <div class="transport row">
+          <div id="practice-tools" class="row between" hidden>
+            <button class="plain" id="clear">
+              <svg><use href="#restart" /></svg>Reset
+            </button>
+            <button class="plain" id="tour">
+              <svg class="solid"><use href="#play" /></svg><span>Show me how</span>
+            </button>
+            <button class="plain" id="watch">
+              <svg class="solid"><use href="#play" /></svg>Play all 20
+            </button>
+          </div>
+          <div class="transport row" id="transport">
             <button id="toggle" aria-label="Play replay" class="round">
               <svg class="solid"><use id="toggle-icon" href="#play" /></svg></button
             ><button class="square" id="reset" title="Restart" aria-label="Restart">
@@ -150,6 +188,15 @@
               <svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6" /></svg>
             </button>
           </div>
+          <div id="guide" hidden>
+            <h3 id="guide-title"></h3>
+            <p id="guide-text"></p>
+            <div class="transfer" aria-hidden="true">
+              <div><img class="puck" id="from-actor" alt="" /><b id="from-name"></b></div>
+              <span id="direction">→</span>
+              <div><span class="seat" id="to-seat"></span><b id="to-number"></b></div>
+            </div>
+          </div>
           <ol class="events" id="events"></ol>
           <div class="sheet" id="sheet">
             <div class="row">
@@ -160,13 +207,20 @@
             <div id="bars" class="bars"></div>
           </div>
           <button id="story" class="action">
-            <svg><use href="#restart" /></svg><span id="story-name">Replay handoff</span>
+            <svg><use id="story-icon" href="#restart" /></svg><span id="story-name">Replay handoff</span>
           </button>
         </section>
       </div>
       <footer class="foot row between">
-        <span id="note" role="status"></span
-        ><button id="explain">
+        <span id="note" role="status"></span>
+        <a
+          class="repo-url"
+          href="https://github.com/agent-substrate/substrate"
+          target="_blank"
+          rel="noopener noreferrer"
+          >github.com/agent-substrate/substrate ↗</a
+        >
+        <button id="explain">
           <svg><use href="#info" /></svg>How it works
         </button>
       </footer>
@@ -184,7 +238,6 @@
           placeholder="Find a name or agent number"
           aria-label="Find an agent"
           autocomplete="off"
-          autofocus
         />
       </form>
       <div class="roster" id="roster"></div>
@@ -206,6 +259,12 @@
         Each person has an agent with its own session and files. Only an active agent needs a worker. When it
         suspends, another agent can use the same worker.
       </p>
+      <h3>Try it</h3>
+      <p>
+        Click a colored actor to send it to a free worker. Click its worker to save the file and suspend the
+        actor. Run it again to see the file move with it. If all workers are busy, the next actor waits in the
+        queue.
+      </p>
       <h3>Replay</h3>
       <p>
         The 100 names are simulated users. The worker assignments and times come from an Antigravity SDK run
@@ -217,10 +276,10 @@
       </p>
       <h3>Live</h3>
       <p>
-        When no run is connected, the preview simulates 20 agents on five workers in your browser. Its times
-        and assignments are illustrative. Start a separate run from your terminal for real events. The default
-        uses kind and scripted model replies. The SDK really reads and writes files. The live demo forces a
-        worker change, so its numbers are not a benchmark.
+        Try it simulates 20 agents on five workers in your browser. Its times and assignments are
+        illustrative. Start a separate run from your terminal for real events. The default uses kind and
+        scripted model replies. The SDK really reads and writes files. The live demo forces a worker change,
+        so its numbers are not a benchmark.
       </p>
     </dialog>
     <noscript>This viewer needs JavaScript. All replay data is local.</noscript>

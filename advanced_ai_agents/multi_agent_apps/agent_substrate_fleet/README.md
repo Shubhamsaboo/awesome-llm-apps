@@ -6,7 +6,9 @@ Sofia asks her agent to clean a signup list. The agent saves the CSV and goes to
 
 [Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent a sandbox called an *actor*. An idle actor can suspend, leaving a snapshot of its memory and files. Another actor can use the worker Pod in the meantime.
 
-**Try the recorded run first.** It needs Python 3.11+ and a browser. No package install, API key, Docker or cloud account.
+**Try it in your browser.** The hands-on simulation and recorded replay need only Python 3.11+ and a browser. No package install, API key, Docker or cloud account.
+
+[View Agent Substrate on GitHub](https://github.com/agent-substrate/substrate)
 
 ```bash
 # From the root of this checkout:
@@ -14,7 +16,13 @@ cd advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
 python3 app.py
 ```
 
-Open **http://127.0.0.1:8174/** and click **Replay handoff**. Watch worker 11 change hands, then look for Sofia on 16. Click a timestamp to jump to that event. Select **All agents** to follow another session, or restart the timeline to see the full run.
+Open **http://127.0.0.1:8174/**. The top grid shows the actors. The numbered sockets below are the workers.
+
+1. Click **Sofia**. Her green actor moves to worker 01.
+2. Click **worker 01** to save the file and suspend Sofia. The socket reads **Free**.
+3. Click **Daniel**, then **Sofia**. Daniel takes 01 and Sofia resumes on 02 with the same file.
+
+Choose **Show me how** to watch these steps. Fill all five workers and click another actor to see it queue. **Play all 20** plays the four simulated batches and two follow-ups.
 
 <br clear="all">
 
@@ -28,11 +36,11 @@ The [sample](static/sample.json) contains relative event times from one run on G
 - All **110 turns** finished. Eight of the ten follow-ups ran on a different worker.
 - **0.44 s** was the median time from dispatch to task acceptance. It excludes queueing and model inference. For example, Sofia's follow-up waited 3.68 s in the app queue before its 0.41 s wake.
 
-The bars under the workers show occupancy. The viewer starts paused at Sofia's result, 56 seconds into the run. The counters follow the playhead; the median covers the full recording.
+Select **Replay 100** to see the recorded result. Click **Replay handoff** to follow Sofia from worker 11 to worker 16. The bars under the workers show occupancy. The counters follow the playhead; the median covers the full recording.
 
 ## Run it yourself
 
-Open **http://127.0.0.1:8174/#live** to try the controls. Without a local run, **Live** shows a labeled simulation of 20 agents on five workers. Select any agent or worker and press **Replay handoff** for agent 001 or 011. The preview uses illustrative timings, not measured results.
+Open **http://127.0.0.1:8174/#live** to follow a local cluster. Until a driver connects, **Live** shows the hands-on simulation. Simulation timings and assignments are illustrative.
 
 For real events, follow the [live setup guide](live/README.md) in another terminal. The browser never provisions resources. The driver writes a local, untracked event file. The viewer switches to it automatically.
 

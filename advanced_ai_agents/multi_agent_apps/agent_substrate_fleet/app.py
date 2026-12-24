@@ -13,6 +13,7 @@ ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/style.css": ("style.css", "text/css"),
     "/app.mjs": ("app.mjs", "text/javascript"),
+    "/flow.mjs": ("flow.mjs", "text/javascript"),
     "/replay.mjs": ("replay.mjs", "text/javascript"),
     "/sample.json": ("sample.json", "application/json"),
     "/handoff.vtt": ("handoff.vtt", "text/vtt"),

@@ -14,20 +14,42 @@ export function snapshot(run, time) {
 
 // An illustration of the default local schedule, never a measured run.
 export function previewRun() {
-  const agents = Array.from({ length: 20 }, (_, i) => `Agent ${String(i + 1).padStart(3, "0")}`);
+  const agents = [
+    "Sofia",
+    "Leo",
+    "Ella",
+    "Ruby",
+    "Max",
+    "Daniel",
+    "Ava",
+    "Tom",
+    "Nina",
+    "Sam",
+    "Ivy",
+    "Ben",
+    "Maya",
+    "Kai",
+    "Grace",
+    "Jo",
+    "Alex",
+    "Finn",
+    "Tara",
+    "Lucy",
+  ];
   const turns = [];
   function add(agent, worker, batch, turn) {
     const start = batch * 10;
+    const offset = turn === 1 ? ((agent - 1) % 5) * 0.45 : agent === 1 ? 0 : 1;
     turns.push({
       agent,
       worker,
       turn,
       start,
       file: "signup_clean.csv",
-      assigned: start + 1,
+      assigned: start + 1 + offset,
       tool: start + 5,
-      end: start + 8,
-      released: start + 9,
+      end: start + 7 + offset,
+      released: start + 8 + offset,
       ...(turn === 2 ? { counts: [1, 3, 2, 1, 4] } : {}),
     });
   }
@@ -36,6 +58,45 @@ export function previewRun() {
   add(1, 4, 4, 2);
   add(11, 5, 4, 2);
   return { agents, workers: 5, turns, elapsed: 50, status: "complete", model: "simulation" };
+}
+
+// The hands-on board is independent of the measured trace and live events.
+// Reuse the newly freed slot first, but prefer a different worker on resume.
+export class Practice {
+  slots = Array(5).fill(null);
+  queue = [];
+  saved = new Map();
+  turns = 0;
+  moved = 0;
+  available = 0;
+
+  target(agent) {
+    const previous = this.saved.get(agent);
+    if (!this.slots[this.available] && this.available !== previous) return this.available;
+    const other = this.slots.findIndex((id, i) => !id && i !== previous);
+    return other < 0 ? this.slots.indexOf(null) : other;
+  }
+
+  send(agent) {
+    if (this.slots.includes(agent) || this.queue.includes(agent)) return;
+    const index = this.target(agent);
+    if (index < 0) {
+      this.queue.push(agent);
+      return;
+    }
+    if (this.saved.has(agent) && this.saved.get(agent) !== index) this.moved++;
+    this.slots[index] = agent;
+  }
+
+  release(index) {
+    const agent = this.slots[index];
+    if (!agent) return;
+    this.saved.set(agent, index);
+    this.slots[index] = null;
+    this.available = index;
+    this.turns++;
+    if (this.queue.length) this.send(this.queue.shift());
+  }
 }
 
 export function metrics(run, time = run.elapsed) {

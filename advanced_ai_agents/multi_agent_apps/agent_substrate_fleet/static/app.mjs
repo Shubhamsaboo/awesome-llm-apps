@@ -1,4 +1,5 @@
-import { clock, metrics, phase, previewRun, snapshot, validRun } from "./replay.mjs";
+import { clock, metrics, phase, Practice, previewRun, snapshot, validRun } from "./replay.mjs";
+import { buildFlow, paintFlow, shade } from "./flow.mjs";
 
 const preview = previewRun();
 
@@ -25,21 +26,12 @@ async function read(path) {
   if (!response.ok) throw Error("Cannot read recording");
   return response.json();
 }
-const palette = [
-  "porcelain",
-  "ice",
-  "porcelain",
-  "peach",
-  "ice",
-  "orchid",
-  "honey",
-  "porcelain",
-  "cobalt",
-  "porcelain",
-  "ice",
-  "porcelain",
-  "peach",
-];
+let practice, suggested, sourceMode, tour;
+function stopTour() {
+  window.clearTimeout(tour);
+  tour = null;
+  $("tour").lastElementChild.textContent = "Show me how";
+}
 let sample,
   run,
   live = false,
@@ -52,17 +44,9 @@ let sample,
 let history = [],
   stages = [],
   lastOutput = "",
-  lastSlot = [],
   lastData = "",
   generation = 0;
-const color = (n) =>
-  n === (live ? 1 : 2)
-    ? "jade"
-    : n === (live ? 3 : 31)
-      ? "orchid"
-      : n === 85
-        ? "honey"
-        : palette[(n * 11 + 14) % 13];
+const color = (n) => shade(n, run.agents[n - 1]);
 function puck(id) {
   const image = element("img", undefined, "puck");
   image.src = `${color(id)}.webp`;
@@ -70,42 +54,33 @@ function puck(id) {
   return image;
 }
 function buildDeck() {
-  lastSlot = [];
-  $("deck").classList.toggle("pair", run.workers === 2);
-  $("batches").hidden = run.workers !== 5;
-  $("deck").classList.toggle("single-row", !$("batches").hidden);
-  if (!$("batches").hidden) {
-    $("agents").replaceChildren(
-      ...run.agents.map((name, i) => {
-        const button = element("button");
-        button.append(puck(i + 1), element("span", pad(i + 1)));
-        button.onclick = () => select(i + 1, true);
-        return button;
-      }),
-    );
-  }
-  $("deck").replaceChildren(
-    ...Array.from({ length: run.workers }, (_, i) => {
-      const slot = element("button", undefined, "slot");
-      slot.append(
-        element("small", pad(i + 1)),
-        element("span", undefined, "seat"),
-        element("span", undefined, "name"),
-      );
-      slot.addEventListener("click", () => {
-        if (lastSlot[i]) select(lastSlot[i]);
-      });
-      return slot;
-    }),
+  buildFlow(
+    run,
+    puck,
+    (id) => {
+      if (practice) {
+        practice.send(id);
+        select(id);
+      } else select(id, true);
+    },
+    (index, id) => {
+      if (!id) return;
+      if (practice) practice.release(index);
+      select(id);
+    },
   );
 }
 function select(id, jump = false) {
   selected = id;
-  history = run.turns.filter((turn) => turn.agent === id).sort((a, b) => a.turn - b.turn);
-  const [first, second] = history;
   label("name", run.agents[id - 1]);
-  label("agent-label", live ? "Antigravity SDK" : `Agent ${String(id).padStart(3, "0")}`);
+  label("agent-label", `Actor ${String(id).padStart(3, "0")} · Antigravity SDK`);
   $("avatar").src = `${color(id)}.webp`;
+  if (practice) {
+    teach();
+    return;
+  }
+  history = run.turns.filter((t) => t.agent === id).sort((a, b) => a.turn - b.turn);
+  const [first, second] = history;
   stages = [];
   const add = (at, description) => {
     if (Number.isFinite(at)) stages.push({ at, description });
@@ -166,6 +141,9 @@ function output() {
     result: "How many signups per day?",
   };
   label("output", text[state]);
+  showCounts(done);
+}
+function showCounts(done) {
   $("bars").hidden = !done;
   $("sheet").classList.toggle("empty", !done);
   if (done) {
@@ -180,52 +158,137 @@ function output() {
     );
   }
 }
+function positions(ids, waiting, animate) {
+  const busy = ids.filter(Boolean).length;
+  label("occupied", `${busy}/${run.workers}`);
+  label("busy", `${busy} busy · ${run.workers - busy} free`);
+  $("light").classList.toggle("on", !!busy);
+  paintFlow(run, ids, waiting, selected, puck, animate, !!practice);
+}
+function teach() {
+  const { slots, saved, queue } = practice;
+  const name = run.agents[selected - 1];
+  const slot = slots.indexOf(selected);
+  const previous = saved.get(selected);
+  const target = practice.target(selected);
+  const resumed = slot >= 0 && previous != null;
+  const swapped = resumed && previous !== slot;
+  const queued = queue.includes(selected);
+  const full = target < 0;
+  const other = previous != null && slots[previous];
+  label("completed", String(practice.turns));
+  label("summary", String(practice.moved));
+  label("file", previous != null || slot >= 0 ? "signup_clean.csv" : "Actor workspace");
+  label(
+    "output",
+    resumed
+      ? "Same session, same CSV. Signups by day:"
+      : previous != null
+        ? "The CSV is saved with the actor, even when it has no worker."
+        : slot >= 0
+          ? `${name} is saving the signup list. The file belongs to ${name}, not the worker.`
+          : "Each actor keeps its own files and conversation. A worker runs just one actor at a time.",
+  );
+  showCounts(resumed && [1, 3, 2, 1, 4]);
+  let title, detail, route, action;
+  let illustrated = selected;
+  if (slot >= 0) {
+    route = `${name} → Worker ${pad(slot + 1)}`;
+    title = swapped
+      ? `Back on worker ${pad(slot + 1)}`
+      : resumed
+        ? "Conversation restored"
+        : `Worker ${pad(slot + 1)} is running ${name}`;
+    detail = swapped
+      ? `${name} last ran on worker ${pad(previous + 1)}. The new worker reopened the same file.`
+      : `Click worker ${pad(slot + 1)} to suspend ${name}. Another actor can use the worker while ${name} keeps the file.`;
+    action = `Suspend ${name} · free W${pad(slot + 1)}`;
+    suggested = () => {
+      practice.release(slot);
+      select(selected);
+    };
+  } else if (queued) {
+    route = `${name} is queued`;
+    title = "All five workers are busy";
+    detail = `Click any occupied worker to free it. ${run.agents[queue[0] - 1]} is next in line.`;
+    action = "Free worker 01";
+    suggested = () => {
+      const next = queue[0];
+      practice.release(0);
+      select(next);
+    };
+  } else if (
+    previous != null &&
+    practice.available === previous &&
+    slots.every((id) => !id) &&
+    saved.size === 1
+  ) {
+    const replacement = selected === 6 ? 2 : 6;
+    illustrated = replacement;
+    const guest = run.agents[replacement - 1];
+    route = `${name} suspended · W${pad(previous + 1)} is free`;
+    title = "Let someone else use it";
+    detail = `Put ${guest} on ${name}’s old worker. Then bring ${name} back on another worker.`;
+    action = `Run ${guest} on W${pad(previous + 1)}`;
+    suggested = () => {
+      practice.send(replacement);
+      select(selected);
+    };
+  } else {
+    route = full ? `All workers busy · Queue ${name}` : `${name} → Free worker ${pad(target + 1)}`;
+    title = previous != null ? `Resume ${name}` : "Click a colored actor";
+    detail = full
+      ? "All workers are occupied. The next actor you click will wait for a free worker."
+      : previous != null
+        ? `${other ? run.agents[other - 1] + " took worker " + pad(previous + 1) + ". " : ""}Click ${name} to restore the session on worker ${pad(target + 1)}.`
+        : `Click ${name} in the top grid. Watch the actor move into the free slot on worker ${pad(target + 1)}.`;
+    action = full ? `Queue ${name}` : `${previous != null ? "Resume" : "Run"} ${name} on W${pad(target + 1)}`;
+    suggested = () => {
+      practice.send(selected);
+      select(selected);
+    };
+  }
+  label("guide-title", title);
+  label("guide-text", detail);
+  label("route", route);
+  if (sourceMode === "try")
+    label(
+      "caption",
+      `Interactive simulation · ${practice.turns || slots.some(Boolean) ? "Click an actor to run it, or its worker to suspend it" : "Click an actor to start"}`,
+    );
+  const destination = slot >= 0 ? slot : practice.target(illustrated);
+  $("from-actor").src = `${color(illustrated)}.webp`;
+  label("from-name", run.agents[illustrated - 1]);
+  label("to-number", destination >= 0 ? `Worker ${pad(destination + 1)}` : "Queued");
+  $("to-seat").replaceChildren(...(slot >= 0 ? [puck(selected)] : []));
+  label("direction", queued ? "…" : "→");
+  label("story-name", action);
+  $("story").disabled = false;
+  positions([...slots], queue, true);
+}
 function draw() {
-  if (!run) return;
+  if (!run || practice) return;
   const frame = snapshot(run, time);
   const total = live ? run.agents.length + Math.ceil(run.agents.length / 10) : run.turns.length;
-  if (!$("batches").hidden) {
-    const saved = new Set(run.turns.filter((t) => t.turn === 1 && t.end <= time).map((t) => t.agent));
-    label("batch-count", `${saved.size}/${run.agents.length} saved`);
-    Array.from($("agents").children).forEach((button, i) => {
-      const slot = frame.slots.findIndex((t) => t?.agent === i + 1);
-      const state = slot >= 0 ? "active" : saved.has(i + 1) ? "saved" : "pending";
-      button.dataset.state = state;
-      button.title = `${run.agents[i]} · ${slot >= 0 ? `Worker ${pad(slot + 1)}` : state}`;
-      button.setAttribute("aria-label", button.title);
-      button.setAttribute("aria-pressed", String(selected === i + 1));
-    });
-  }
   if (live) label("summary", String(metrics(run, time).moved));
   label("completed", `${frame.done}/${total}`);
-  label("occupied", `${frame.busy}/${run.workers}`);
+  const ids = frame.slots.map((t) => t?.agent ?? null);
+  const queued = run.turns.filter((t) => t.queued <= time && t.start > time).map((t) => t.agent);
+  const slot = ids.indexOf(selected),
+    name = run.agents[selected - 1];
   label(
-    "busy",
-    frame.queued
-      ? `${frame.queued} queued`
-      : frame.busy === run.workers
-        ? "At capacity"
-        : `${run.workers - frame.busy} free`,
+    "route",
+    slot >= 0
+      ? `${name} → Worker ${pad(slot + 1)}`
+      : queued.includes(selected)
+        ? `${name} is queued`
+        : phase(history, time) === "failed"
+          ? `${name} · turn failed`
+          : history[0]?.released <= time
+            ? `${name} suspended · file saved`
+            : "Actors move to free workers ↓",
   );
-  $("light").classList.toggle("on", !!frame.busy);
-  for (const [index, turn] of frame.slots.entries()) {
-    const slot = $("deck").children[index];
-    const id = turn?.agent ?? 0;
-    if (lastSlot[index] !== id) {
-      const name = id ? run.agents[id - 1] : "Free";
-      slot.children[1].replaceChildren();
-      if (id) {
-        const img = puck(id);
-        img.classList.add("insert");
-        slot.children[1].append(img);
-      }
-      slot.children[2].textContent = name;
-      slot.setAttribute("aria-label", `Worker ${index + 1}: ${name}`);
-      slot.disabled = !id;
-      lastSlot[index] = id;
-    }
-    slot.setAttribute("aria-pressed", String(id === selected));
-  }
+  positions(ids, queued, playing || following);
   const current = stages.filter((event) => event.at <= time).length - 1;
   Array.from($("events").children).forEach((row, i) => {
     row.firstChild.classList.toggle("past", i <= current);
@@ -276,6 +339,11 @@ function seek(seconds) {
   draw();
 }
 function toggle() {
+  if (practice) {
+    stopTour();
+    suggested();
+    return;
+  }
   if (!run || !run.elapsed) return;
   if (following) {
     seek(time);
@@ -296,22 +364,34 @@ function tick(now) {
   }
   requestAnimationFrame(tick);
 }
-function load(data, fresh) {
+function load(data, fresh, handsOn = false) {
+  if (fresh) stopTour();
   if (!validRun(data)) throw Error("Invalid event data");
   run = data;
+  practice = handsOn ? new Practice() : null;
+  $("guide").hidden = !handsOn;
+  $("events").hidden = handsOn;
+  $("practice-tools").hidden = !handsOn;
+  $("transport").hidden = handsOn;
+  $("story-icon").setAttribute("href", handsOn ? "#play" : "#restart");
+  $("story-icon").parentElement.classList.toggle("solid", handsOn);
   $("bench").hidden = false;
-  $("connect").hidden = !live;
+  $("connect").hidden = sourceMode !== "live";
   $("metrics").hidden = false;
   label("headline", `${run.agents.length} agents.`);
   label("capacity", `${run.workers} workers.`);
   if (!live) label("summary", `${metrics(run).median.toFixed(2)} s`);
   label("metric-label", live ? "Handoffs" : "Run median wake");
   $("metric-label").title = live
-    ? "Completed follow-ups on a different worker"
+    ? "Actors that resumed on a different worker"
     : "All 110 turns: dispatch to acceptance, excluding queue and inference.";
   const source =
     run === preview
-      ? "Simulated preview · No live run connected"
+      ? sourceMode === "live"
+        ? "Simulated demo · Waiting for your live run"
+        : handsOn
+          ? "Hands-on simulation · Click an actor to start"
+          : "Simulated run · Four batches and two follow-ups"
       : live
         ? `Live mode · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
         : "Antigravity SDK + Gemini · Recorded on GKE";
@@ -320,7 +400,9 @@ function load(data, fresh) {
   label(
     "note",
     run === preview
-      ? "Try an agent or press Play. The preview switches to your live run when it starts."
+      ? handsOn
+        ? "Click an actor to run it. Click its worker to release it."
+        : "Select Try it to place actors yourself."
       : live
         ? run.status === "failed"
           ? "Run stopped. See the driver output in your terminal."
@@ -332,12 +414,11 @@ function load(data, fresh) {
   if (fresh) {
     if ($("people").open) $("people").close();
     transport(false);
-    selected = run === preview ? 11 : live ? 1 : 2;
+    selected = live ? 1 : 2;
     following = live && run !== preview;
-    // Start with all five preview workers occupied so every slot is clickable.
     time =
       run === preview
-        ? 24
+        ? 0
         : live
           ? run.elapsed
           : run.turns.find((t) => t.agent === selected && t.turn === 2).end;
@@ -360,14 +441,18 @@ async function liveFeed(version) {
     if (version !== generation) return;
     const key = JSON.stringify(data);
     if (key !== lastData) {
-      if (data === null) load(preview, true);
-      else load(data, !run || run === preview || run.elapsed > data.elapsed || run.workers !== data.workers);
+      if (data === null) load(preview, true, true);
+      else
+        load(
+          data,
+          !lastData || !run || run === preview || run.elapsed > data.elapsed || run.workers !== data.workers,
+        );
       lastData = key;
     }
   } catch {
     if (version === generation) {
       if (lastData !== "error") {
-        load(preview, true);
+        load(preview, true, true);
         label("caption", "Simulated preview · Cannot read the live run");
         lastData = "error";
       }
@@ -376,23 +461,59 @@ async function liveFeed(version) {
     if (version === generation) setTimeout(() => liveFeed(version), 850);
   }
 }
-function mode(useLive) {
+function mode(source) {
   generation++;
-  live = useLive;
+  sourceMode = source;
+  live = source !== "replay";
   lastData = "";
   transport(false);
   following = false;
-  $("sample").setAttribute("aria-pressed", String(!live));
-  $("live").setAttribute("aria-pressed", String(live));
-  if (live) liveFeed(generation);
+  $("try").setAttribute("aria-pressed", String(source === "try"));
+  $("sample").setAttribute("aria-pressed", String(source === "replay"));
+  $("live").setAttribute("aria-pressed", String(source === "live"));
+  if (source === "live") liveFeed(generation);
+  else if (source === "try") load(preview, true, true);
   else if (sample) load(sample, true);
 }
+$("clear").onclick = () => load(preview, true, true);
+// Demonstrate the same four actions that the reader can perform by hand.
+$("tour").onclick = () => {
+  if (tour) {
+    stopTour();
+    return;
+  }
+  load(preview, true, true);
+  $("tour").lastElementChild.textContent = "Stop tour";
+  let remaining = 4;
+  function advance() {
+    suggested();
+    if (--remaining) tour = window.setTimeout(advance, 2300);
+    else stopTour();
+  }
+  advance();
+};
+document.addEventListener(
+  "click",
+  (event) => {
+    if (tour && !$("tour").contains(event.target)) stopTour();
+  },
+  true,
+);
+$("watch").onclick = () => {
+  load(preview, true);
+  $("speed").value = "2";
+  toggle();
+};
 $("toggle").onclick = toggle;
 $("reset").onclick = () => seek(0);
 $("seek").oninput = (event) => seek(Number(event.target.value));
 $("story").onclick = () => {
+  if (practice) {
+    suggested();
+    return;
+  }
   const [first, second] = history;
-  seek(Math.max(0, (first.tool ?? first.assigned) - 1));
+  seek(Math.max(0, first.assigned - 1));
   stopAt = second?.end ?? first.end ?? run.elapsed;
   transport(true);
 };
@@ -404,14 +525,19 @@ $("follow").onclick = () => {
 };
 $("prev").onclick = () => select(((selected - 2 + run.agents.length) % run.agents.length) + 1, true);
 $("next").onclick = () => select((selected % run.agents.length) + 1, true);
-$("live").onclick = () => {
-  window.location.hash = "live";
-};
-$("sample").onclick = () => {
-  window.location.hash = "replay";
-};
+function fromURL() {
+  const source = window.location.hash.slice(1);
+  mode(["try", "live", "replay"].includes(source) ? source : "try");
+}
+function switchTo(source) {
+  if (window.location.hash === "#" + source) mode(source);
+  else window.location.hash = source;
+}
+$("try").onclick = () => switchTo("try");
+$("live").onclick = () => switchTo("live");
+$("sample").onclick = () => switchTo("replay");
 $("connect").onclick = () => $("setup").showModal();
-window.addEventListener("hashchange", () => mode(window.location.hash === "#live"));
+window.addEventListener("hashchange", fromURL);
 function roster() {
   const term = $("search").value.trim().toLowerCase();
   const buttons = [];
@@ -493,7 +619,7 @@ document.addEventListener("keydown", (event) => {
 });
 try {
   sample = await read("sample.json");
-  mode(window.location.hash === "#live");
+  fromURL();
   requestAnimationFrame(tick);
 } catch {
   label("note", "The recording could not be loaded. Start the dashboard with python3 app.py.");
