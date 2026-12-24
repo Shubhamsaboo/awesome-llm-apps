@@ -1,0 +1,14 @@
+[project]
+name = "wireseal-verified-free-router-agent"
+version = "0.1.0"
+description = "Zero-cost verified AI router & remote MCP discovery client powered by Wireseal with Ed25519 receipts"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "wireseal>=2.0.0",
+]
+
+[project.optional-dependencies]
+verify = [
+    "cryptography>=42.0.0",
+]

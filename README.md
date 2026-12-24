@@ -192,6 +192,7 @@ streamlit run travel_agent.py
 *   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - Find breaking changes before upgrading your dependencies.
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Route tasks to specialized agents connected to different MCP servers.
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling to remote MCP servers.
+*   [🛡️ Wireseal Verified Free Router & MCP Agent](mcp_ai_agents/wireseal_verified_free_router_agent/) - Zero-cost multi-provider AI routing with `:redact`, `:zdr`, Streamable HTTP MCP discovery, and offline Ed25519 receipt verification.
 *   [♾️ Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Control a real browser with natural language.
 
 ### 📀 RAG (Retrieval Augmented Generation)
