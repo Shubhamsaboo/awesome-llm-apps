@@ -1150,56 +1150,6 @@ select {
 #local:hover {
   background: #f8fbf5;
 }
-#setup {
-  width: min(780px, 94%);
-  padding-top: 0;
-  scrollbar-gutter: stable;
-}
-#setup .dialog-head {
-  position: sticky;
-  top: 0;
-  background: #fffefb;
-  border-bottom: 1px solid var(--rule);
-  padding: 21px 0 16px;
-  z-index: 1;
-}
-#setup h2 {
-  margin-top: 5px;
-}
-#steps {
-  font-size: 15px;
-  line-height: 1.58;
-}
-#steps h3 {
-  margin-top: 24px;
-  font-size: 20px;
-  letter-spacing: -0.025em;
-}
-#steps code {
-  font: 0.9em var(--mono);
-  background: #edf1e9;
-  padding: 2px 4px;
-  border-radius: 4px;
-  overflow-wrap: anywhere;
-}
-#steps pre {
-  padding: 16px;
-  background: #18392d;
-  color: white;
-  border-radius: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: 13px/1.6 var(--mono);
-}
-#steps a {
-  color: var(--green);
-}
-#steps ul {
-  padding-left: 21px;
-}
-#steps strong {
-  color: var(--ink);
-}
 @media (max-width: 670px) {
   #local {
     padding: 7px 10px;
@@ -1208,10 +1158,6 @@ select {
   }
   #local svg {
     display: none;
-  }
-  #steps pre {
-    font-size: 12px;
-    padding: 11px;
   }
   .foot .repo-url {
     width: 100%;

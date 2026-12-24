@@ -361,64 +361,6 @@ $("browse").onclick = () => {
 };
 $("explain").onclick = () => $("about").showModal();
 
-// The guide is the checkout's live/README.md, not a separate copy of the commands.
-async function readGuide() {
-  const response = await fetch("live/README.md");
-  if (!response.ok) throw Error("Cannot load the local guide");
-  return response.text();
-}
-function guideParagraph(block) {
-  const paragraph = element("p");
-  // Render the guide's inline code, emphasis and HTTPS references as text nodes.
-  for (const part of block.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g)) {
-    const link = part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-    if (part.startsWith("`")) paragraph.append(element("code", part.slice(1, -1)));
-    else if (part.startsWith("**"))
-      paragraph.append(element("strong", part.slice(2, -2).replaceAll("`", "")));
-    else if (link && link[2].startsWith("https://")) {
-      const anchor = element("a", link[1]);
-      anchor.href = link[2];
-      anchor.target = "_blank";
-      anchor.rel = "noopener noreferrer";
-      paragraph.append(anchor);
-    } else paragraph.append(link ? link[1].replaceAll("`", "") : part);
-  }
-  return paragraph;
-}
-function showGuide(markdown) {
-  const body = $("steps");
-  body.replaceChildren();
-  for (const block of markdown.trim().split(/\r?\n\r?\n/)) {
-    if (block.startsWith("# ")) continue;
-    if (block.startsWith("## ")) body.append(element("h3", block.slice(3)));
-    else if (block.startsWith("```")) body.append(element("pre", block.split("\n").slice(1, -1).join("\n")));
-    else if (block.startsWith("- ")) {
-      const list = element("ul");
-      for (const row of block.slice(2).split("\n- ")) {
-        const item = element("li");
-        item.append(guideParagraph(row));
-        list.append(item);
-      }
-      body.append(list);
-    } else body.append(guideParagraph(block));
-  }
-}
-let pausedForGuide = false;
-$("local").onclick = async (event) => {
-  event.preventDefault();
-  pausedForGuide = playing && !live;
-  if (pausedForGuide) transport(false);
-  $("setup").showModal();
-  $("setup").scrollTop = 0;
-  try {
-    showGuide(await readGuide());
-  } catch {
-    label("steps", "Open live/README.md in your Awesome LLM Apps checkout for the kind setup steps.");
-  }
-};
-$("setup").onclose = () => {
-  if (pausedForGuide && !live) transport(true);
-};
 $("film").onclick = async () => {
   if (playing && !following) transport(false);
   const full = await read("config.json")

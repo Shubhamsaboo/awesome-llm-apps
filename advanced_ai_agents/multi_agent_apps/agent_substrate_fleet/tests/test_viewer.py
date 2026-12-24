@@ -36,16 +36,25 @@ class ViewerTest(unittest.TestCase):
         with patch.object(app, "LIVE", app.ROOT / "missing-run.json"):
             self.assertEqual(self.get("/live.json"), (200, b"null"))
 
-    def test_run_locally_uses_the_checked_out_guide(self):
-        self.assertEqual(
-            self.get("/live/README.md"),
-            (200, (app.ROOT / "live" / "README.md").read_bytes()),
+    def test_run_locally_opens_the_github_guide_in_a_new_tab(self):
+        self.assertRegex(
+            self.get("/")[1],
+            rb'<a\s+id="local"\s+href="https://github\.com/Shubhamsaboo/awesome-llm-apps/'
+            rb"blob/main/advanced_ai_agents/multi_agent_apps/agent_substrate_fleet/"
+            rb'live/README\.md"\s+target="_blank"\s+rel="noopener noreferrer"',
         )
-        self.assertEqual(self.get("/live/.env.example")[0], 404)
 
     def test_no_cloud_or_filesystem_controls(self):
         self.assertEqual(self.get("/", Host="other.example")[0], 403)
-        for path in ("/.env", "/app.py", "/live/run.py", "/film.mp4", "/deploy"):
+        for path in (
+            "/.env",
+            "/app.py",
+            "/live/.env.example",
+            "/live/README.md",
+            "/live/run.py",
+            "/film.mp4",
+            "/deploy",
+        ):
             self.assertEqual(self.get(path)[0], 404)
 
 

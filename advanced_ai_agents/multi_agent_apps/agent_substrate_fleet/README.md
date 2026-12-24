@@ -6,7 +6,7 @@ Sofia asks her agent to clean a signup list. The agent saves the CSV and goes to
 
 [Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent a sandbox called an *actor*. An idle actor can suspend, leaving a snapshot of its memory and files. Another actor can use the worker Pod in the meantime.
 
-**Watch the recording.** You only need Python 3.11+ and a browser. No package install, API key, Docker or cloud account.
+**Explore the recording.** The 24-second film shows the handoff. Replay lets you pause the original run and follow any agent. You only need Python 3.11+ and a browser.
 
 [Run locally on kind](live/README.md) · [View Agent Substrate on GitHub](https://github.com/agent-substrate/substrate)
 
@@ -34,19 +34,19 @@ Click **Replay handoff** to follow Sofia from worker 11 to worker 16. The bars u
 
 ## Run it yourself
 
-Select **Run locally** in the viewer to open the [kind guide](live/README.md) from this checkout. Run the commands in a separate terminal. The browser never provisions resources.
+**Run locally** opens the [kind guide](live/README.md) on GitHub. Check the Linux and memory requirements first. From the example directory:
 
-The viewer switches to **Live** when the driver starts writing local events. **Replay** returns to the recorded GKE run. A previous run remains available under **Last run** but never replaces the recording on startup.
+```bash
+./demo up     # Create a dedicated local cluster.
+./demo run    # Open the printed URL. Press Ctrl+C when done.
+./demo down   # Review and confirm removal of the demo cluster and registry.
+```
 
-| Mode | What runs | Cost |
-| --- | --- | --- |
-| Replay | Bundled recording, no network calls outside localhost | No cloud or model use |
-| Live on kind (default live setup) | 20 SDK agents share five gVisor workers in four batches, then two agents resume on different workers. Model replies are scripted. | Local compute only. The workers request 12.5 GiB. Leave room for cluster components. |
-| Optional live variants | `--small` runs 3 agents on 2 workers (5 GiB). `--fleet` scales to 100 agents on 20 workers. `--gemini` uses a real model. An existing GKE cluster can replace kind. | Gemini and GKE are billed separately when selected. The larger run needs 50 GiB for workers alone. |
+By default, 20 SDK agents share five gVisor workers. Model replies are scripted. No cloud account or model key is required. The [other options](live/advanced.md) include a smaller run, 100 agents, Gemini and GKE.
+
+The viewer switches to **Live** when a new run starts. Select **Replay** for the recording or **Last run** for your results. The browser never provisions resources.
 
 The live example deliberately moves each returning agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. The scripted responder reads the SDK tool output. This tests state recovery, not the original run's latency.
-
-To stop the viewer, press Ctrl+C. If you started a live run, follow [Clean up](live/README.md#clean-up) before leaving the cluster.
 
 ## Offline checks
 
