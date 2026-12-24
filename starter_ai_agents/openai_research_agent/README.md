@@ -24,17 +24,12 @@ cd awesome-llm-apps/starter_ai_agents/openai_research_agent
 2. Install the required dependencies:
 
 ```bash
-cd awesome-llm-apps/starter_ai_agents/openai_research_agent
 pip install -r requirements.txt
 ```
 
-3. Get your OpenAI API Key
+3. Copy `.env.example` to `.env` and set `OPENAI_API_KEY` from your [OpenAI API account](https://platform.openai.com/). Keep `.env` out of version control.
 
-- - Sign up for an [OpenAI account](https://platform.openai.com/) and obtain your API key.
-- Set your OPENAI_API_KEY environment variable.
-```bash
-export OPENAI_API_KEY='your-api-key-here'
-```
+   Optionally set `OPENAI_MODEL` to another Responses API model that supports web search, function calling and structured outputs. All three agents default to `gpt-6-luna` when the setting is unset or blank.
 
 4. Run the team of AI Agents
 ```bash
@@ -48,3 +43,6 @@ Then open your browser and navigate to the URL shown in the terminal (typically 
 - Click "Start Research" to begin the process
 - View the research process in real-time on the "Research Process" tab
 - Once complete, switch to the "Report" tab to view and download the generated report
+### Offline tests
+
+Run `python -m unittest -v test_model_config` from this directory. The tests start the Streamlit app without making API calls.
