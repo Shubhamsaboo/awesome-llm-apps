@@ -294,7 +294,7 @@ h1 i {
 .console-head .row {
   gap: 12px;
 }
-.light {
+#light {
   display: inline-block;
   width: 9px;
   height: 9px;
@@ -304,7 +304,7 @@ h1 i {
     inset 0 1px 2px #1f362f55,
     0 1px 1px white;
 }
-.light.on {
+#light.on {
   background: radial-gradient(circle at 40% 28%, #c2ff98, #00c86f 39%, #07905f 81%);
   box-shadow: 0 0 7px #00be6552;
 }
