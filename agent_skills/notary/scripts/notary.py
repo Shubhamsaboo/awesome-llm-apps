@@ -12,7 +12,7 @@ Receipt kinds (in .notary/turn.json, {"receipts": [...]}):
   cmd   {command, quote}    quote must be in the logged real output (.notary/log.jsonl) of that exact
                             command, and no file named in the command may have changed since (receipts expire)
   calc  {expr}              arithmetic over other receipt ids, e.g. "(r2 - r1) * 100"
-  user  {quote}             the user said it; checked against the transcript (--transcript, or the Stop
+  user  {quote}             the user said the number; checked against the transcript (--transcript, or the Stop
                             hook); without one it is reported as unchecked, never as ok
   na    {why}               value "N/A": not measured. Never write 0 for this.
 Standard library only. Hooks fail open: an exception never blocks the user.
@@ -27,15 +27,17 @@ FOOTER = re.compile(r"^\s*🧾\s*\d+/\d+ receipts check out(?:, \d+ unchecked)?(
 # ---------- numbers ----------
 
 STRIP = [
-    re.compile(r"```.*?```", re.S),                 # code blocks
-    re.compile(r"`[^`\n]*`"),                        # inline code
-    re.compile(r"\]\([^)]*\)"),                      # markdown link targets
     re.compile(r"https?://\S+"),                     # urls
     re.compile(r"\b[\w./\\-]+\.\w+:\d+(?:-\d+)?\b"),  # file.py:42
     re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"),  # dates
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b"),     # times
     re.compile(r"\bv?\d+\.\d+\.\d+[\w.-]*\b"),       # versions x.y.z
     re.compile(r"\bv\d+(?:\.\d+)?\b", re.I),         # v2, v0.1
+]
+STRIP_PROSE = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there
+    re.compile(r"```.*?```", re.S),                 # code blocks
+    re.compile(r"`[^`\n]*`"),                        # inline code
+    re.compile(r"\]\([^)]*\)"),                      # markdown link targets
     re.compile(r"^\s*(?:#+\s*)?\d+[.)]\s", re.M),    # list markers, numbered headings
     re.compile(r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+\b", re.I),
 ]
@@ -44,10 +46,11 @@ UNIT = r"(?:ms|min|s|h|GiB|MiB|KiB|TB|GB|MB|KB|x|k|K|M)"
 NUM = re.compile(r"(?<![\w.])([-+−]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[eE]([-+]?\d+))?(?:(\s?%)|(" + UNIT + r"))?(?:\s*/\s*(\d+)(?![\d.]))?(?![\w])")
 
 
-def numbers(text, strong_only=False):
-    """Claim-like numbers in prose: [(raw, value, is_pct, decimals)]."""
-    text = "\n".join(l for l in text.splitlines() if not FOOTER.match(l))
-    for rx in STRIP:
+def numbers(text, strong_only=False, quote=False):
+    """Claim-like numbers in prose, or the numbers in a quote: [(raw, value, is_pct, decimals)]."""
+    if not quote:
+        text = "\n".join(l for l in text.splitlines() if not FOOTER.match(l))
+    for rx in STRIP if quote else STRIP_PROSE + STRIP:
         text = rx.sub(" ", text)
     out = []
     for m in NUM.finditer(text):
@@ -59,7 +62,7 @@ def numbers(text, strong_only=False):
         v = float(whole.replace(",", "") + (frac or "") + (f"e{exp}" if exp else ""))
         if sign in "-−" and sign:
             v = -v
-        if 1900 <= v <= 2100 and not frac and not pct and not exp and not unit:
+        if 1900 <= v <= 2100 and not (quote or frac or pct or exp or unit or "," in whole):
             continue  # bare years
         # ponytail: integers 1-99 ("3 files", "step 2") are too often not claims; --all checks them too
         strong = bool(frac or exp or pct or unit or "," in whole or abs(v) >= 100 or v == 0)
@@ -149,13 +152,33 @@ def user_text(transcript):
     return norm(" ".join(chunks))
 
 
+def whole_quotes(quote, text):
+    """The quote as it stands in text, with the rest of a number it cuts: "errors: 12" is part of "errors: 120"."""
+    q, found = norm(quote), set()
+    tail = r"\d*(?:\.\d+)?(?:[eE][-+]?\d+)?(?:\s?%)?" if re.search(r"\d\.?$", q) else ""
+    for m in re.finditer(re.escape(q) + tail, text) if q else ():
+        head = re.search(r"\d+\.?\d*$", text[max(0, m.start() - 30):m.start()]) if re.match(r"\.?\d", q) else None
+        found.add((head.group() if head else "") + m.group())
+    return found
+
+
 def quote_supports(quote, value, raw):
     v, pct, dec = value
     if dec is None:  # fraction: numerator and denominator must both appear
         a, b = [x.strip().replace(",", "") for x in str(raw).split("/")]
         toks = re.findall(r"\d+", quote.replace(",", ""))
         return a.lstrip("+-") in toks and b in toks
-    return any(n[1] is not None and consistent(v, n[1], pct, dec) for n in numbers(quote))
+    # 0.847 may be written 84.7%, but 0.5% is not 50%
+    return any(n[1] is not None and consistent(v, n[1], pct and not n[2], dec) for n in numbers(quote, quote=True))
+
+
+def mismatch(r, val, text):
+    """Why the receipt's quote, as it stands in text, does not back its value; "" if it does."""
+    quotes = whole_quotes(r["quote"], text)
+    if any(quote_supports(q, val, r["value"]) for q in quotes):
+        return ""
+    cut = "" if norm(r["quote"]) in quotes else f"; the source reads {min(quotes, default='')!r}"
+    return f"{r['value']} is not a rounding of any number in the quote{cut}"
 
 
 def calc_names(expr):
@@ -201,20 +224,20 @@ def verify(receipts, d, transcript=None):
                 body = norm(open(p, encoding="utf-8", errors="replace").read())
                 if norm(r["quote"]) not in body:
                     res[rid] = (False, f"quote not in {r['path']} (changed, or never there)")
-                elif not quote_supports(r["quote"], val, r["value"]):
-                    res[rid] = (False, f"{r['value']} is not a rounding of any number in the quote")
                 else:
-                    res[rid] = (True, "")
+                    why = mismatch(r, val, body)
+                    res[rid] = (not why, why)
             elif kind == "cmd":
                 logs = logs if logs is not None else logged_outputs(d)
                 found = [row for row in logs if norm(r["quote"]) in row["output"]]
                 hits = [row for row in found if norm(row["command"]) == norm(r["command"])]
-                stale = changed_since(d, hits[-1]["command"], hits[-1]["ts"]) if hits else []
+                good = [row for row in hits if not mismatch(r, val, row["output"])]
+                stale = changed_since(d, good[-1]["command"], good[-1]["ts"]) if good else []
                 if not hits:
                     res[rid] = (False, "quote not found in any logged tool output" if not found else
                                 f"quote is only in the output of a different command: {found[-1]['command'][:80]}")
-                elif not quote_supports(r["quote"], val, r["value"]):
-                    res[rid] = (False, f"{r['value']} is not a rounding of any number in the quote")
+                elif not good:
+                    res[rid] = (False, mismatch(r, val, hits[-1]["output"]))
                 elif stale:
                     res[rid] = (False, f"expired: {', '.join(stale)} changed after this output was produced; re-run it")
                 else:
@@ -230,6 +253,8 @@ def verify(receipts, d, transcript=None):
                         raise ValueError(f"{name} is N/A; a calc on an unmeasured value is N/A too")
                     env[name] = pv[0]
                 got = safe_eval(r["expr"], env)
+                if not env:
+                    raise ValueError(f"no receipt id in {r['expr']!r}")
                 dec = val[2] if val[2] is not None else 6
                 ok = abs(got - val[0]) <= 0.5 * 10 ** -dec + 1e-9
                 res[rid] = (ok, "" if ok else f"{r['expr']} = {got:.6g}, not {r['value']}")
@@ -237,19 +262,27 @@ def verify(receipts, d, transcript=None):
                 utext = utext if utext is not None else user_text(transcript)
                 if utext is None:
                     res[rid] = (None, "unchecked: no transcript (pass --transcript; the Stop hook checks it)")
+                elif norm(r["quote"]) not in utext:
+                    res[rid] = (False, "quote not in any user message")
                 else:
-                    ok = norm(r["quote"]) in utext
-                    res[rid] = (ok, "" if ok else "quote not in any user message")
+                    why = mismatch(r, val, utext)
+                    res[rid] = (not why, why)
             else:
                 res[rid] = (False, f"unknown kind {kind!r}")
         except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError, SyntaxError) as e:
             res[rid] = (False, f"{type(e).__name__}: {e}")
-    # a receipt that relies on a failed receipt fails too
-    for r in receipts:
-        if r.get("kind") == "calc" and res.get(r.get("id"), (False,))[0]:
-            for name in calc_names(r["expr"]):
-                if res.get(name, (True,))[0] is False:
-                    res[r["id"]] = (False, f"depends on failed {name}")
+    # a calc is only as good as the receipts it relies on, in whatever order they are listed
+    todo = {r["id"]: calc_names(r["expr"]) for r in receipts if r.get("kind") == "calc" and res[r["id"]][0]}
+    while todo:
+        rid = next((i for i, names in todo.items() if not todo.keys() & set(names)), None)
+        if rid is None:
+            res.update({i: (False, f"calc goes in a circle: {', '.join(todo)}") for i in todo})
+            break
+        state = {res[name][0]: name for name in todo.pop(rid)}
+        if False in state:
+            res[rid] = (False, f"depends on failed {state[False]}")
+        elif None in state:
+            res[rid] = (None, f"unchecked: depends on {state[None]}")
     return res
 
 

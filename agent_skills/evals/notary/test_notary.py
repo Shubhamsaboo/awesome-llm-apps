@@ -215,6 +215,70 @@ def percent_scaling_only_for_values_written_with_percent():
     assert bad_ids(project([rc("0.0085", '"lr": 0.0085')], files=files)) == {}
 
 
+def in_file(value, quote, text):
+    """Why a receipt for value fails, or "" if it passes."""
+    d = project([{"id": "r1", "value": value, "kind": "file", "path": "run.log", "quote": quote}], files={"run.log": text})
+    return bad_ids(d).get("r1", "")
+
+
+@case
+def a_quote_that_cuts_a_number_does_not_back_the_rest():
+    log = "errors: 120\naccuracy 0.8290 loss 3.1e-05\nerror 0.5%\n"
+    for v, q in (("12", "errors: 12"), ("0.82", "accuracy 0.82"), ("82%", "accuracy 0.82"), ("290", "290 loss"), ("3.1", "loss 3.1"), ("50%", "error 0.5")):
+        assert in_file(v, q, log), (v, q)
+    assert "the source reads 'errors: 120'" in in_file("12", "errors: 12", log)
+    for v, q in (("120", "errors: 120"), ("0.83", "accuracy 0.8290"), ("0.829", "0.8290 loss"), ("0.829", "accuracy 0.82"), ("0.5%", "error 0.5")):
+        assert not in_file(v, q, log), (v, q)
+
+
+@case
+def a_longer_number_in_a_newer_run_does_not_renew_a_receipt():
+    import time
+    d = project([dict(CMD_OK, value="0.82", quote="accuracy 0.82", command="python eval_test.py preds.csv")], files={"runs/x": "", "preds.csv": "1,1\n"}, log=[])
+    with open(os.path.join(d, ".notary", "log.jsonl"), "w") as f:
+        for out, ts in (("accuracy 0.82", time.time() - 60), ("accuracy 0.8290", time.time() + 60)):
+            f.write(json.dumps({"output": out, "ts": ts, "input": {"command": "python eval_test.py preds.csv"}}) + "\n")
+    assert "expired" in bad_ids(d)["r2"]
+
+
+@case
+def a_percentage_is_not_scaled_again():
+    assert in_file("50%", "error rate 0.5%", "error rate 0.5%\n")
+    assert in_file("100%", "drop 1%", "drop 1%\n")
+    assert not in_file("0.5%", "error rate 0.5%", "error rate 0.5%\n")
+
+
+@case
+def every_number_in_a_quote_counts():
+    # a year, a step or inline code is no claim in a reply, but in a quote it is data
+    log = "hidden 2048\nstep 1200 loss 0.31\nbest `0.829`\n2026-10-27 done\n"
+    for v, q in (("2048", "hidden 2048"), ("2,048", "hidden 2048"), ("1200", "step 1200 loss"), ("0.829", "best `0.829`")):
+        assert not in_file(v, q, log), (v, q)
+    assert in_file("2026", "2026-10-27 done", log)
+    assert [n[0] for n in R.numbers("2,048 rows in 2026", strong_only=True)] == ["2,048"]  # a separator is no year
+
+
+@case
+def user_quote_must_contain_the_number():
+    d = project([{"id": "r6", "value": "91.0%", "kind": "user", "quote": "use the default"}])
+    t = os.path.join(d, "t.jsonl")
+    open(t, "w").write(json.dumps({"type": "user", "message": {"content": "please use the default lr"}}) + "\n")
+    assert "r6" in bad_ids(d, transcript=t)
+
+
+@case
+def calc_must_rest_on_receipts_that_hold():
+    calc = lambda i, v, expr: {"id": i, "value": v, "kind": "calc", "expr": expr}
+    assert "circle" in bad_ids(project([calc("r4", "91.0%", "r4")]))["r4"]
+    assert set(bad_ids(project([calc("r4", "91.0", "r5"), calc("r5", "91.0", "r4")]))) == {"r4", "r5"}
+    assert "no receipt id" in bad_ids(project([calc("r4", "82.9", "829 / 1000 * 100")]))["r4"]
+    chain = [calc("r5", "165.8", "r4 * 2"), calc("r4", "82.9", "r2 * 100"), dict(CMD_OK, quote="accuracy 0.9100")]
+    for order in (chain, chain[::-1]):
+        assert set(bad_ids(project(order))) == {"r2", "r4", "r5"}, order
+    unchecked = [calc("r5", "0.006", "r6 * 2"), {"id": "r6", "value": "0.003", "kind": "user", "quote": "use lr 0.003"}]
+    assert R.report("", project(unchecked), strong_only=True)[1]["r5"][0] is None
+
+
 @case
 def numbers_with_unit_suffixes_need_and_take_receipts():
     msg = "Training took 3985s, model 1.2GB, latency 250ms, 0.5x faster, 45s per epoch."
