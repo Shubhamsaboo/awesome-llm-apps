@@ -1,4 +1,6 @@
-import { clock, metrics, phase, snapshot, validRun } from "./replay.mjs";
+import { clock, metrics, phase, previewRun, snapshot, validRun } from "./replay.mjs";
+
+const preview = previewRun();
 
 const $ = (id) => document.getElementById(id);
 const pad = (n) => String(n).padStart(2, "0");
@@ -194,6 +196,7 @@ function draw() {
       button.setAttribute("aria-pressed", String(selected === i + 1));
     });
   }
+  if (live) label("summary", String(metrics(run, time).moved));
   label("completed", `${frame.done}/${total}`);
   label("occupied", `${frame.busy}/${run.workers}`);
   label(
@@ -297,36 +300,47 @@ function load(data, fresh) {
   if (!validRun(data)) throw Error("Invalid event data");
   run = data;
   $("bench").hidden = false;
-  $("empty-live").hidden = true;
+  $("connect").hidden = !live;
   $("metrics").hidden = false;
   label("headline", `${run.agents.length} agents.`);
   label("capacity", `${run.workers} workers.`);
-  const stats = metrics(run);
-  label("summary", live ? String(stats.moved) : `${stats.median.toFixed(2)} s`);
+  if (!live) label("summary", `${metrics(run).median.toFixed(2)} s`);
   label("metric-label", live ? "Handoffs" : "Run median wake");
   $("metric-label").title = live
     ? "Completed follow-ups on a different worker"
     : "All 110 turns: dispatch to acceptance, excluding queue and inference.";
-  const source = live
-    ? `Live mode · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
-    : "Antigravity SDK + Gemini · Recorded on GKE";
+  const source =
+    run === preview
+      ? "Simulated preview · No live run connected"
+      : live
+        ? `Live mode · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
+        : "Antigravity SDK + Gemini · Recorded on GKE";
   label("caption", source);
+  $("caption").classList.toggle("preview", run === preview);
   label(
     "note",
-    live
-      ? run.status === "failed"
-        ? "Run stopped. See the driver output in your terminal."
-        : run.status === "running"
-          ? "Following the local driver. No cloud actions run from this page."
-          : "Last local run. Select a step to inspect it."
-      : "Select a worker or an agent to inspect its history. Times are from the recorded run.",
+    run === preview
+      ? "Try an agent or press Play. The preview switches to your live run when it starts."
+      : live
+        ? run.status === "failed"
+          ? "Run stopped. See the driver output in your terminal."
+          : run.status === "running"
+            ? "Following the local driver. No cloud actions run from this page."
+            : "Last local run. Select a step to inspect it."
+        : "Select a worker or an agent to inspect its history. Times are from the recorded run.",
   );
   if (fresh) {
     if ($("people").open) $("people").close();
-    selected = live ? 1 : 2;
-    following = live;
-    // Open on the recorded result, just before the second worker releases Sofia.
-    time = live ? run.elapsed : run.turns.find((t) => t.agent === selected && t.turn === 2).end;
+    transport(false);
+    selected = run === preview ? 11 : live ? 1 : 2;
+    following = live && run !== preview;
+    // Start with all five preview workers occupied so every slot is clickable.
+    time =
+      run === preview
+        ? 24
+        : live
+          ? run.elapsed
+          : run.turns.find((t) => t.agent === selected && t.turn === 2).end;
     buildDeck();
   }
   if (following) {
@@ -340,33 +354,23 @@ function load(data, fresh) {
   histogram();
   select(selected);
 }
-function showEmpty(message) {
-  if ($("people").open) $("people").close();
-  run = null;
-  transport(false);
-  $("empty-live").hidden = false;
-  $("bench").hidden = true;
-  $("metrics").hidden = true;
-  label("waiting-title", message);
-  label("headline", "Live agents.");
-  label("capacity", "Your cluster.");
-  label("caption", "Antigravity SDK · kind by default");
-  label("note", "No cluster or model is started from this page.");
-}
 async function liveFeed(version) {
   try {
     const data = await read("live.json");
     if (version !== generation) return;
     const key = JSON.stringify(data);
     if (key !== lastData) {
-      if (!data) showEmpty("Waiting for a local run");
-      else load(data, !run || run.elapsed > data.elapsed || run.workers !== data.workers);
+      if (data === null) load(preview, true);
+      else load(data, !run || run === preview || run.elapsed > data.elapsed || run.workers !== data.workers);
       lastData = key;
     }
   } catch {
     if (version === generation) {
-      lastData = "";
-      showEmpty("Cannot read the local run");
+      if (lastData !== "error") {
+        load(preview, true);
+        label("caption", "Simulated preview · Cannot read the live run");
+        lastData = "error";
+      }
     }
   } finally {
     if (version === generation) setTimeout(() => liveFeed(version), 850);
@@ -380,10 +384,8 @@ function mode(useLive) {
   following = false;
   $("sample").setAttribute("aria-pressed", String(!live));
   $("live").setAttribute("aria-pressed", String(live));
-  if (live) {
-    showEmpty("Waiting for a local run");
-    liveFeed(generation);
-  } else if (sample) load(sample, true);
+  if (live) liveFeed(generation);
+  else if (sample) load(sample, true);
 }
 $("toggle").onclick = toggle;
 $("reset").onclick = () => seek(0);
@@ -402,8 +404,14 @@ $("follow").onclick = () => {
 };
 $("prev").onclick = () => select(((selected - 2 + run.agents.length) % run.agents.length) + 1, true);
 $("next").onclick = () => select((selected % run.agents.length) + 1, true);
-$("live").onclick = () => mode(true);
-$("sample").onclick = $("back").onclick = () => mode(false);
+$("live").onclick = () => {
+  window.location.hash = "live";
+};
+$("sample").onclick = () => {
+  window.location.hash = "replay";
+};
+$("connect").onclick = () => $("setup").showModal();
+window.addEventListener("hashchange", () => mode(window.location.hash === "#live"));
 function roster() {
   const term = $("search").value.trim().toLowerCase();
   const buttons = [];
@@ -485,7 +493,7 @@ document.addEventListener("keydown", (event) => {
 });
 try {
   sample = await read("sample.json");
-  mode(false);
+  mode(window.location.hash === "#live");
   requestAnimationFrame(tick);
 } catch {
   label("note", "The recording could not be loaded. Start the dashboard with python3 app.py.");

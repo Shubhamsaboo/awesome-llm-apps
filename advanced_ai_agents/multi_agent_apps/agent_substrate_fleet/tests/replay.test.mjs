@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { metrics, phase, snapshot, validRun } from "../static/replay.mjs";
+import { metrics, phase, previewRun, snapshot, validRun } from "../static/replay.mjs";
 
 const run = JSON.parse(readFileSync(new URL("../static/sample.json", import.meta.url)));
 
@@ -47,6 +47,19 @@ test("the file follows Sofia, not the agent who took her first worker", () => {
   assert.equal(run.agents[slots[10].agent - 1], "Daniel");
   assert.equal(slots[15], next);
   assert.equal(snapshot(run, next.released).slots[15], null);
+});
+
+test("the interactive preview fills all five slots and counts handoffs as they finish", () => {
+  const preview = previewRun();
+  assert.ok(validRun(preview));
+  assert.equal(preview.model, "simulation");
+  assert.equal(preview.agents.length, 20);
+  for (const time of [4, 14, 24, 34]) assert.equal(snapshot(preview, time).busy, 5);
+  assert.equal(snapshot(preview, 24).done, 10);
+  assert.equal(metrics(preview, 24).moved, 0);
+  assert.equal(metrics(preview).moved, 2);
+  assert.equal(snapshot(preview, preview.elapsed).done, 22);
+  assert.equal(snapshot(preview, preview.elapsed).busy, 0);
 });
 
 test("live data may be pending, assigned or failed without an answer", () => {

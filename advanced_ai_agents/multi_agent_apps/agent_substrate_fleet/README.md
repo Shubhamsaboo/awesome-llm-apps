@@ -32,7 +32,9 @@ The bars under the workers show occupancy. The viewer starts paused at Sofia's r
 
 ## Run it yourself
 
-Follow the [live setup guide](live/README.md) in another terminal, then choose **Live** in the viewer. The browser never provisions resources. The driver writes a local, untracked event file that the viewer reads.
+Open **http://127.0.0.1:8174/#live** to try the controls. Without a local run, **Live** shows a labeled simulation of 20 agents on five workers. Select any agent or worker and press **Replay handoff** for agent 001 or 011. The preview uses illustrative timings, not measured results.
+
+For real events, follow the [live setup guide](live/README.md) in another terminal. The browser never provisions resources. The driver writes a local, untracked event file. The viewer switches to it automatically.
 
 | Mode | What runs | Cost |
 | --- | --- | --- |

@@ -942,17 +942,16 @@ select {
 .roster .puck {
   width: 32px;
 }
-.empty-live {
-  padding: 35px;
-  background: white;
-  border-radius: 22px;
-  border: 1px solid var(--rule);
-  max-width: 780px;
-  margin: 1rem auto 4rem;
+#connect {
+  margin-left: 8px;
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-weight: 650;
 }
-.empty-live img {
-  width: 85px;
-  margin-bottom: 22px;
+#caption.preview {
+  color: #815009;
+  font-weight: 600;
 }
 .empty-live code {
   display: block;
@@ -964,9 +963,7 @@ select {
   overflow-wrap: anywhere;
   font-size: 14px;
 }
-.empty-live .plain {
-  margin-top: 20px;
-}
+
 .empty-live a {
   color: var(--green);
 }

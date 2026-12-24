@@ -12,14 +12,40 @@ export function snapshot(run, time) {
   return { slots, done, queued, busy: slots.filter(Boolean).length };
 }
 
-export function metrics(run) {
+// An illustration of the default local schedule, never a measured run.
+export function previewRun() {
+  const agents = Array.from({ length: 20 }, (_, i) => `Agent ${String(i + 1).padStart(3, "0")}`);
+  const turns = [];
+  function add(agent, worker, batch, turn) {
+    const start = batch * 10;
+    turns.push({
+      agent,
+      worker,
+      turn,
+      start,
+      file: "signup_clean.csv",
+      assigned: start + 1,
+      tool: start + 5,
+      end: start + 8,
+      released: start + 9,
+      ...(turn === 2 ? { counts: [1, 3, 2, 1, 4] } : {}),
+    });
+  }
+  // Each batch alternates between the three left and two right workers.
+  agents.forEach((_, i) => add(i + 1, [1, 4, 2, 5, 3][i % 5], Math.floor(i / 5), 1));
+  add(1, 4, 4, 2);
+  add(11, 5, 4, 2);
+  return { agents, workers: 5, turns, elapsed: 50, status: "complete", model: "simulation" };
+}
+
+export function metrics(run, time = run.elapsed) {
   const wakes = run.turns
     .map((t) => t.wake)
     .filter(Number.isFinite)
     .sort((a, b) => a - b);
   const middle = Math.floor(wakes.length / 2);
   const median = wakes.length ? (wakes[middle] + wakes[Math.floor((wakes.length - 1) / 2)]) / 2 : null;
-  const changes = run.turns.filter((t) => t.turn === 2 && Number.isFinite(t.end) && t.worker);
+  const changes = run.turns.filter((t) => t.turn === 2 && t.end <= time && t.worker);
   const moved = changes.filter((t) =>
     run.turns.some(
       (first) => first.agent === t.agent && first.turn === 1 && first.worker && t.worker !== first.worker,

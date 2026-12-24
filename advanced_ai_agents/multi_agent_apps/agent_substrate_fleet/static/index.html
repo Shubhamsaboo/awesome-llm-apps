@@ -67,7 +67,10 @@
       <div class="row between intro">
         <div>
           <h1><span id="headline">100 agents.</span> <i id="capacity">20 workers.</i></h1>
-          <p id="caption">Recorded on GKE · Antigravity SDK with Gemini</p>
+          <p>
+            <span id="caption">Recorded on GKE · Antigravity SDK with Gemini</span>
+            <button id="connect" hidden>Live setup</button>
+          </p>
         </div>
         <div class="row figures" id="metrics">
           <div><strong id="completed"></strong><span>Turns completed</span></div>
@@ -75,9 +78,11 @@
           <div><strong id="summary"></strong><span id="metric-label"></span></div>
         </div>
       </div>
-      <section id="empty-live" class="empty-live" hidden>
-        <img src="jade.webp" alt="" />
-        <h2 id="waiting-title">Waiting for a local run</h2>
+      <dialog id="setup" class="dialog empty-live">
+        <form method="dialog" class="row between">
+          <h2>Connect a live run</h2>
+          <button class="square close" aria-label="Close">×</button>
+        </form>
         <p id="waiting-message">
           The dashboard only reads events. It never creates a cluster or calls a model.
         </p>
@@ -89,8 +94,7 @@
           for 3 agents on 2 workers (5 GiB). Both use real SDK tools and scripted model replies. See the Live
           setup guide for prerequisites. The dashboard connects automatically.
         </p>
-        <button class="plain" id="back">Back to replay</button>
-      </section>
+      </dialog>
       <div class="workbench" id="bench" hidden>
         <section class="console" aria-label="Worker pool and playback">
           <div class="console-head row between">
@@ -213,9 +217,10 @@
       </p>
       <h3>Live</h3>
       <p>
-        Start a separate run from your terminal. The default uses kind and scripted model replies. The SDK
-        really reads and writes files. The live demo forces a worker change, so its numbers are not a
-        benchmark.
+        When no run is connected, the preview simulates 20 agents on five workers in your browser. Its times
+        and assignments are illustrative. Start a separate run from your terminal for real events. The default
+        uses kind and scripted model replies. The SDK really reads and writes files. The live demo forces a
+        worker change, so its numbers are not a benchmark.
       </p>
     </dialog>
     <noscript>This viewer needs JavaScript. All replay data is local.</noscript>
