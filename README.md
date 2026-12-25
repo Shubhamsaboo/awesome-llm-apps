@@ -100,6 +100,7 @@ streamlit run travel_agent.py
 *   [🌀 Ripple - Change One Thing, Find What Else Needs to Change](advanced_llm_apps/ripple/) - Find related inconsistencies and suggested fixes as you edit a Google Doc, using TypeSafe Jev and Gemini
 *   [📺 Take Back Your TV](advanced_llm_apps/take-back-your-tv/) - Give a coding agent one file and it swaps your smart TV's ad-filled home screen for your own photos
 
+* [AgentStack](https://agents.techuis.nl) - Open developer directory, CLI, and upvote ranking for autonomous AI agents.
 ### 🌱 Starter AI Agents
 
 *Start with a CSV or a blog post, then explore advanced AI agents that analyze earnings calls or investigate public records.*
