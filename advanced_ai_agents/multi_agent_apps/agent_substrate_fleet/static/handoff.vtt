@@ -1,38 +1,25 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.930
-[A green button blinks. The view pulls back.]
-100 Antigravity SDK agents.
+00:00:00.000 --> 00:00:03.000
+100 agents. 20 shared workers. Gemini Helium.
 
-00:00:02.930 --> 00:00:05.000
-They share 20 workers on GKE.
+00:00:03.000 --> 00:00:06.000
+Sofia saves a CSV. Worker 7. 10 signups.
 
-00:00:05.000 --> 00:00:07.950
-Sofia’s agent saves a CSV on worker 11.
+00:00:06.000 --> 00:00:09.000
+One more signup. Friday · Rae001. Snapshot saved.
 
-00:00:07.950 --> 00:00:09.930
-Daniel takes worker 11.
+00:00:09.000 --> 00:00:12.000
+Daniel takes over. Worker 7. Sofia is suspended.
 
-00:00:09.930 --> 00:00:11.000
-Sofia’s file stays with her agent.
+00:00:12.000 --> 00:00:15.000
+Sofia returns. Worker 19. Same conversation.
 
-00:00:11.000 --> 00:00:12.510
-“How many signups per day?”
+00:00:15.000 --> 00:00:18.000
+The file is intact. 11 signups. Mon 6 · Tue 1 · Wed 1 · Thu 1 · Fri 2.
 
-00:00:12.510 --> 00:00:14.200
-Worker 16. Same file.
+00:00:18.000 --> 00:00:21.000
+110 turns. 10 verified handoffs. 100 agents · 20 workers.
 
-00:00:14.200 --> 00:00:16.000
-Mon 1, Tue 3, Wed 2, Thu 1, Fri 4.
-
-00:00:16.000 --> 00:00:18.920
-[Time-lapse: Jo leaves worker 17 last.]
-110 of 110 requests completed.
-
-00:00:18.920 --> 00:00:21.360
-Median wake: 0.44 s.
-Excludes queue time and inference.
-
-00:00:21.360 --> 00:00:24.000
-Agent Substrate with Antigravity SDK.
-github.com/agent-substrate/substrate
+00:00:21.000 --> 00:00:24.000
+Agent Substrate. Antigravity SDK. Gemini Helium.

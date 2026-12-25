@@ -27,7 +27,7 @@ async function read(path) {
 let sample,
   run,
   live = false,
-  selected = 2,
+  selected = 1,
   time = 0,
   playing = false,
   following = false,
@@ -139,7 +139,7 @@ function draw() {
   if (!run) return;
   const frame = snapshot(run, time);
   const total = live ? run.agents.length + Math.ceil(run.agents.length / 10) : run.turns.length;
-  if (live) label("summary", String(metrics(run, time).moved));
+  label("summary", String(metrics(run, time).moved));
   label("completed", `${frame.done}/${total}`);
   const ids = frame.slots.map((t) => t?.agent ?? null);
   const queued = run.turns.filter((t) => t.queued <= time && t.start > time).map((t) => t.agent);
@@ -236,17 +236,12 @@ function load(data, fresh) {
   $("live").setAttribute("aria-pressed", String(live));
   label("headline", `${run.agents.length} agents.`);
   label("capacity", `${run.workers} workers.`);
-  if (!live) label("summary", `${metrics(run).median.toFixed(2)} s`);
-  label("metric-label", live ? "Handoffs" : "Run median wake");
-  $("metric-label").title = live
-    ? "Actors that resumed on a different worker"
-    : "All 110 turns: dispatch to acceptance, excluding queue and inference.";
-  label(
-    "caption",
-    live
-      ? `Local run · ${run.model === "scripted" ? "Scripted replies" : "Gemini"} · ${run.status}`
-      : "Recorded on GKE · Antigravity SDK + Gemini",
-  );
+  label("metric-label", "Handoffs");
+  $("metric-label").title = "Completed follow-ups on a different worker";
+  const model = run.model === "gemini-helium" ? "Gemini Helium" : run.model;
+  const source = live ? (run.status === "running" ? "Live" : "Last run") : "Recorded replay";
+  const mode = model === "scripted" ? "Scripted replies" : model || "Gemini";
+  label("caption", `${source} · ${mode} · ${live ? run.status : "kind on Compute Engine"}`);
   label(
     "note",
     !live
@@ -260,7 +255,7 @@ function load(data, fresh) {
   if (fresh) {
     if ($("people").open) $("people").close();
     transport(false);
-    selected = live ? 1 : 2;
+    selected = 1;
     following = live;
     time = 0;
     stopAt = run.elapsed;
@@ -380,7 +375,7 @@ $("film").onclick = async () => {
     player.append(track);
   } else {
     player.src = "handoff.webp";
-    player.alt = "An agent writes a CSV on worker 11 and reads it again on worker 16.";
+    player.alt = "Sofia reopens her CSV on a different worker with Gemini Helium.";
   }
   $("player").replaceChildren(player);
   label("credit", `The Handoff · ${full ? "24 seconds" : "Silent preview"} · Yolo by Nan Hockin (CC BY 4.0)`);

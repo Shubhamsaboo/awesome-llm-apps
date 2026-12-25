@@ -23,19 +23,13 @@ export function newLocalRun(previous, current) {
 }
 
 export function metrics(run, time = run.elapsed) {
-  const wakes = run.turns
-    .map((t) => t.wake)
-    .filter(Number.isFinite)
-    .sort((a, b) => a - b);
-  const middle = Math.floor(wakes.length / 2);
-  const median = wakes.length ? (wakes[middle] + wakes[Math.floor((wakes.length - 1) / 2)]) / 2 : null;
   const changes = run.turns.filter((t) => t.turn === 2 && t.end <= time && t.worker);
   const moved = changes.filter((t) =>
     run.turns.some(
       (first) => first.agent === t.agent && first.turn === 1 && first.worker && t.worker !== first.worker,
     ),
   );
-  return { median, moved: moved.length, followups: changes.length };
+  return { moved: moved.length, followups: changes.length };
 }
 
 export function validRun(run) {

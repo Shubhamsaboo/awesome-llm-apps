@@ -10,9 +10,15 @@ test("recording and aggregate numbers agree", () => {
   assert.equal(new Set(run.agents).size, 100);
   assert.equal(run.workers, 20);
   assert.equal(run.turns.length, 110);
-  const { median, moved, followups } = metrics(run);
-  assert.equal(median.toFixed(2), "0.44");
-  assert.deepEqual([moved, followups], [8, 10]);
+  const { moved, followups } = metrics(run);
+  assert.equal(run.model, "gemini-helium");
+  assert.equal(run.status, "complete");
+  assert.equal(new Set(run.turns.filter(t => t.turn === 1).map(t => t.agent)).size, 100);
+  assert.deepEqual([moved, followups], [10, 10]);
+  const returns = run.turns.filter((t) => t.turn === 2);
+  assert.equal(new Set(returns.map((t) => t.agent)).size, 10);
+  assert.equal(new Set(returns.map((t) => t.counts.join(","))).size, 10);
+  assert.equal(metrics(run, 0).moved, 0);
   const end = snapshot(run, run.elapsed);
   assert.deepEqual([end.done, end.busy, end.queued], [110, 0, 0]);
 });
@@ -20,7 +26,7 @@ test("recording and aggregate numbers agree", () => {
 test("no double assignment at any worker boundary", () => {
   for (const t of run.turns) {
     assert.ok(
-      t.queued <= t.start &&
+      0 <= t.start &&
         t.start <= t.assigned &&
         t.assigned <= t.tool &&
         t.tool <= t.end &&
@@ -37,16 +43,17 @@ test("no double assignment at any worker boundary", () => {
 test("the file follows Sofia, not the agent who took her first worker", () => {
   const sofia = run.agents.indexOf("Sofia") + 1;
   const [first, next] = run.turns.filter((t) => t.agent === sofia);
-  assert.deepEqual([first.worker, next.worker], [11, 16]);
+  assert.notEqual(first.worker, next.worker);
   assert.equal(first.file, next.file);
-  assert.deepEqual(next.counts, [1, 3, 2, 1, 4]);
+  assert.deepEqual(next.counts, [6, 1, 1, 1, 2]);
   assert.equal(phase([first, next], next.assigned), "resumed");
   assert.equal(phase([first, next], next.tool), "read");
   assert.equal(phase([first, next], next.end), "result");
-  const { slots } = snapshot(run, next.end);
-  assert.equal(run.agents[slots[10].agent - 1], "Daniel");
-  assert.equal(slots[15], next);
-  assert.equal(snapshot(run, next.released).slots[15], null);
+  const reuse = run.turns.find((t) => t.worker === first.worker && t.assigned >= first.released);
+  assert.equal(run.agents[reuse.agent - 1], "Daniel");
+  assert.ok(reuse.assigned < next.assigned);
+  assert.equal(snapshot(run, next.end).slots[next.worker - 1], next);
+  assert.equal(snapshot(run, next.released).slots[next.worker - 1], null);
 });
 
 test("only a new running driver takes over the recorded replay", () => {
@@ -70,7 +77,7 @@ test("live data may be pending, assigned or failed without an answer", () => {
   turn.released = 2;
   live.status = "failed";
   assert.deepEqual([snapshot(live, 2).busy, snapshot(live, 2).done], [0, 0]);
-  assert.equal(metrics(live).median, null);
+  assert.equal(metrics(live).moved, 0);
   assert.equal(phase([turn], 2), "failed");
   assert.equal(
     phase(

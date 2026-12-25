@@ -52,7 +52,7 @@
           ><span>Agent Substrate</span><b class="times">×</b><strong class="agy">Antigravity SDK</strong>
         </div>
         <div class="segmented" aria-label="Data source">
-          <button id="sample" aria-pressed="true" title="Restart the recorded GKE run">
+          <button id="sample" aria-pressed="true" title="Restart the recorded Helium run">
             <svg><use href="#restart" /></svg>Replay
           </button>
           <button id="live" aria-pressed="false" hidden>
@@ -90,7 +90,7 @@
         <div>
           <h1><span id="headline">100 agents.</span> <i id="capacity">20 workers.</i></h1>
           <p>
-            <span id="caption">Recorded on GKE · Antigravity SDK with Gemini</span>
+            <span id="caption">Recorded replay · Gemini Helium · kind on Compute Engine</span>
           </p>
         </div>
         <div class="row figures" id="metrics">
@@ -229,12 +229,13 @@
       </p>
       <h3>Replay</h3>
       <p>
-        The 100 names are simulated users. The worker assignments and times come from an Antigravity SDK run
-        on GKE. All 110 turns finished. Eight of ten follow-ups used a different worker.
+        The names are fictional. The events come from 100 Antigravity SDK agents running
+        Gemini Helium on a kind cluster on Google Compute Engine. Each returning agent
+        was deliberately assigned to a different worker.
       </p>
       <p>
-        Median wake time was 0.44 s from dispatch to task acceptance. It excludes the app queue and model
-        inference. The timeline shows occupied workers, not cost or response time.
+        With 20 workers instead of one per agent, this run used 80% fewer worker slots.
+        This compares capacity only. The timeline includes model and network delays.
       </p>
       <h3>Run locally</h3>
       <p>

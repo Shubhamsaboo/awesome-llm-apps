@@ -16,8 +16,11 @@
 
 import asyncio
 import os
+import re
 import secrets
 from pathlib import Path
+
+from signups import signup_rows, totals
 
 from google.antigravity import (
     Agent,
@@ -34,19 +37,21 @@ from starlette.routing import Route
 
 WORKSPACE = Path.cwd()
 SIGNUPS = WORKSPACE / "signup_clean.csv"
-ROWS = "name,day\nAna,Mon\nBen,Tue\nJo,Tue\nTom,Tue\nIvy,Wed\nLee,Wed\nAri,Thu\nKim,Fri\nMax,Fri\nTess,Fri"
 MODEL = "google/" + os.environ["GEMINI_MODEL"]
 
 
 async def run_agent(state, action):
     save = action == "save"
+    rows = "name,day\n" + "\n".join(signup_rows(state.number, updated=not save))
     if save:
         state.batch = secrets.token_hex(4)
         prompt = (
             f"Remember batch {state.batch} in this conversation only. Use the file tool "
-            f"to save exactly this CSV (no batch ID) at {SIGNUPS}. Reply SAVED.\n{ROWS}"
+            f"to save exactly this CSV (no batch ID) at {SIGNUPS}. Reply SAVED.\n{rows}"
         )
     else:
+        if SIGNUPS.is_symlink() or SIGNUPS.read_text().strip() != rows:
+            raise RuntimeError("Unexpected workspace contents on resume")
         prompt = (
             f"Use view_file to reopen {SIGNUPS}. The file changed. Reply with the batch "
             "ID from our conversation followed by the five daily signup counts from "
@@ -81,15 +86,15 @@ async def run_agent(state, action):
         ):
             raise RuntimeError("Antigravity did not finish the turn")
         if save:
-            if SIGNUPS.is_symlink() or SIGNUPS.read_text().strip() != ROWS:
+            if SIGNUPS.is_symlink() or SIGNUPS.read_text().strip() != rows:
                 raise RuntimeError("Expected the original ten signups")
             # The conversation alone cannot supply the new Friday total.
-            SIGNUPS.write_text(ROWS + "\nRae,Fri\n")
+            SIGNUPS.write_text(rows + f"\nRae{state.number:03},Fri\n")
             state.session = agent.conversation_id
             return {"saved": SIGNUPS.name}
         if agent.conversation_id != state.session:
             raise RuntimeError("The conversation changed on resume")
-        if answer.split() != [state.batch, "1", "3", "2", "1", "4"]:
+        if answer.split() != [state.batch, *map(str, totals(state.number))]:
             raise RuntimeError("Wrong batch ID or daily counts")
         return {"counts": [int(value) for value in answer.split()[1:]]}
 
@@ -115,6 +120,11 @@ async def drive(request):
     if action in ("save", "count"):
         if state.busy or (action == "save") != (state.session is None):
             raise HTTPException(409)
+        if action == "save":
+            number = request.headers.get("X-Agent-Number", "")
+            if not re.fullmatch(r"[1-9][0-9]?|100", number):
+                raise HTTPException(400)
+            state.number = int(number)
         state.busy = True
         state.port = request.scope["server"][1]
         state.task = asyncio.create_task(

@@ -31,14 +31,14 @@ from http.client import HTTPConnection, HTTPSConnection
 from pathlib import Path
 
 from cluster import SPACE, Cluster
+from signups import signup_rows, totals
 
 OUTPUT = Path(__file__).resolve().parents[1] / ".runs" / "live.json"
 CSV = "signup_clean.csv"
-COUNTS = [1, 3, 2, 1, 4]
 
 
 def model():
-    name = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+    name = os.environ.get("GEMINI_MODEL", "gemini-helium")
     if not re.fullmatch(r"gemini-[a-z0-9.-]{1,100}", name):
         raise ValueError("Set GEMINI_MODEL to a Gemini model ID")
     return name
@@ -58,8 +58,19 @@ def post(connection, path, body, headers):
         connection.close()
 
 
-def ask(port, action, token):
-    headers = {}
+def verified_read(messages, number):
+    # Compare every data row, including the post-save edit. The SDK adds line
+    # numbers and surrounding text. A different actor can have the same file name.
+    for msg in messages:
+        if msg["role"] == "tool" and msg.get("name") == "view_file":
+            rows = re.findall(r"^[ \d:]*([A-Za-z]+[0-9]+,[A-Za-z]+)[ \r]*$", msg["content"], re.M)
+            if rows == signup_rows(number, updated=True):
+                return True
+    return False
+
+
+def ask(port, action, token, number, on_tool=None):
+    headers = {"X-Agent-Number": str(number)} if action == "save" else {}
     body = b""
     next_step = action
     read_updated_file = False
@@ -73,7 +84,7 @@ def ask(port, action, token):
         if status == 200:
             if action == "count" and not read_updated_file:
                 raise RuntimeError("Agent did not read the updated CSV")
-            expected = {"saved": CSV} if action == "save" else {"counts": COUNTS}
+            expected = {"saved": CSV} if action == "save" else {"counts": totals(number)}
             if json.loads(body) != expected:
                 raise RuntimeError(f"Unexpected {action} result")
             return expected
@@ -87,12 +98,12 @@ def ask(port, action, token):
             raise RuntimeError("Unexpected model")
         payload["max_completion_tokens"] = 2048
         # Check the actual tool output sent to the model, not just its answer.
-        read_updated_file |= any(
-            message["role"] == "tool"
-            and message.get("name") == "view_file"
-            and "Rae,Fri" in message["content"]
-            for message in payload["messages"]
-        )
+        messages = payload["messages"]
+        read_updated_file |= verified_read(messages, number)
+        tool = "write_to_file" if action == "save" else "view_file"
+        if on_tool and any(m["role"] == "tool" and m.get("name") == tool for m in messages):
+            on_tool()
+            on_tool = None
         if token is None:
             from offline import completion
 
@@ -121,7 +132,7 @@ class Board:
         self.lock = threading.Lock()
         self.start = None
         self.data = {
-            "model": "gemini" if gemini else "scripted",
+            "model": model() if gemini else "scripted",
             "workers": workers,
             "agents": [f"Agent {n:03}" for n in range(1, agents + 1)],
             "turns": [],
@@ -174,7 +185,7 @@ def turn(cluster, board, slots, number, action, token):
                 raise RuntimeError(f"Unexpected or replaced worker for {actor}")
             slot = slots[uid][1]
             board.mark(entry, "assigned", worker=slot)
-            result = ask(port, action, token)
+            result = ask(port, action, token, number, lambda: board.mark(entry, "tool"))
             board.mark(entry, "end", **({} if save else result))
         finally:
             suspended = json.loads(

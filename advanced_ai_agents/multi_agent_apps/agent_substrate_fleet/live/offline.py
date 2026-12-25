@@ -41,7 +41,7 @@ def completion(payload):
             # view_file prefixes each line with its line number. Count the
             # rows it actually returned, not those in the original prompt.
             days = re.findall(
-                r"^[ \d:]*[A-Za-z]+,(Mon|Tue|Wed|Thu|Fri)\s*$",
+                r"^[ \d:]*[A-Za-z]+[0-9]*,(Mon|Tue|Wed|Thu|Fri)\s*$",
                 last["content"],
                 re.MULTILINE,
             )

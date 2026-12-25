@@ -1,6 +1,6 @@
 # 100 Antigravity SDK agents on 20 workers
 
-<img align="right" src="static/handoff.webp" width="224" alt="Sofia saves a CSV on worker 11. Daniel takes that worker. Sofia reads the same file on worker 16.">
+<img align="right" src="static/handoff.webp" width="224" alt="Sofia reopens her CSV on another worker after Daniel takes her original slot.">
 
 Sofia asks her agent to clean a signup list. The agent saves the CSV and goes to sleep. Daniel gets its worker. When Sofia asks for daily totals, her agent wakes up on a different worker. Can it still read the file?
 
@@ -16,7 +16,7 @@ cd advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
 python3 app.py
 ```
 
-Open **http://127.0.0.1:8174/**. The 100-agent recording plays at 5× speed. Watch Sofia's green actor move to worker 11, then follow it to worker 16 after Daniel takes 11. Select an actor or a timestamp to inspect the handoff.
+Open **http://127.0.0.1:8174/**. The 100-agent recording plays at 5× speed. Follow Sofia’s green actor as it switches workers. Select an actor or a timestamp to inspect the handoff.
 
 <br clear="all">
 
@@ -24,15 +24,29 @@ Open **http://127.0.0.1:8174/**. The 100-agent recording plays at 5× speed. Wat
 
 ## What's recorded?
 
-The [sample](static/sample.json) contains relative event times from one run on Google Kubernetes Engine (GKE) with Agent Substrate v1.1.0, Antigravity SDK 0.1.24 and Gemini 3.8 Flash. The names and tasks are synthetic. The assignments and tool events were recorded. The 24-second film is a time-lapse, not a screen recording.
+The [recording](static/sample.json) follows **Gemini Helium** on Vertex AI through 100 saves and ten follow-ups. The workers ran in a kind cluster on a Google Compute Engine VM with Agent Substrate v1.1.0 and Antigravity SDK 0.1.24. Names and signups are synthetic. The host recorded worker assignments and tool events over SSH, so timings include network overhead.
 
-- **100 agents** shared 20 worker Pods. At most 20 were assigned at once.
-- All **110 turns** finished. Eight of the ten follow-ups ran on a different worker.
-- **0.44 s** was the median time from dispatch to task acceptance. It excludes queueing and model inference. For example, Sofia's follow-up waited 3.68 s in the app queue before its 0.41 s wake.
+- All **110 turns** finished. All ten returning agents changed workers by design.
+- Sharing **20 worker slots** across 100 agents uses 80% fewer slots than dedicating one per agent. This measures capacity only.
 
-Click **Replay handoff** to follow Sofia from worker 11 to worker 16. The bars under the workers show occupancy. The counters follow the playhead; the median covers the full recording.
+Click **Replay handoff** to see Daniel take Sofia’s worker. The bars below the workers show occupancy over time.
+
+```mermaid
+flowchart LR
+  A[Sofia saves her CSV] --> B[Actor suspended]
+  B --> C[Daniel uses the freed worker]
+  B --> D[Snapshot with CSV and conversation]
+  D --> E[Sofia resumes on another worker]
+  E --> F[Check batch ID, file rows and totals]
+```
 
 ## Run it yourself
+
+| Mode | Requirements | Model |
+| --- | --- | --- |
+| Replay | Python 3.11+ and a browser | Recorded Gemini Helium |
+| Local demo | [Linux and kind setup](live/README.md), 5 / 12.5 / 50 GiB for 2 / 5 / 20 workers plus overhead | Scripted, no key |
+| Add `--gemini` | Same setup plus an authorized Google Cloud project and gcloud | Vertex AI, billable. Defaults to `gemini-helium`, configurable via `GEMINI_MODEL` |
 
 **Run locally** opens the [kind guide](live/README.md) on GitHub. Check the Linux and memory requirements first. From the example directory:
 
@@ -46,7 +60,7 @@ By default, 20 SDK agents share five gVisor workers. Model replies are scripted.
 
 The viewer switches to **Live** when a new run starts. Select **Replay** for the recording or **Last run** for your results. The browser never provisions resources.
 
-The live example deliberately moves each returning agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. The scripted responder reads the SDK tool output. This tests state recovery, not the original run's latency.
+The live example deliberately moves each returning agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. Every agent has distinct signup rows and weekday totals. The driver checks the rows the SDK actually read, so another agent’s file cannot pass just because its name matches.
 
 ## Offline checks
 
