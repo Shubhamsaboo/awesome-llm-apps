@@ -2,9 +2,11 @@
 
 <img align="right" src="static/handoff.webp" width="224" alt="Sofia reopens her CSV on another worker after Daniel takes her original slot.">
 
-Sofia’s agent saves a signup list on **worker 7**. Daniel’s agent takes that worker. When Sofia asks for daily totals, her agent resumes on **worker 19**. How does it find the right file?
+**How can 100 agents share 20 workers without losing their files or conversation history?**
 
-[Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent its own sandbox, called an *actor*. When an actor pauses, a snapshot preserves its files and conversation so another worker can pick up where it left off.
+An agent only needs a worker while it’s doing something. In this demo, up to 20 agents run at once. [Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent its own sandbox, called an *actor*. When the actor pauses, a snapshot preserves its files and conversation, freeing the worker for someone else.
+
+Follow Sofia’s agent in the replay. It saves a signup list on **worker 7**, then pauses. Daniel’s agent takes worker 7. When Sofia asks for daily totals, her agent resumes from its snapshot on **worker 19** and reopens her updated file.
 
 ## Watch the Gemini Helium replay
 
