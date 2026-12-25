@@ -1,0 +1,9 @@
+[project]
+name = "fork-your-agent"
+version = "0.1.0"
+description = "Freeze one agent mid-task, wake eight copies, and let the tests pick a fix."
+requires-python = ">=3.12"
+dependencies = ["zstandard==0.26.0"]
+
+[tool.uv]
+package = false

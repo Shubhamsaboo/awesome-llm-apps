@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fork Your Agent</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Fork Your Agent</h1>
+  <p>One agent finds a bug and is frozen mid-session. Its copies wake with the same memory and files. Each tries a different fix, and the tests decide.</p>
+</header>
+<main>
+  <section aria-label="Fork tree">
+    <div class="controls">
+      <button id="play" type="button">Pause</button>
+      <input id="seek" type="range" min="0" step="any" aria-label="Time in the recording">
+      <output id="clock"></output>
+    </div>
+    <div id="tree">
+      <svg id="links" aria-hidden="true"></svg>
+      <button id="parent" class="node" type="button"></button>
+      <div id="branches"></div>
+    </div>
+  </section>
+  <aside id="detail" aria-live="polite"></aside>
+</main>
+<footer id="source"></footer>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

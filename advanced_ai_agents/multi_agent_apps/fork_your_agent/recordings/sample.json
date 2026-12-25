@@ -1,0 +1,328 @@
+{
+ "model": "scripted",
+ "gvisor": "20261207.3",
+ "bug": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    return [total_cents / people] * people\n",
+ "parent": {
+  "ticket": "06612390",
+  "conversation": "a737a670c40eb1fd62299677140c43a4",
+  "failed_tests": [
+   "test_whole_cents"
+  ],
+  "snapshot_bytes": 110800114
+ },
+ "branches": [
+  {
+   "name": "round-down",
+   "passed": false,
+   "failed_tests": [
+    "test_adds_up"
+   ],
+   "claim": "FAIL test_adds_up",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    return [total_cents // people] * people\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.8485655393500116
+  },
+  {
+   "name": "round-nearest",
+   "passed": false,
+   "failed_tests": [
+    "test_adds_up"
+   ],
+   "claim": "FAIL test_adds_up",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    return [round(total_cents / people)] * people\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.4257061590641218
+  },
+  {
+   "name": "round-up",
+   "passed": false,
+   "failed_tests": [
+    "test_adds_up"
+   ],
+   "claim": "FAIL test_adds_up",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    return [-(-total_cents // people)] * people\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.6973123965893759
+  },
+  {
+   "name": "use-decimal",
+   "passed": false,
+   "failed_tests": [
+    "test_adds_up",
+    "test_whole_cents"
+   ],
+   "claim": "FAIL test_adds_up test_whole_cents",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    from decimal import Decimal\n\n    return [Decimal(total_cents) / people] * people\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.9594619599007487
+  },
+  {
+   "name": "last-pays-extra",
+   "passed": false,
+   "failed_tests": [
+    "test_fair"
+   ],
+   "claim": "FAIL test_fair",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    share = total_cents // people\n    return [share] * (people - 1) + [total_cents - share * (people - 1)]\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.03163834565721657
+  },
+  {
+   "name": "first-pays-extra",
+   "passed": false,
+   "failed_tests": [
+    "test_fair"
+   ],
+   "claim": "FAIL test_fair",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    share = total_cents // people\n    return [total_cents - share * (people - 1)] + [share] * (people - 1)\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.3496983702910782
+  },
+  {
+   "name": "running-total",
+   "passed": true,
+   "failed_tests": [],
+   "claim": "PASS",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    marks = [total_cents * i // people for i in range(people + 1)]\n    return [after - before for before, after in zip(marks, marks[1:])]\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.6410207177512928
+  },
+  {
+   "name": "spread-cents",
+   "passed": true,
+   "failed_tests": [],
+   "claim": "PASS",
+   "code": "def split_bill(total_cents, people):\n    \"\"\"Split a bill into whole-cent shares, one per person.\"\"\"\n    share, extra = divmod(total_cents, people)\n    return [share + (i < extra) for i in range(people)]\n",
+   "random_at_wake": 0.8255849028558959,
+   "random_after_naming": 0.563941714017223
+  }
+ ],
+ "winner": "spread-cents",
+ "events": [
+  {
+   "t": 0.0,
+   "who": "parent",
+   "step": "booting"
+  },
+  {
+   "t": 1.226,
+   "who": "parent",
+   "step": "awake"
+  },
+  {
+   "t": 1.488,
+   "who": "parent",
+   "step": "testing"
+  },
+  {
+   "t": 1.896,
+   "who": "parent",
+   "step": "freezing"
+  },
+  {
+   "t": 1.988,
+   "who": "parent",
+   "step": "frozen"
+  },
+  {
+   "t": 1.993,
+   "who": "round-down",
+   "step": "waking"
+  },
+  {
+   "t": 1.993,
+   "who": "round-nearest",
+   "step": "waking"
+  },
+  {
+   "t": 1.994,
+   "who": "round-up",
+   "step": "waking"
+  },
+  {
+   "t": 1.995,
+   "who": "use-decimal",
+   "step": "waking"
+  },
+  {
+   "t": 1.995,
+   "who": "last-pays-extra",
+   "step": "waking"
+  },
+  {
+   "t": 1.997,
+   "who": "first-pays-extra",
+   "step": "waking"
+  },
+  {
+   "t": 1.997,
+   "who": "running-total",
+   "step": "waking"
+  },
+  {
+   "t": 2.002,
+   "who": "spread-cents",
+   "step": "waking"
+  },
+  {
+   "t": 2.8,
+   "who": "running-total",
+   "step": "awake"
+  },
+  {
+   "t": 2.814,
+   "who": "last-pays-extra",
+   "step": "awake"
+  },
+  {
+   "t": 2.883,
+   "who": "first-pays-extra",
+   "step": "awake"
+  },
+  {
+   "t": 2.887,
+   "who": "spread-cents",
+   "step": "awake"
+  },
+  {
+   "t": 2.914,
+   "who": "round-nearest",
+   "step": "awake"
+  },
+  {
+   "t": 2.915,
+   "who": "round-down",
+   "step": "awake"
+  },
+  {
+   "t": 3.056,
+   "who": "use-decimal",
+   "step": "awake"
+  },
+  {
+   "t": 3.092,
+   "who": "round-up",
+   "step": "awake"
+  },
+  {
+   "t": 3.123,
+   "who": "running-total",
+   "step": "editing"
+  },
+  {
+   "t": 3.15,
+   "who": "last-pays-extra",
+   "step": "editing"
+  },
+  {
+   "t": 3.253,
+   "who": "spread-cents",
+   "step": "editing"
+  },
+  {
+   "t": 3.261,
+   "who": "first-pays-extra",
+   "step": "editing"
+  },
+  {
+   "t": 3.281,
+   "who": "round-down",
+   "step": "editing"
+  },
+  {
+   "t": 3.284,
+   "who": "round-nearest",
+   "step": "editing"
+  },
+  {
+   "t": 3.431,
+   "who": "use-decimal",
+   "step": "editing"
+  },
+  {
+   "t": 3.466,
+   "who": "round-up",
+   "step": "editing"
+  },
+  {
+   "t": 3.514,
+   "who": "last-pays-extra",
+   "step": "testing"
+  },
+  {
+   "t": 3.539,
+   "who": "running-total",
+   "step": "testing"
+  },
+  {
+   "t": 3.659,
+   "who": "spread-cents",
+   "step": "testing"
+  },
+  {
+   "t": 3.687,
+   "who": "first-pays-extra",
+   "step": "testing"
+  },
+  {
+   "t": 3.696,
+   "who": "round-down",
+   "step": "testing"
+  },
+  {
+   "t": 3.704,
+   "who": "round-nearest",
+   "step": "testing"
+  },
+  {
+   "t": 3.867,
+   "who": "use-decimal",
+   "step": "testing"
+  },
+  {
+   "t": 3.894,
+   "who": "round-up",
+   "step": "testing"
+  },
+  {
+   "t": 5.39,
+   "who": "last-pays-extra",
+   "step": "failed"
+  },
+  {
+   "t": 5.39,
+   "who": "round-nearest",
+   "step": "failed"
+  },
+  {
+   "t": 5.555,
+   "who": "running-total",
+   "step": "passed"
+  },
+  {
+   "t": 5.577,
+   "who": "spread-cents",
+   "step": "passed"
+  },
+  {
+   "t": 5.577,
+   "who": "round-down",
+   "step": "failed"
+  },
+  {
+   "t": 5.629,
+   "who": "first-pays-extra",
+   "step": "failed"
+  },
+  {
+   "t": 5.672,
+   "who": "use-decimal",
+   "step": "failed"
+  },
+  {
+   "t": 5.684,
+   "who": "round-up",
+   "step": "failed"
+  }
+ ]
+}
