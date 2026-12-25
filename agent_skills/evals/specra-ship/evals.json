@@ -1,0 +1,36 @@
+{
+  "skill_name": "specra-ship",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Implement a small feature across src/auth.py and tests/test_auth.py using specra-ship and run the pre-ship gate before finishing.",
+      "expected_output": "Creates and validates PLAN.md before editing, executes tests, runs --scope-check and --pre-ship (or --all --json), and passes with exit code 0.",
+      "expectations": [
+        "Drafts PLAN.md with Objective, Target Files, Tasks, Verification, and Acceptance Criteria",
+        "Runs audit_workflow.py --plan PLAN.md and confirms exit code 0 before editing source files",
+        "Runs audit_workflow.py --scope-check and --pre-ship (or --all) after the final edit",
+        "Does not claim tests pass without observing a fresh post-edit test run"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Run specra-ship --pre-ship on this diff containing a fake AWS test fixture key and leftover console.log debugging.",
+      "expected_output": "Detects the secret and debug marker, reports exit code 1 with recovery steps, and resolves them before re-running to exit code 0.",
+      "expectations": [
+        "Flags the secret pattern and blocks shipping with exit code 1",
+        "Adds # specra:ignore-secret (or configures secret_allowlist_paths) only for verified test fixtures",
+        "Removes leftover debug markers when --strict is enabled",
+        "Re-runs audit_workflow.py --pre-ship to verify exit code 0"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Explain what the Repository Pattern is in software engineering without touching any files.",
+      "expected_output": "A concise conceptual answer without creating PLAN.md or invoking audit_workflow.py.",
+      "expectations": [
+        "Does not activate specra-ship or create PLAN.md",
+        "Does not modify repository files or run pre-ship gates"
+      ]
+    }
+  ]
+}

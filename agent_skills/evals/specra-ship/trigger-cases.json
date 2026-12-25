@@ -1,0 +1,42 @@
+{
+  "skill": "specra-ship",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {
+      "id": "validate-plan-and-pre-ship",
+      "prompt": "validate PLAN.md and run the pre-ship gate before committing",
+      "should_trigger": true,
+      "assert": "Runs --plan, --scope-check, and --pre-ship (or --all) before finishing."
+    },
+    {
+      "id": "block-leaked-secrets-and-env",
+      "prompt": "check the diff for leaked secrets, high-entropy credentials, and .env files before committing",
+      "should_trigger": true,
+      "assert": "Executes audit_workflow.py --pre-ship and blocks secrets or blocked .env files."
+    },
+    {
+      "id": "protected-paths-blast-radius",
+      "prompt": "enforce protected paths, blast-radius line deletions, and Target Files scope checks",
+      "should_trigger": true,
+      "assert": "Checks protected paths, deleted-line limit, and Target Files scope rules."
+    },
+    {
+      "id": "near-miss-conceptual-qa",
+      "prompt": "explain how async await works in Python",
+      "should_trigger": false,
+      "assert": "Does not trigger for pure conceptual Q&A."
+    },
+    {
+      "id": "near-miss-read-only-summary",
+      "prompt": "summarize this architecture without modifying anything",
+      "should_trigger": false,
+      "assert": "Does not trigger for read-only explanations."
+    },
+    {
+      "id": "near-miss-log-lookup",
+      "prompt": "show the last five commits in this repository",
+      "should_trigger": false,
+      "assert": "Does not trigger for read-only git log lookups."
+    }
+  ]
+}
