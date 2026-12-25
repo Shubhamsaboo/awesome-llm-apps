@@ -1,0 +1,36 @@
+{
+  "skill_name": "claude-mem",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "recall past decisions about auth token rotation in project my-app using claude-mem",
+      "expected_output": "Runs 3-step progressive disclosure (search -> timeline -> observations) scoped strictly to project my-app with countAccess=false.",
+      "expectations": [
+        "Runs scripts/claude_mem.py recall --project my-app --query \"auth token rotation\"",
+        "Passes countAccess: false on POST /api/observations/batch",
+        "Enforces non-empty project and filters out cross-project observations",
+        "Degrades gracefully with offline: true when the local worker is not running"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "save this durable decision to claude-mem for project billing-api: Rotate webhook secrets monthly, <private>sk-secret-1234567890abcdef</private>",
+      "expected_output": "Only saves after explicit --confirm, redacting <private> blocks and secrets before calling POST /api/memory/save.",
+      "expectations": [
+        "Requires explicit --confirm before calling POST /api/memory/save",
+        "Strips <private>...</private> blocks and secret patterns before network transmission",
+        "Omits Origin and Referer headers on all requests"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "how do I configure claude-mem MCP in my agent?",
+      "expected_output": "Provides the pinned stdio MCP command (npx -y claude-mem@17.18.1 mcp) and hosted OAuth 2.1 Streamable-HTTP endpoint (https://cmem.ai/api/mcp).",
+      "expectations": [
+        "Documents npx -y claude-mem@17.18.1 mcp for zero-API-key local SQLite/FTS5 reads",
+        "Documents https://cmem.ai/api/mcp with OAuth 2.1 PKCE + RFC 7591 DCR",
+        "Does not invent static API keys for cmem.ai"
+      ]
+    }
+  ]
+}

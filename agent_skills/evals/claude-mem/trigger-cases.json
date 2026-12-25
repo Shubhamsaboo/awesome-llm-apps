@@ -1,0 +1,42 @@
+{
+  "skill": "claude-mem",
+  "purpose": "Trigger behavior spec. CI checks lexical routing from these cases; behavioral expectations live in evals.json.",
+  "cases": [
+    {
+      "id": "recall-past-decisions",
+      "prompt": "recall past decisions about session memory in claude-mem",
+      "should_trigger": true,
+      "assert": "Runs 3-step progressive disclosure recall scoped to the target project."
+    },
+    {
+      "id": "save-durable-note",
+      "prompt": "save a durable project decision to persistent memory with secret redaction",
+      "should_trigger": true,
+      "assert": "Uses opt-in save with --confirm and redacts <private> blocks and secrets."
+    },
+    {
+      "id": "configure-claude-mem-mcp",
+      "prompt": "configure claude-mem MCP for cross-session memory and observation timelines",
+      "should_trigger": true,
+      "assert": "Documents stdio claude-mem@17.18.1 MCP and hosted OAuth 2.1 Streamable-HTTP MCP."
+    },
+    {
+      "id": "near-miss-git-archaeology",
+      "prompt": "who wrote this function in git commit history and why?",
+      "should_trigger": false,
+      "assert": "Routes to commit-archaeologist rather than claude-mem."
+    },
+    {
+      "id": "near-miss-handoff",
+      "prompt": "package this task as a delegation brief for my labmate",
+      "should_trigger": false,
+      "assert": "Routes to shift-brief rather than claude-mem."
+    },
+    {
+      "id": "near-miss-deps",
+      "prompt": "check my requirements.txt for broken dependency pins",
+      "should_trigger": false,
+      "assert": "Routes to dependency-doctor rather than claude-mem."
+    }
+  ]
+}

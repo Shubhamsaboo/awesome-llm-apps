@@ -28,6 +28,19 @@
       "evals_dir": "agent_skills/evals/arabic-text-doctor"
     },
     {
+      "name": "claude-mem",
+      "path": "agent_skills/claude-mem",
+      "description": "Persistent cross-session agent memory via Claude-Mem progressive disclosure (search -> timeline -> get_observations) over local worker HTTP API or MCP (stdio and OAuth 2.1 Streamable-HTTP). Use when the user asks to recall past decisions, search session memory, inspect chronological observation timelines, save durable project notes, or configure claude-mem MCP with strict workspace isolation and secret redaction. Not for git commit archaeology or single-session handoff briefs.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "ajsai47",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/claude-mem",
+      "evals_dir": "agent_skills/evals/claude-mem"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",

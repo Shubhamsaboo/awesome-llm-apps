@@ -47,6 +47,7 @@
       "strict": false,
       "skills": [
         "./advisor-orchestrator-worker",
+        "./claude-mem",
         "./commit-archaeologist",
         "./dependency-doctor",
         "./first-reader",

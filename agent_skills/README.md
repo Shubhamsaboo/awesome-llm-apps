@@ -29,6 +29,7 @@ Most "skills" on registries are text-only prompt dumps: advice the model already
 | [♾️ self-improving-agent-skills](self-improving-agent-skills/) | Automatically optimizes agent skills using Gemini and ADK |
 | [📨 shift-brief](shift-brief/) | Packages a sub-task for a labmate or coauthor as a bundle their agent can start from alone: traces the files it needs, strips secrets and machine paths, writes acceptance criteria as commands, then `check_bundle.py` and a fresh agent with only the bundle find what is missing before anything is sent |
 | [🎙️ thinking-out-loud](thinking-out-loud/) | Audit what your agent heard before it acts: on any voice ramble it echoes back a scannable brief with its own guesses quarantined and your reversals flagged, because follow-up questions only verify what the model doubts, while the echo verifies what it believes |
+| [💾 claude-mem](claude-mem/) | Persistent cross-session agent memory via Claude-Mem 3-step progressive disclosure (`search` -> `timeline` -> `get_observations`), strict per-project isolation, `<private>` and secret redaction, and stdio/Streamable-HTTP MCP support |
 
 More coming, released one at a time.
 

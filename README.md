@@ -84,6 +84,7 @@ streamlit run travel_agent.py
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Hands a sub-task to a labmate as a bundle their agent can start from alone, checked for missing files and leaked secrets before you send it
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
 *   [🔤 Arabic Text Doctor](agent_skills/arabic-text-doctor/) - Checks Arabic text for hidden encoding, punctuation, and digit problems (PDF presentation forms, Persian lookalike letters, tatweel, bidi controls) and applies only safe mechanical fixes
+*   [💾 Claude-Mem](agent_skills/claude-mem/) - Persistent cross-session agent memory using 3-step progressive disclosure (`search` -> `timeline` -> `get_observations`), strict per-project isolation, and secret redaction over local HTTP or MCP
 
 ### 🔌 Coding Agent Plugins
 

@@ -1,0 +1,9 @@
+# Safety, Isolation, and Privacy Rules
+
+1. **Strict project isolation (fail-closed):** Every read (`search`, `timeline`, `observations`, `recall`) and opt-in write (`save`) requires a non-empty `project` identifier. Returned observations whose `project` field differs from the requested `project` are filtered out defensively.
+2. **Zero direct SQLite access:** Never open or modify the local SQLite database file directly. Always route through the loopback worker HTTP API or the pinned MCP server (`npx -y claude-mem@17.18.1 mcp`).
+3. **Loopback pinning:** The CLI rejects non-loopback `CLAUDE_MEM_WORKER_URL` hosts (only `127.0.0.1`, `localhost`, and `::1` are accepted) so memory payloads cannot be redirected to remote endpoints.
+4. **Read hygiene (`countAccess: false`):** Automated `POST /api/observations/batch` fetches always pass `"countAccess": false` so background reads do not inflate observation relevance counters.
+5. **Opt-in durable saves with redaction:** `save` never runs automatically during recall and requires `--confirm`. Before sending `POST /api/memory/save`, `redact_sensitive()` strips `<private>...</private>` blocks and masks OpenAI/Anthropic keys (`sk-...`), GitHub tokens (`ghp_...`, `gho_...`), Google keys (`AIza...`), AWS keys (`AKIA...`), Slack tokens (`xox[bpas]-...`), Bearer tokens, and PEM private key blocks.
+6. **Origin and delimiter safety:** Requests omit `Origin` and `Referer` headers (which trigger `403` on the worker's CSRF guard). Delimited `<claude-mem-context project="...">...</claude-mem-context>` output strips embedded closing `</claude-mem-context>` tags from memory snippets.
+7. **Graceful offline fallback:** When the local worker is not running, commands return structured JSON with `"ok": false, "offline": true` and exit `0` instead of raising an unhandled connection error.
