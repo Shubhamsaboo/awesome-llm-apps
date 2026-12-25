@@ -1,0 +1,26 @@
+# Copyright 2026 Google LLC
+# SPDX-License-Identifier: Apache-2.0
+# Modified to select only this run's workers.
+
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: sdk-${SIDE}
+  namespace: agent-fleet
+  labels:
+    workload: ${WORKLOAD}
+    side: ${SIDE}
+spec:
+  replicas: ${REPLICAS}
+  workerImage: "${WORKER_IMAGE}"
+  sandboxClasses:
+  - name: gvisor
+    configRef:
+      name: gvisor-default
+  template:
+    labels:
+      workload: ${WORKLOAD}
+      side: ${SIDE}
+    resources:
+      limits: {cpu: "1", memory: 2560Mi}
+      requests: {cpu: 250m, memory: 2560Mi}

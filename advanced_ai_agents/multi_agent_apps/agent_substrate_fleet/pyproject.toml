@@ -1,0 +1,9 @@
+[project]
+name = "agent-substrate-fleet"
+version = "0.1.0"
+description = "Replay worker handoffs and run Antigravity SDK agents on Agent Substrate"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false

@@ -1,0 +1,25 @@
+# Copyright 2026 Google LLC
+# SPDX-License-Identifier: Apache-2.0
+# Modified for a dedicated v1.1 fleet and a non-root actor.
+
+metadata:
+  atespace: agent-fleet
+  name: signups
+workerSelector:
+  matchLabels:
+    workload: ${WORKLOAD}
+containers:
+- name: agent
+  image: "${SDK_IMAGE}"
+  securityContext: {runAsUser: 1000, runAsGroup: 1000}
+  env:
+  - name: GEMINI_MODEL
+    value: "${GEMINI_MODEL}"
+  wakeupProbe:
+    httpGet: {path: /readyz, port: 80}
+resources:
+  limits:
+    cpuMillicores: 1000
+    memoryBytes: 2147483648
+snapshotConfig:
+  preferredFidelity: SNAPSHOT_FIDELITY_MEMORY

@@ -1,0 +1,4 @@
+.runs/
+*.mp4
+.env
+__pycache__/

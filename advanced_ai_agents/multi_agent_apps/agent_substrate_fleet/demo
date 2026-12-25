@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+# Copyright 2026 Google LLC
+# SPDX-License-Identifier: Apache-2.0
+
+"""Run an isolated, local Agent Substrate fleet with Docker and kind."""
+
+import argparse
+import errno
+import fcntl
+import json
+import os
+import platform
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+from app import serve
+
+ROOT = Path(__file__).resolve().parent
+STATE = (
+    Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state").resolve()
+    / "agent-substrate-fleet"
+)
+SOURCE = STATE / "substrate"
+KUBECONFIG = STATE / "kubeconfig"
+NAME = "agent-fleet"
+CONTEXT = "kind-" + NAME
+NODE = NAME + "-control-plane"
+REGISTRY = NAME + "-registry"
+VERSION = "v1.1.0"
+REVISION = "16a64bfcacc70d0c151d3a4be810fe87632f34a5"
+REPO = "ghcr.io/agent-substrate/substrate"
+WORKER = (
+    REPO
+    + "/ateworker-gvisor@sha256:f2743fde2cf0a479ea4e0e058c62e4a3ca6ac09b3054384c1b3ce34aced9f6ca"
+)
+REGISTRY_IMAGE = (
+    "registry:3@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586"
+)
+IMAGE = "localhost:5001/signup-agent"
+
+
+def command(*args, capture=False, cwd=ROOT, stdin=None, timeout=900):
+    result = subprocess.run(
+        args,
+        cwd=cwd,
+        check=True,
+        text=True,
+        input=stdin,
+        stdout=subprocess.PIPE if capture else None,
+        timeout=timeout,
+    )
+    if capture:
+        return result.stdout.strip()
+    return None
+
+
+def inventory():
+    rows = command(
+        "docker",
+        "ps",
+        "-a",
+        "--no-trunc",
+        "--format",
+        "{{.Names}} {{.ID}}",
+        capture=True,
+    )
+    return dict(line.split() for line in rows.splitlines())
+
+
+def check_owner(record):
+    current = inventory()
+    for resource, identity in record.items():
+        if (
+            resource not in (NODE, REGISTRY)
+            or not re.fullmatch("[a-f0-9]{64}", identity)
+            or current.get(resource) != identity
+        ):
+            raise RuntimeError(
+                f"{resource} is missing or was replaced. Refusing to continue."
+            )
+    if NODE in record:
+        nodes = command("kind", "get", "nodes", "--name", NAME, capture=True)
+        if nodes.splitlines() != [NODE]:
+            raise RuntimeError("The cluster no longer contains just the demo node.")
+
+
+def build_tools():
+    if not SOURCE.exists():
+        command(
+            "git",
+            "clone",
+            "--quiet",
+            "--depth",
+            "1",
+            "--branch",
+            VERSION,
+            "https://github.com/agent-substrate/substrate.git",
+            SOURCE,
+        )
+    if command(
+        "git", "rev-parse", "HEAD", cwd=SOURCE, capture=True
+    ) != REVISION or command("git", "status", "--porcelain", cwd=SOURCE, capture=True):
+        raise RuntimeError(f"Expected a clean Substrate {VERSION} checkout at {SOURCE}")
+    command(
+        "go",
+        "build",
+        "-o",
+        str(STATE) + "/",
+        "./cmd/ate-setup",
+        "./cmd/kubectl-ate",
+        cwd=SOURCE,
+    )
+    command(
+        "go",
+        "build",
+        "-o",
+        STATE / "kind",
+        "sigs.k8s.io/kind",
+        cwd=SOURCE / "hack/tools/kind",
+    )
+
+
+def up():
+    if platform.system() != "Linux" or platform.machine() != "x86_64":
+        raise RuntimeError("Local setup requires Linux x86-64.")
+    for tool in ("docker", "git", "go", "kubectl"):
+        if not shutil.which(tool):
+            raise RuntimeError(f"Missing {tool}. See live/README.md.")
+    command("docker", "buildx", "version")
+    if command("docker", "info", "--format", "{{.CgroupVersion}}", capture=True) != "2":
+        raise RuntimeError("The gVisor workers require cgroup v2.")
+    if (STATE / "owner.json").exists() or KUBECONFIG.exists():
+        raise RuntimeError(
+            f"Demo state already exists at {STATE}. Use ./demo run or review ./demo down."
+        )
+    if {NODE, REGISTRY}.intersection(inventory()):
+        raise RuntimeError(
+            "A demo node or registry name is already in use. Nothing was replaced."
+        )
+    with socket.socket() as port:
+        port.bind(("127.0.0.1", 5001))
+    print(f"Preparing Agent Substrate {VERSION} and its pinned kind CLI.", flush=True)
+    build_tools()
+    if NAME in command("kind", "get", "clusters", capture=True).splitlines():
+        raise RuntimeError("The kind cluster agent-fleet already exists.")
+    # Upstream create-kind-cluster.sh replaces a same-named cluster. Use
+    # create-only commands instead, and keep kubeconfig out of the checkout.
+    print("Creating the agent-fleet cluster and local registry.", flush=True)
+    try:
+        command(
+            "kind",
+            "create",
+            "cluster",
+            "--name",
+            NAME,
+            "--config",
+            ROOT / "live/kind.yaml",
+            "--kubeconfig",
+            KUBECONFIG,
+            "--retain",
+            "--wait",
+            "180s",
+        )
+    except (subprocess.SubprocessError, KeyboardInterrupt):
+        print(
+            "kind may have retained a node. See live/advanced.md before retrying.",
+            file=sys.stderr,
+        )
+        raise
+    record = {NODE: inventory()[NODE]}
+    owner = STATE / "owner.json"
+    owner.write_text(json.dumps(record))
+    registry_id = command(
+        "docker",
+        "create",
+        "--name",
+        REGISTRY,
+        "--network",
+        "kind",
+        "-p",
+        "127.0.0.1:5001:5000",
+        REGISTRY_IMAGE,
+        capture=True,
+    )
+    record[REGISTRY] = registry_id
+    owner.write_text(json.dumps(record))
+    check_owner(record)
+    command("docker", "start", registry_id)
+    # Only the new kind node needs gVisor networking and the registry mirror.
+    command("docker", "exec", record[NODE], "sysctl", "net.ipv4.conf.all.proxy_arp=1")
+    command(
+        "docker", "exec", record[NODE], "sysctl", "-e", "net.ipv6.conf.all.proxy_ndp=1"
+    )
+    directory = "/etc/containerd/certs.d/localhost:5001"
+    command("docker", "exec", record[NODE], "mkdir", "-p", directory)
+    command(
+        "docker",
+        "exec",
+        "-i",
+        record[NODE],
+        "cp",
+        "/dev/stdin",
+        directory + "/hosts.toml",
+        stdin=f'[host."http://{REGISTRY}:5000"]\n',
+    )
+    install()
+
+
+def configure_registry():
+    # Atelet pulls actor images itself. The kind overlay assumes a shared
+    # kind-registry, but this cluster has its own registry.
+    path = "/spec/template/spec/containers/0/args/0"
+    flag = "--localhost-registry-replacement="
+    patch = [
+        {"op": "test", "path": path, "value": flag + "kind-registry:5000"},
+        {"op": "replace", "path": path, "value": flag + REGISTRY + ":5000"},
+    ]
+    kubectl = (
+        "kubectl",
+        "--context=" + CONTEXT,
+        "--kubeconfig",
+        KUBECONFIG,
+        "-n",
+        "ate-system",
+    )
+    command(*kubectl, "patch", "ds/atelet", "--type=json", "-p", json.dumps(patch))
+    command(*kubectl, "rollout", "status", "ds/atelet", "--timeout=180s")
+
+
+def install():
+    print("Installing the gVisor control plane and building the SDK actor.", flush=True)
+    command(
+        STATE / "ate-setup",
+        "deploy",
+        "ate-system",
+        "--kind",
+        "--kind-cluster-name=" + NAME,
+        "--context=" + CONTEXT,
+        "--kubeconfig=" + str(KUBECONFIG),
+        "--sandbox-classes=gvisor",
+        '--credential-provider={"enabled":false}',
+        "--ingress-allowed-spiffe-ids=spiffe://cluster.local/ns/ate-system/sa/atenet-client",
+        "--image-repo=" + REPO,
+        "--image-tag=" + VERSION,
+        cwd=SOURCE,
+        timeout=1500,
+    )
+    configure_registry()
+    metadata = STATE / "build.json"
+    command(
+        "docker",
+        "buildx",
+        "build",
+        "--builder",
+        "default",
+        "--platform",
+        "linux/amd64",
+        "--push",
+        "--provenance=false",
+        "--metadata-file",
+        metadata,
+        "-t",
+        IMAGE + ":demo",
+        "live",
+    )
+    digest = json.loads(metadata.read_text())["containerimage.digest"]
+    if not re.fullmatch("sha256:[a-f0-9]{64}", digest):
+        raise RuntimeError("Build did not return a valid image digest.")
+    (STATE / "image").write_text(IMAGE + "@" + digest)
+    print("Ready. Next: ./demo run")
+
+
+def run(args, record):
+    if set(record) != {NODE, REGISTRY} or not (STATE / "image").is_file():
+        raise RuntimeError("Setup is incomplete. Check ./demo up output.")
+    check_owner(record)
+    os.environ.update(
+        WORKER_IMAGE=WORKER,
+        SDK_IMAGE=(STATE / "image").read_text(),
+        FLEET_CONTEXT=CONTEXT,
+    )
+    flags = []
+    if args.small:
+        flags.append("--small")
+    if args.fleet:
+        flags.append("--fleet")
+    if args.gemini:
+        flags.append("--gemini")
+    try:
+        viewer = serve()
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        viewer = serve(0)
+    with viewer:
+        print(
+            f"Open http://127.0.0.1:{viewer.server_port}/ to watch the run.", flush=True
+        )
+        thread = threading.Thread(target=viewer.serve_forever, daemon=True)
+        thread.start()
+        try:
+            command(sys.executable, "-B", "live/run.py", "--live", *flags, timeout=3600)
+            if sys.stdout.isatty():
+                print(
+                    "Run complete. Press Ctrl+C to stop the viewer, then ./demo down."
+                )
+                thread.join()
+            else:
+                print("Run complete. View the results with python3 app.py.")
+        finally:
+            viewer.shutdown()
+
+
+def down(record):
+    if not record:
+        raise RuntimeError("No owned resources recorded.")
+    check_owner(record)
+    print("This deletes the local demo, including its actors and snapshots:")
+    for resource, identity in record.items():
+        print(f"  {resource}: {identity[:12]}")
+    if input("Type agent-fleet to confirm: ") != NAME:
+        raise RuntimeError("Canceled. Nothing deleted.")
+    check_owner(record)
+    if NODE in record:
+        command("kind", "delete", "cluster", "--name", NAME, "--kubeconfig", KUBECONFIG)
+        del record[NODE]
+        (STATE / "owner.json").write_text(json.dumps(record))
+    if REGISTRY in record:
+        command("docker", "rm", "-f", "-v", record[REGISTRY])
+    for name in ("kubeconfig", "image", "build.json", "owner.json"):
+        (STATE / name).unlink(missing_ok=True)
+    print("Demo cluster and registry removed. The cached tools and last run remain.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    commands.add_parser("up", help="create a dedicated local kind cluster")
+    driver = commands.add_parser(
+        "run",
+        allow_abbrev=False,
+        help="run 20 agents on five workers and serve the viewer",
+    )
+    sizes = driver.add_mutually_exclusive_group()
+    sizes.add_argument("--small", action="store_true", help="three agents, two workers")
+    sizes.add_argument("--fleet", action="store_true", help="100 agents, 20 workers")
+    driver.add_argument(
+        "--gemini", action="store_true", help="opt in to billable model calls"
+    )
+    commands.add_parser("down", help="confirm removal of the demo cluster and registry")
+    args = parser.parse_args()
+    os.umask(0o077)
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if (
+        STATE.is_symlink()
+        or STATE.stat().st_uid != os.getuid()
+        or STATE.stat().st_mode & 0o077
+    ):
+        raise RuntimeError(f"Expected a private directory owned by you: {STATE}")
+    if os.environ.get("DOCKER_HOST") or not command(
+        "docker",
+        "context",
+        "inspect",
+        "--format",
+        "{{.Endpoints.docker.Host}}",
+        capture=True,
+    ).startswith("unix://"):
+        raise RuntimeError("Use a local Docker socket, not a remote context.")
+    os.environ.update(
+        KUBECONFIG=str(KUBECONFIG),
+        KIND_EXPERIMENTAL_PROVIDER="docker",
+        KIND_EXPERIMENTAL_DOCKER_NETWORK="kind",
+        PATH=f"{STATE}:{os.environ['PATH']}",
+    )
+    with (STATE / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == "up":
+            up()
+            return
+        path = STATE / "owner.json"
+        if not path.exists():
+            raise RuntimeError("No local demo. Run ./demo up first.")
+        record = json.loads(path.read_text())
+        if args.action == "down":
+            down(record)
+        else:
+            run(args, record)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (
+        RuntimeError,
+        OSError,
+        ValueError,
+        KeyError,
+        EOFError,
+        subprocess.SubprocessError,
+    ) as error:
+        sys.exit(f"Demo stopped: {error}")
