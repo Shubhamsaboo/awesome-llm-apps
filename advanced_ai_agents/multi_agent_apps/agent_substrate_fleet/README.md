@@ -2,13 +2,13 @@
 
 <img align="right" src="static/handoff.webp" width="224" alt="Sofia reopens her CSV on another worker after Daniel takes her original slot.">
 
-Sofia asks her agent to clean a signup list. The agent saves the CSV and goes to sleep. Daniel gets its worker. When Sofia asks for daily totals, her agent wakes up on a different worker. Can it still read the file?
+Sofia’s agent saves a signup list on **worker 7**. Daniel’s agent takes that worker. When Sofia asks for daily totals, her agent resumes on **worker 19**. How does it find the right file?
 
-[Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent a sandbox called an *actor*. An idle actor can suspend, leaving a snapshot of its memory and files. Another actor can use the worker Pod in the meantime.
+[Agent Substrate](https://github.com/agent-substrate/substrate) gives each agent its own sandbox, called an *actor*. When an actor pauses, a snapshot preserves its files and conversation so another worker can pick up where it left off.
 
-**Explore the recording.** The 24-second film shows the handoff. Replay lets you pause the original run and follow any agent. You only need Python 3.11+ and a browser.
+## Watch the Gemini Helium replay
 
-[Run locally on kind](live/README.md) · [View Agent Substrate on GitHub](https://github.com/agent-substrate/substrate)
+You only need **Python 3.11+ and a browser**. The viewer reads a local recording without calling a model or starting a cluster.
 
 ```bash
 # From the root of this checkout:
@@ -16,7 +16,7 @@ cd advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
 python3 app.py
 ```
 
-Open **http://127.0.0.1:8174/**. The 100-agent recording plays at 5× speed. Follow Sofia’s green actor as it switches workers. Select an actor or a timestamp to inspect the handoff.
+Open [the viewer](http://127.0.0.1:8174/) and click **Replay handoff** to follow Sofia. Select any agent to inspect its timeline, or choose **Watch film** for a 24-second overview.
 
 <br clear="all">
 
@@ -29,7 +29,9 @@ The [recording](static/sample.json) follows **Gemini Helium** on Vertex AI throu
 - All **110 turns** finished. All ten returning agents changed workers by design.
 - Sharing **20 worker slots** across 100 agents uses 80% fewer slots than dedicating one per agent. This measures capacity only.
 
-Click **Replay handoff** to see Daniel take Sofia’s worker. The bars below the workers show occupancy over time.
+### How the demo checks the handoff
+
+Each agent saves ten distinct signup rows. The app then adds a Friday signup. Sofia’s agent must recover its original batch ID from the conversation, reopen the updated CSV and return **6, 1, 1, 1, 2** for Monday through Friday. The driver checks the actual rows too, so a swapped file fails even if its totals match.
 
 ```mermaid
 flowchart LR
@@ -42,25 +44,19 @@ flowchart LR
 
 ## Run it yourself
 
-| Mode | Requirements | Model |
-| --- | --- | --- |
-| Replay | Python 3.11+ and a browser | Recorded Gemini Helium |
-| Local demo | [Linux and kind setup](live/README.md), 5 / 12.5 / 50 GiB for 2 / 5 / 20 workers plus overhead | Scripted, no key |
-| Add `--gemini` | Same setup plus an authorized Google Cloud project and gcloud | Vertex AI, billable. Defaults to `gemini-helium`, configurable via `GEMINI_MODEL` |
+Follow the [Linux setup guide](live/README.md), then run `./demo up` from the example directory. Choose **one** command per fresh cluster. Allow extra memory for Kubernetes and the image build.
 
-**Run locally** opens the [kind guide](live/README.md) on GitHub. Check the Linux and memory requirements first. From the example directory:
+| Command | Agents | Workers | Worker memory | Expected handoffs |
+| --- | ---: | ---: | ---: | ---: |
+| `./demo run --small` | 3 | 2 | 5 GiB | 1 |
+| `./demo run` | 20 | 5 | 12.5 GiB | 2 |
+| `./demo run --fleet` | 100 | 20 | 50 GiB | 10 |
 
-```bash
-./demo up     # Create a dedicated local cluster.
-./demo run    # Open the printed URL. Press Ctrl+C when done.
-./demo down   # Review and confirm removal of the demo cluster and registry.
-```
+**Scripted mode** is the default. The SDK writes and reads real files without a model key or cloud account.
 
-By default, 20 SDK agents share five gVisor workers. Model replies are scripted. No cloud account or model key is required. The [other options](live/advanced.md) include a smaller run, 100 agents, Gemini and GKE.
+**Gemini Helium** uses billable Vertex AI calls. After [configuring your Google Cloud project](live/advanced.md#size-and-model), add `--gemini` to any command above. To reproduce the recorded fleet size, run `./demo run --fleet --gemini`. Set `GEMINI_MODEL` to override the default `gemini-helium`.
 
-The viewer switches to **Live** when a new run starts. Select **Replay** for the recording or **Last run** for your results. The browser never provisions resources.
-
-The live example deliberately moves each returning agent to a different worker. After the first save, the app adds a Friday signup to the CSV. To pass, the agent must recover the batch ID from the original conversation **and** return the updated counts from the file. Every agent has distinct signup rows and weekday totals. The driver checks the rows the SDK actually read, so another agent’s file cannot pass just because its name matches.
+Open the URL printed by the driver to watch **Live**. Switch to **Replay** for the included recording or **Last run** for your own results. When finished, stop the viewer with Ctrl+C and run `./demo down` to remove the demo cluster, snapshots and registry.
 
 ## Offline checks
 
