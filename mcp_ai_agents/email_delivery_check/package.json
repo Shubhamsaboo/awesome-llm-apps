@@ -1,0 +1,12 @@
+{
+  "name": "email-delivery-check",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test", "start": "node --env-file-if-exists=.env main.js" },
+  "dependencies": {
+    "@atomicmail/ai-sdk": "0.3.37",
+    "ai": "7.1.20",
+    "zod": "^4.4.3"
+  }
+}
