@@ -4,7 +4,7 @@
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-a-multi-agent-product-launch-intelligence-app) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
 A **streamlined intelligence hub** for Go-To-Market (GTM) & Product-Marketing teams.  
-Built with **Streamlit + Agno (GPT-4o) + Firecrawl**, the app turns scattered public-web data into concise, actionable launch insights.
+Built with **Streamlit + Agno (GPT-6 Luna by default) + Firecrawl**, the app turns scattered public-web data into concise, actionable launch insights.
 
 ## 3 Specialized Agents in Coordinated Team
 
@@ -30,9 +30,9 @@ Additional goodies:
 | Layer | Details |
 |-------|---------|
 | Data | **Firecrawl** async search + crawl API |
-| Agents | **Agno Team** (GPT-4o) with FirecrawlTools |
+| Agents | **Agno Team** (GPT-6 Luna by default) with FirecrawlTools |
 | UI | **Streamlit** wide-layout, tabbed workflow |
-| LLM | **OpenAI GPT-4o** |
+| LLM | **OpenAI GPT-6 Luna** (default) |
 
 ## 🚀 Quick Start
 
@@ -55,6 +55,7 @@ pip install -r requirements.txt
    ```ini
    OPENAI_API_KEY=sk-************************
    FIRECRAWL_API_KEY=fc-************************
+   OPENAI_MODEL=gpt-6-luna  # Optional; defaults to GPT-6 Luna when unset or blank
    ```
    • **In-app sidebar** – paste the keys into the secure text inputs
 
