@@ -99,13 +99,18 @@ def main():
         for c in cases:
             if c.get("lexical") is False:
                 continue
-            s = score(tokens(c["prompt"]), skills[name])
+            prompt = tokens(c["prompt"])
+            s = score(prompt, skills[name])
             (pos if c["should_trigger"] else neg).append((s, c["id"]))
             # routing: with 2+ skills, a positive must rank its own skill first
             if c["should_trigger"] and len(skills) > 1:
-                best = max(skills, key=lambda k: score(tokens(c["prompt"]), skills[k]))
-                if best != name:
+                others = {k: score(prompt, desc) for k, desc in skills.items() if k != name}
+                best = max(others, key=others.get)
+                if others[best] > s:
                     print("FAIL  %s: %r routes to %s instead" % (name, c["id"], best))
+                    failures += 1
+                elif others[best] == s:
+                    print("FAIL  %s: %r ties with %s for first place" % (name, c["id"], best))
                     failures += 1
         if pos and neg:
             worst_pos, wp_id = min(pos)
