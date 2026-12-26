@@ -25,16 +25,22 @@ import argparse, hashlib, json, os, re, sys
 
 DOCS = ("START_HERE.md", "BRIEF.md", "MANIFEST.md")
 LARGE = 1_000_000  # bytes; references/bundle.md: include text files under ~1 MB
+READ_LIMIT = 50_000_000  # bytes; a notebook with plots easily has several MB, so do not stop at LARGE
 CLASSES = {"include", "link", "regenerate", "manifest-only"}
+# `API_KEY=...`, `db_password: ...`, `clientSecret = "..."`, `"api_key": "..."`; a notebook stores its quotes as \"
+CREDENTIAL = re.compile(  # skillscan:allow
+    r"(?i)((?:api|access|secret|private)[_-]?key|secret|token|passw(?:or)?d|bearer)\b(\\?['\"])?\s*(?:=|:=?)\s*"
+    r"(\\?['\"])?([A-Za-z0-9_\-./+]{8,})([(\[])?")
+CODE_FILE = re.compile(r"(?i)\.(py|ipynb|[cm]?[jt]sx?|java|kt|scala|go|rs|rb|php|cs|c|cc|cpp|h|hpp|swift|dart|lua|r|jl)$")
 SECRETS = [  # skillscan:allow (patterns from references/sanitize.md)
-    (r"(?i)\b(api[_-]?key|secret|token|passw(or)?d|bearer)\b\s*[:=]\s*['\"]?[A-Za-z0-9_\-./+]{8,}", "credential assignment"),
+    (r"(?i)\bbearer\s+(?=[A-Za-z_\-./+]*[0-9])[A-Za-z0-9_\-./+]{16,}", "bearer token"),
     (r"\bsk-[A-Za-z0-9_\-]{20,}", "sk- API key"),
     (r"\bghp_[A-Za-z0-9]{30,}", "GitHub token"),
     (r"\bAKIA[0-9A-Z]{16}\b", "AWS access key id"),
     (r"-----BEGIN [A-Z ]*PRIVATE KEY-----", "private key"),
     (r"\bhf_[A-Za-z0-9]{30,}", "Hugging Face token"),
 ]
-PLACEHOLDER = re.compile(r"(?i)<[^>]*>|\.\.\.|x{6,}|your[_-]|example|placeholder|changeme")
+PLACEHOLDER = re.compile(r"(?i)<[^>]*>|\.\.\.|x{6,}|your[_-]|example|placeholder|change[_-]?me|replace[_-]")
 ABS_PATH = re.compile(r"(?:/Users/|/home/|[A-Za-z]:[\\/]+Users[\\/]+)([A-Za-z0-9._-]+)")
 GENERIC_USERS = {"you", "user", "username", "me", "name", "shared", "public", "runner"}
 CRED_NAMES = re.compile(r"(?i)^(\.env(\..+)?|.+\.pem|.+\.key|id_rsa.*|id_ed25519.*|credentials.*|\.netrc|\.npmrc|\.pypirc)$")  # skillscan:allow
@@ -85,12 +91,31 @@ def sha256(p):
 
 
 def read_text(p):
-    if os.path.getsize(p) > 2_000_000:
+    if os.path.getsize(p) > READ_LIMIT:
         return None
     try:
         return open(p, encoding="utf-8").read()
     except (UnicodeDecodeError, OSError):
         return None
+
+
+def assigns_credential(line, in_code):
+    """Does the line give a credential a literal value? `api_key=key` and `token = os.environ[...]` do not."""
+    for m in CREDENTIAL.finditer(line):
+        name, key_quote, quote, value, call = m.groups()
+        if PLACEHOLDER.search(m.group(0)) or (call and not quote):
+            continue
+        if in_code and not quote and re.match(r"[A-Za-z_]\w*\.[A-Za-z_]", value):  # settings.api_key
+            continue
+        if key_quote and name.lower() == "token" and len(value) < 16:  # {"token": "Covid-19"} in a dataset
+            continue
+        if re.search(r"[0-9]", value):
+            return True
+        # Without a digit it may be a word (a translation, a default like postgres) or, in code, a variable.
+        plain_name = not key_quote and not re.match(r"[\w-]", line[max(m.start() - 1, 0):m.start()])
+        if plain_name and (quote or not in_code):
+            return True
+    return False
 
 
 def check(bundle, users=()):
@@ -175,6 +200,8 @@ def check(bundle, users=()):
         base = f.rsplit("/", 1)[-1]
         if CRED_NAMES.match(base) and not ENV_OK.match(base):
             add("error", "CRED_FILE", f, "credential file; ship a placeholder (.env.example) instead")
+        if os.path.getsize(os.path.join(bundle, f)) > READ_LIMIT:
+            add("warn", "NOT_READ", f, "over %d MB, so not searched for secrets, paths and names" % (READ_LIMIT / 1e6))
         text = read_text(os.path.join(bundle, f))
         if text is None:
             continue
@@ -185,6 +212,8 @@ def check(bundle, users=()):
             except ValueError:
                 pass
         for n, line in enumerate(text.splitlines(), 1):
+            if assigns_credential(line, CODE_FILE.search(base)):
+                add("error", "SECRET", "%s:%d" % (f, n), "credential assignment")
             for pat, label in SECRETS:
                 m = re.search(pat, line)
                 if m and not PLACEHOLDER.search(m.group(0)):

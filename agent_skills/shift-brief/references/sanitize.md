@@ -4,7 +4,7 @@ Everything in the bundle leaves the user's control once sent. Check each include
 
 | Look for | How to find it | Do |
 |---|---|---|
-| API keys, tokens, passwords | grep: `(?i)(api[_-]?key|secret|token|passw(or)?d|bearer)\s*[:=]`, `sk-[A-Za-z0-9]{20,}`, `ghp_[A-Za-z0-9]{30,}`, `AKIA[0-9A-Z]{16}`, `-----BEGIN .*PRIVATE KEY-----`, `hf_[A-Za-z0-9]{30,}` | remove; point to where the receiver gets their own |
+| API keys, tokens, passwords | grep: `(?i)((api|access|secret|private)[_-]?key|secret|token|passw(or)?d)['"]?\s*[:=]`, `(?i)bearer [A-Za-z0-9]`, `sk-[A-Za-z0-9]{20,}`, `ghp_[A-Za-z0-9]{30,}`, `AKIA[0-9A-Z]{16}`, `-----BEGIN .*PRIVATE KEY-----`, `hf_[A-Za-z0-9]{30,}` | remove; point to where the receiver gets their own |
 | `.env`, credential files | filenames: `.env*`, `*.pem`, `*.key`, `credentials*`, netrc files, SSH private keys | never include; ship `.env.example` with placeholder values |
 | Absolute paths with usernames | `/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`, `~` expansions in configs | make repo-relative, or `<DATA_DIR>` placeholders documented in START_HERE |
 | Internal hosts and URLs | hostnames, IPs, internal dashboards, private repo URLs | keep only if the receiver has access; otherwise describe what it is |

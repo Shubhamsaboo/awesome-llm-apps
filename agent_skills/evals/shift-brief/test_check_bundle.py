@@ -196,6 +196,59 @@ def aws_key_in_a_config():
     only(bundle({"files/configs/dev.yaml": y, "MANIFEST.md": m}), "SECRET")
 
 
+FAKE = "a1B2" + "c3D4" + "e5F6" + "g7H8"  # a made-up value, 16 characters
+
+
+def with_file(rel, body):
+    m = CLEAN["MANIFEST.md"] + "| %s | include | 1 KB | %s | files/%s |\n" % (rel, sha(body), rel)
+    return bundle({"files/" + rel: body, "MANIFEST.md": m})
+
+
+@case
+def credentials_under_their_usual_names():
+    for line in ("api_key = %s", "OPENAI_API_KEY=%s", "DB_PASSWORD: %s", "clientSecret: '%s'", "AWS_SECRET_ACCESS_KEY=%s",
+                 '{"password": "%s"}', '"access_token": "%s"', 'curl -H "Authorization: Bearer %s"'):
+        only(with_file("configs/extra.yaml", line % FAKE + "\n"), "SECRET")
+    for line in ("client = OpenAI(api_key='%s')", 'DB_PASSWORD = "%s"', "URL = 'https://api.test/v1?token=%s'"):
+        only(with_file("src/client.py", line % FAKE + "\n"), "SECRET")
+    only(with_file("nb/a.ipynb", json.dumps({"cells": [{"source": ['API_KEY = "%s"\n' % FAKE]}]})), "SECRET")
+
+
+@case
+def code_that_reads_a_credential_is_not_one():
+    # every bundle for a task that calls an API has lines like these, so they must not keep it from exiting 0
+    py = ('import os\napi_key = os.environ["OPENAI_API_KEY"]\ntoken = os.getenv("HF_TOKEN")\nclient = OpenAI(api_key=openai_key)\n'
+          "password = settings.db_password\nsecret_key=args.s3_secret_key\n")
+    assert codes(with_file("src/client.py", py)) == []
+    assert codes(with_file("src/client.ts", "const c = new Client({ apiKey: process.env.API_KEY })\nlet token: undefined\n")) == []
+    assert codes(with_file("nb/a.ipynb", json.dumps({"cells": [{"source": py.splitlines(True)}]}))) == []
+    b = CLEAN["BRIEF.md"].replace("## Open questions", 'Set `api_key = os.environ["OPENAI_API_KEY"]`.\n\n## Open questions')
+    assert codes(bundle({"BRIEF.md": b})) == []
+
+
+@case
+def words_and_labels_are_not_credentials():
+    for body in ('{"Password": "Passwort", "Enter your password": "Passwort eingeben"}\n', '{"token": "Covid-19", "tag": "B-DIS"}\n',
+                 "POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nEXA_API_KEY=%s\n" % ("postgres", "change-me-to-32-characters", "replace-me")):
+        assert codes(with_file("configs/extra.txt", body)) == [], body
+
+
+@case
+def notebook_with_plots_is_searched_too():
+    # 2.5 MB of output: files over 2 MB used to be skipped without a word
+    nb = json.dumps({"cells": [{"source": ['API_KEY = "%s"\n' % FAKE], "outputs": [{"image/png": "iVBO" * 625_000}]}]})
+    assert codes(with_file("nb/a.ipynb", nb)) == [("error", "SECRET"), ("warn", "LARGE_FILE"), ("warn", "NOTEBOOK_OUTPUT")]
+
+
+@case
+def file_too_big_to_search_is_reported():
+    limit, C.READ_LIMIT = C.READ_LIMIT, 5_000
+    try:
+        only(with_file("data/all.txt", "x" * 6_000), "NOT_READ", level="warn")
+    finally:
+        C.READ_LIMIT = limit
+
+
 @case
 def github_token_in_a_doc():
     tok = "ghp_" + "a1B2c3D4e5F6" * 3
