@@ -20,6 +20,9 @@ What it proves (each caught a real bug during development, or guards one):
   - --redact renames projects but keeps the kill-chain intact
   - --redact keeps skipped repo names, relapse names and remote URLs out of the report
   - --state + --mark-resurrected + relapse detection
+  - the silence before a resurrection is not counted as a relapse
+  - a hint inside another word (AuthorCard.tsx, "support to") is no evidence
+  - deploy config in a subfolder counts as deploy config
   - --json report structure
 """
 
@@ -118,9 +121,28 @@ def build_graveyard(root):
                     "https://example.com/x/shipped-tool.git"], cwd=d, check=True)
 
 
+def build_lookalikes(root):
+    """Names that only contain a hint, each next to a project that has the real thing."""
+    for name, history in {
+        "blog": [("init", ["index.html", "Testimonials.tsx", "latest.json", "SPEC.md", "blog.spec"]),
+                 ("Show the author", ["AuthorCard.tsx"]), ("List the posts", ["BlogIndex.tsx"])],
+        "members": [("init", ["index.html"]), ("Test it", ["Member.spec.ts"]), ("Log in", ["OAuthButton.tsx"])],
+        "pong": [("init", ["main.py"]), ("Move", ["paddle.py", "striped_ball.py"])],
+        "shop": [("init", ["main.py", "test1.py"]), ("Pay", ["StripeWebhook.ts"])],
+        "csv": [("init", ["main.py"]), ("Add export to CSV", ["a.py"]), ("Add support to read Excel", ["b.py"]),
+                ("Change the port to 8080", ["c.py"]), ("Add rewrite rules for nginx", ["d.py"])],
+        "spiral": [("init", ["main.py"]), ("refactor: switch to Polars", ["a.py"]), ("[#7] port to Rust", ["b.py"])],
+        "web-and-api": [("init", ["README.md", "api/main.py"]), ("Deploy", ["web/vercel.json"])],
+    }.items():
+        d = repo(root, name)
+        for day, (msg, files) in enumerate(history):
+            commit(d, days_ago(200 - day), msg, files)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="graveyard-eval-")
     foreign_root = tempfile.mkdtemp(prefix="graveyard-foreign-eval-")
+    lookalike_root = tempfile.mkdtemp(prefix="graveyard-lookalike-eval-")
     try:
         build_graveyard(root)
         d = repo(foreign_root, "payroll-internal-work", "boss@corp.example")
@@ -141,6 +163,23 @@ def main():
         check("unversioned folder counted, not autopsied",
               "never-born" in out and "no git" in out)
         plain_out = out
+
+        print("evidence:")
+        build_lookalikes(lookalike_root)
+        rpt = os.path.join(lookalike_root, "report.json")
+        run(lookalike_root, "--json", rpt)
+        with open(rpt) as f:
+            dead = {r["name"]: r for r in json.load(f)["dead"]}
+        causes = {name: [c[0] for c in r["causes"]] for name, r in dead.items()}
+        check("AuthorCard.tsx and BlogIndex.tsx are not auth code", causes["blog"] == ["unknown"], str(causes["blog"]))
+        check("OAuthButton.tsx is auth code", causes["members"] == ["auth_wall"], str(causes["members"]))
+        check("the paddle of a Pong game is not payment code", causes["pong"] == ["unknown"], str(causes["pong"]))
+        check("StripeWebhook.ts is payment code", causes["shop"] == ["payments_wall"], str(causes["shop"]))
+        check("'support to' and 'the port to 8080' are not rewrites", causes["csv"] == ["unknown"], str(causes["csv"]))
+        check("'switch to Polars' and 'port to Rust' are rewrites", causes["spiral"] == ["rewrite_spiral"], str(causes["spiral"]))
+        tested = sorted(name for name, r in dead.items() if r["has_tests"])
+        check("Testimonials.tsx, latest.json and SPEC.md are not tests", tested == ["members", "shop"], str(tested))
+        check("deploy config in a subfolder is found", dead["web-and-api"]["has_deploy"])
 
         print("redaction:")
         out = run(root, "--days", "45", "--redact")
@@ -181,6 +220,9 @@ def main():
               any(r["name"] == "shipped-tool" for r in s["last_scan"].get("finished", [])))
         out = run("--state", state, "--mark-resurrected", os.path.join(root, "almost-shipped"))
         check("resurrection is recorded", "recorded: almost-shipped" in out)
+        out = run(root, "--days", "45", "--state", state)
+        check("the silence before a resurrection is no relapse",
+              "no commit since" in out and "dying again" not in out, out.split("RELAPSE WATCH")[-1][:200])
         with open(state) as f:
             s = json.load(f)
         s["resurrections"][0]["date"] = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
@@ -268,6 +310,7 @@ def main():
     finally:
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(foreign_root, ignore_errors=True)
+        shutil.rmtree(lookalike_root, ignore_errors=True)
 
 
 if __name__ == "__main__":
