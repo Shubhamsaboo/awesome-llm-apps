@@ -4,7 +4,7 @@ This application creates a financial analysis agent powered by xAI's Grok model,
 
 ### Features
 
-- Powered by xAI's Grok-4 Fast model
+- Uses `grok-4.3` by default. Set `XAI_MODEL` to choose another Grok model.
 - Real-time stock data analysis via YFinance
 - Web search capabilities through DuckDuckGo
 - Formatted output with tables for financial data
@@ -21,11 +21,10 @@ cd awesome-llm-apps/starter_ai_agents/xai_finance_agent
 2. Install the required dependencies:
 
 ```bash
-cd awesome-llm-apps/starter_ai_agents/xai_finance_agent
 pip install -r requirements.txt
 ```
 
-3. Get your OpenAI API Key
+3. Get your xAI API key
 
 - Sign up for an [xAI API account](https://console.x.ai/)
 - Set your XAI_API_KEY environment variable.
@@ -33,12 +32,12 @@ pip install -r requirements.txt
 export XAI_API_KEY='your-api-key-here'
 ```
 
-4. Run the team of AI Agents
+4. Start the finance agent
 ```bash
 python xai_finance_agent.py
 ```
 
-5. Open your web browser and navigate to the URL provided in the console output to interact with the AI financial agent through the playground interface.
+5. Visit [the local health endpoint](http://localhost:7777/health) to check that AgentOS is running. Look for `"status": "ok"`.
 
 6. Connecting Your AgentOS
 

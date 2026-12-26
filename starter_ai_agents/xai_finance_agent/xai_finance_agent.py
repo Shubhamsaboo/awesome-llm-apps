@@ -1,4 +1,5 @@
-# import necessary python libraries
+import os
+
 from agno.agent import Agent
 from agno.models.xai import xAI
 from agno.tools.yfinance import YFinanceTools
@@ -8,7 +9,7 @@ from agno.os import AgentOS
 # create the AI finance agent
 agent = Agent(
     name="xAI Finance Agent",
-    model = xAI(id="grok-4-1-fast"),
+    model=xAI(id=os.getenv("XAI_MODEL") or "grok-4.3"),
     tools=[DuckDuckGoTools(), YFinanceTools()],
     instructions = ["Always use tables to display financial/numerical data. For text data use bullet points and small paragraphs."],
     debug_mode = True,

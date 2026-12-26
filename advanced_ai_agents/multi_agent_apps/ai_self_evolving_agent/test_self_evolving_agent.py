@@ -1,6 +1,5 @@
 import importlib.util
 import os
-import sys
 import tempfile
 import types
 import unittest
@@ -14,31 +13,6 @@ with patch.dict(os.environ, {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}):
 
 APP_DIR = Path(__file__).resolve().parent
 SCRIPT_PATH = APP_DIR / "ai_Self-Evolving_agent.py"
-
-
-def _import_boundaries():
-    workflow = types.ModuleType("evoagentx.workflow")
-    workflow.WorkFlowGenerator = object
-    workflow.WorkFlowGraph = object
-    workflow.WorkFlow = object
-
-    agents = types.ModuleType("evoagentx.agents")
-    agents.AgentManager = object
-
-    actions = types.ModuleType("evoagentx.actions")
-    actions.__path__ = []
-    code_extraction = types.ModuleType("evoagentx.actions.code_extraction")
-    code_extraction.CodeExtraction = object
-    code_verification = types.ModuleType("evoagentx.actions.code_verification")
-    code_verification.CodeVerification = object
-
-    return {
-        "evoagentx.workflow": workflow,
-        "evoagentx.agents": agents,
-        "evoagentx.actions": actions,
-        "evoagentx.actions.code_extraction": code_extraction,
-        "evoagentx.actions.code_verification": code_verification,
-    }
 
 
 def _load_app(script_path=SCRIPT_PATH, anthropic_model=None, openai_model=None):
@@ -58,8 +32,7 @@ def _load_app(script_path=SCRIPT_PATH, anthropic_model=None, openai_model=None):
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     with patch.dict(os.environ, environment, clear=True), \
-            patch("dotenv.load_dotenv", return_value=False), \
-            patch.dict(sys.modules, _import_boundaries()):
+            patch("dotenv.load_dotenv", return_value=False):
         spec.loader.exec_module(module)
     return module
 

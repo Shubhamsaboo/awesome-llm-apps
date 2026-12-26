@@ -37,7 +37,7 @@ export OPENAI_API_KEY="your-api-key-here"
 python investment_agent.py
 ```
 
-5. Open your web browser and navigate to the URL provided in the console output to interact with the AI investment agent through the playground interface.
+5. Visit [the local health endpoint](http://localhost:7777/health) to check that AgentOS is running. Look for `"status": "ok"`.
 
 6. Connecting Your AgentOS
 

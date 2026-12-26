@@ -1,3 +1,4 @@
-agno>=2.2.10
+agno[os]>=2.2.10
 ddgs
 yfinance
+openai
