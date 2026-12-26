@@ -33,7 +33,7 @@ A Streamlit application that demonstrates an advanced implementation of RAG Agen
    streamlit run rag_database_routing.py
    ```
 
-4. **Get OpenAI API Key**: Obtain an OpenAI API key and set it in the application. This is required for initializing the language models used in the application.
+4. **Get OpenAI API Key**: Obtain an OpenAI API key and set it in the application (or copy `.env.example` to `.env`). Optionally set `OPENAI_MODEL` (defaults to `gpt-6-luna`).
 
 5. **Setup Qdrant Cloud** 
 - Visit [Qdrant Cloud](https://cloud.qdrant.io/)

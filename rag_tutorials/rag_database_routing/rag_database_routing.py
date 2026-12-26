@@ -40,6 +40,12 @@ init_session_state()
 
 DatabaseType = Literal["products", "support", "finance"]
 PERSIST_DIRECTORY = "db_storage"
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model_id() -> str:
+    """Return the configured OpenAI model ID from OPENAI_MODEL, or the default."""
+    return (os.getenv("OPENAI_MODEL") or "").strip() or DEFAULT_OPENAI_MODEL
 
 @dataclass
 class CollectionConfig:
@@ -74,7 +80,7 @@ def initialize_models():
         
         os.environ["OPENAI_API_KEY"] = st.session_state.openai_api_key
         st.session_state.embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-        st.session_state.llm = ChatOpenAI(temperature=0)
+        st.session_state.llm = ChatOpenAI(model=get_openai_model_id(), temperature=0)
         
         try:
             client = QdrantClient(
@@ -136,7 +142,7 @@ def create_routing_agent() -> Agent:
     """Creates a routing agent using agno framework"""
     return Agent(
         model=OpenAIChat(
-            id="gpt-4o",
+            id=get_openai_model_id(),
             api_key=st.session_state.openai_api_key
         ),
         tools=[],
