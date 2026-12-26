@@ -46,7 +46,7 @@ A conversational voice agent system that generates immersive, self-guided audio 
 
 ### 🔊 Expressive Speech Output
 
-- High-quality audio generated using **Gpt-4o Mini Audio**
+- Audio generated with **gpt-realtime-2.1-mini** through the OpenAI Realtime API (change with `OPENAI_TTS_MODEL` or `OPENAI_TTS_VOICE`)
 
 ### How to get Started?
 
