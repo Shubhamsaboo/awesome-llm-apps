@@ -15,7 +15,13 @@ import { Observable } from "rxjs";
 import crypto from "crypto";
 import { z } from "zod";
 import { E2BWorkspaceProvider } from "@/lib/workspace/e2b";
-import { getDefaultMcpServers, type McpServerConfig } from "@/lib/mcp-defaults";
+import {
+  allowedMcpServers,
+  getDefaultMcpServers,
+  mcpFetch,
+  type McpServerConfig,
+} from "@/lib/mcp-defaults";
+import { checkAccess } from "@/lib/workspace";
 
 // Allow up to 5 minutes for long agent loops
 export const maxDuration = 300;
@@ -67,8 +73,10 @@ async function fetchUIToolMetadata(
     try {
       const transport =
         server.type === "sse"
-          ? new SSEClientTransport(new URL(server.url))
-          : new StreamableHTTPClientTransport(new URL(server.url));
+          ? new SSEClientTransport(new URL(server.url), { fetch: mcpFetch })
+          : new StreamableHTTPClientTransport(new URL(server.url), {
+              fetch: mcpFetch,
+            });
 
       const client = new Client(
         { name: "mastra-ui-metadata", version: "1.0.0" },
@@ -119,8 +127,10 @@ async function executeProxiedMcpRequest(
 ): Promise<unknown> {
   const transport =
     serverConfig.type === "sse"
-      ? new SSEClientTransport(new URL(serverConfig.url))
-      : new StreamableHTTPClientTransport(new URL(serverConfig.url));
+      ? new SSEClientTransport(new URL(serverConfig.url), { fetch: mcpFetch })
+      : new StreamableHTTPClientTransport(new URL(serverConfig.url), {
+          fetch: mcpFetch,
+        });
 
   const client = new Client(
     { name: "mastra-mcp-proxy", version: "1.0.0" },
@@ -561,7 +571,8 @@ const workspaceTools: Record<string, unknown> = {
           results.push(`SKIP: search string not found for one edit`);
           continue;
         }
-        content = content.replace(edit.search, edit.replace);
+        // A function, so `$&` and `$1` in the new text are written as they are
+        content = content.replace(edit.search, () => edit.replace);
         results.push(`OK`);
       }
       await sandbox.files.write(fullPath, content);
@@ -791,11 +802,13 @@ const OPENAI_MODEL = process.env.OPENAI_MODEL?.trim() || "gpt-5.5";
 // - CopilotKit v2's built-in MCPAppsActivityRenderer renders widget iframes
 
 export const POST = async (req: NextRequest) => {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   let mcp: MCPClient | null = null;
 
   try {
-    const mcpServers = readMcpServersFromHeader(req);
+    const mcpServers = await allowedMcpServers(readMcpServersFromHeader(req));
     mastraLog(
       "[mastra-agent] === NEW REQUEST ===",
       requestId,
@@ -807,10 +820,11 @@ export const POST = async (req: NextRequest) => {
     const uiTools = await fetchUIToolMetadata(mcpServers);
 
     // 2. Create Mastra MCP client for tool execution
-    const mcpServerConfig: Record<string, { url: URL }> = {};
+    const mcpServerConfig: Record<string, { url: URL; fetch: typeof mcpFetch }> =
+      {};
     for (const server of mcpServers) {
       const serverId = server.serverId || new URL(server.url).hostname;
-      mcpServerConfig[serverId] = { url: new URL(server.url) };
+      mcpServerConfig[serverId] = { url: new URL(server.url), fetch: mcpFetch };
     }
 
     mcp = new MCPClient({

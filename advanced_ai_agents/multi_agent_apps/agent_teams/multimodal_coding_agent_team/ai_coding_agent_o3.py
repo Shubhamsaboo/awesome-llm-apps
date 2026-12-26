@@ -7,6 +7,7 @@ from agno.models.google import Gemini
 from agno.media import Image as AgnoImage
 from e2b_code_interpreter import Sandbox
 import os
+import tempfile
 from PIL import Image
 from io import BytesIO
 import base64
@@ -108,8 +109,9 @@ def process_image_with_gemini(vision_agent: Agent, image: Image) -> str:
     3. Constraints or requirements
     Format it as a proper coding problem description."""
     
-    # Save image to a temporary file
-    temp_path = "temp_image.png"
+    # Save image to a temporary file of its own, so two sessions never share one
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
+        temp_path = temp_file.name
     try:
         # Convert to RGB if needed
         if image.mode != 'RGB':

@@ -2,6 +2,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { NextRequest, NextResponse } from "next/server";
+import { isAllowedMcpEndpoint, mcpFetch } from "@/lib/mcp-defaults";
+import { checkAccess } from "@/lib/workspace";
 
 /** Listing tools + fetching widget HTML can be slow; allow up to 5 min. */
 export const maxDuration = 300;
@@ -27,7 +29,9 @@ async function connectClient(url: string) {
       { name: "mcp-studio-introspect", version: "1.0.0" },
       { capabilities: {} },
     );
-    const transport = new StreamableHTTPClientTransport(new URL(url));
+    const transport = new StreamableHTTPClientTransport(new URL(url), {
+      fetch: mcpFetch,
+    });
     await client.connect(transport);
     console.log(`[mcp-introspect] Connected via StreamableHTTP to ${url}`);
     return client;
@@ -41,7 +45,9 @@ async function connectClient(url: string) {
         { name: "mcp-studio-introspect", version: "1.0.0" },
         { capabilities: {} },
       );
-      const transport = new SSEClientTransport(new URL(url));
+      const transport = new SSEClientTransport(new URL(url), {
+        fetch: mcpFetch,
+      });
       await client.connect(transport);
       console.log(`[mcp-introspect] Connected via SSE to ${url}`);
       return client;
@@ -56,6 +62,8 @@ async function connectClient(url: string) {
 }
 
 export async function POST(req: NextRequest) {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   let body: { endpoint: string };
   try {
     body = await req.json();
@@ -67,6 +75,12 @@ export async function POST(req: NextRequest) {
   if (!endpoint) {
     return NextResponse.json(
       { error: "Missing `endpoint` field" },
+      { status: 400 },
+    );
+  }
+  if (!(await isAllowedMcpEndpoint(endpoint))) {
+    return NextResponse.json(
+      { error: "This endpoint is not allowed" },
       { status: 400 },
     );
   }

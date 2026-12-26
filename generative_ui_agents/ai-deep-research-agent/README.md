@@ -85,8 +85,10 @@ Deep Agent (research_assistant)
 | `TAVILY_API_KEY`           | Yes      | -                       | [Get API key](https://app.tavily.com/home)          |
 | `OPENAI_MODEL`             | No       | `gpt-5.5`               | Model to use (`gpt-5.5`)                            |
 | `LANGGRAPH_DEPLOYMENT_URL` | No       | `http://localhost:8123` | Backend URL                                         |
-| `SERVER_HOST`              | No       | `0.0.0.0`               | Backend host                                        |
+| `SERVER_HOST`              | No       | `127.0.0.1`             | Backend host; `0.0.0.0` only inside a container     |
 | `SERVER_PORT`              | No       | `8123`                  | Backend port                                        |
+| `SERVER_RELOAD`            | No       | off                     | `1` restarts the backend on code changes            |
+| `ALLOWED_ORIGINS`          | No       | localhost, port 3000    | Browser origins allowed to call the backend, comma separated |
 
 ## Learn more
 

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProvider } from "@/lib/workspace";
+import { checkAccess, getProvider } from "@/lib/workspace";
 
 export async function POST(req: NextRequest) {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   try {
     const { workspaceId, path, search, replace } = (await req.json()) as {
       workspaceId?: string;

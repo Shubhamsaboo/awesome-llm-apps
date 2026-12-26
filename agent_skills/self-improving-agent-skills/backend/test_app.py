@@ -9,6 +9,7 @@ No Gemini call is made: the optimizer is replaced with a fake that records
 the model it was built with.
 """
 
+import asyncio
 import inspect
 import time
 
@@ -465,3 +466,78 @@ def test_fake_optimizer_with_guard_kwargs_works_with_defaults(client):
     assert final["parse_errors"] == 0
     assert final["skipped"] == 0
     assert final["inconclusive"] == 0
+
+
+class LongOptimizer(FakeOptimizer):
+    """Each loop turn stands for one paid model call; left alone, the run ends after 40."""
+
+    turns = 0
+
+    async def optimize(self, skill_files, scenarios, evals, **kwargs):
+        for _ in range(40):
+            LongOptimizer.turns += 1
+            await asyncio.sleep(0.01)
+        return await super().optimize(skill_files, scenarios, evals)
+
+
+def _start_then_stop(client, monkeypatch):
+    monkeypatch.setattr(backend, "SkillOptimizer", LongOptimizer)
+    LongOptimizer.turns = 0
+    sid = configured_session(client)
+    assert client.post(f"/api/start/{sid}", json={"gemini_api_key": "k"}).status_code == 200
+    deadline = time.time() + 5
+    while LongOptimizer.turns == 0 and time.time() < deadline:
+        time.sleep(0.01)
+    assert client.post(f"/api/stop/{sid}").json() == {"status": "stopped"}
+    turns_at_stop = LongOptimizer.turns
+    time.sleep(1.5)  # longer than the run would still need to finish by itself
+    return sid, turns_at_stop
+
+
+def test_stop_ends_the_paid_run(client, monkeypatch):
+    _, turns_at_stop = _start_then_stop(client, monkeypatch)
+
+    assert 0 < turns_at_stop < 40
+    assert LongOptimizer.turns == turns_at_stop
+
+
+def test_status_stays_stopped_after_stop(client, monkeypatch):
+    sid, _ = _start_then_stop(client, monkeypatch)
+
+    assert client.get(f"/api/status/{sid}").json()["status"] == "stopped"
+
+
+def test_stop_after_a_finished_run_keeps_its_result(client):
+    sid = configured_session(client)
+    assert client.post(f"/api/start/{sid}", json={"gemini_api_key": "k"}).status_code == 200
+    _wait_for_complete(client, sid)
+
+    client.post(f"/api/stop/{sid}")
+
+    assert client.get(f"/api/status/{sid}").json()["status"] == "complete"
+
+
+class BrokenOptimizer(FakeOptimizer):
+    def __init__(self, api_key, model):
+        raise ValueError("bad api key")
+
+
+def test_run_that_cannot_build_its_optimizer_ends_as_an_error(client, monkeypatch):
+    monkeypatch.setattr(backend, "SkillOptimizer", BrokenOptimizer)
+    sid = configured_session(client)
+    assert client.post(f"/api/start/{sid}", json={"gemini_api_key": "k"}).status_code == 200
+
+    deadline = time.time() + 5
+    while backend.sessions[sid]["status"] == "running" and time.time() < deadline:
+        time.sleep(0.02)
+
+    assert backend.sessions[sid]["status"] == "error"
+    assert backend.sessions[sid]["error"] == "bad api key"
+
+
+def test_other_websites_cannot_call_the_api_from_a_browser(client):
+    cases = [("http://localhost:3000", "http://localhost:3000"), ("https://evil.example", None)]
+    for origin, allowed in cases:
+        res = client.get("/health", headers={"Origin": origin})
+        assert res.headers.get("access-control-allow-origin") == allowed, origin
+        assert "access-control-allow-credentials" not in res.headers

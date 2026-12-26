@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Readable } from "stream";
-import { getProvider } from "@/lib/workspace";
+import { checkAccess, getProvider } from "@/lib/workspace";
 import {
   getBaseKitPath,
   mergeE2bWorkspaceIntoBaseKit,
@@ -21,6 +21,8 @@ type DownloadBody = {
 };
 
 export async function POST(req: NextRequest) {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   try {
     const body = (await req.json()) as DownloadBody;
     const { workspaceId, stream, fullKit = true } = body;

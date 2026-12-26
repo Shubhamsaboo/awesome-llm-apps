@@ -8,6 +8,8 @@ services:
     envVars:
       - key: OPENAI_API_KEY
         sync: false
+      - key: BUILDER_ACCESS_TOKEN
+        sync: false
       - key: OPENAI_MODEL
         value: gpt-5.5
       - key: E2B_API_KEY

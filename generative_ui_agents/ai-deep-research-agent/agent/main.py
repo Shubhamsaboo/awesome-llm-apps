@@ -24,11 +24,17 @@ app = FastAPI(
 )
 
 # Enable CORS for frontend communication
-# Using "*" for demo purposes - allows any origin including localhost and Railway deployments
+# The Next.js app calls this server from its own server side, so browsers need no access.
+# Set ALLOWED_ORIGINS (comma separated) for a front end that calls it from the browser.
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -82,15 +88,17 @@ def main():
     """Run the server with uvicorn"""
     import uvicorn
 
-    host = os.getenv("SERVER_HOST", "0.0.0.0")
+    # Local by default; a container sets SERVER_HOST=0.0.0.0. Reload is for development only.
+    host = os.getenv("SERVER_HOST", "127.0.0.1")
     port = int(os.getenv("SERVER_PORT", "8123"))
+    reload = os.getenv("SERVER_RELOAD", "").lower() in {"1", "true", "yes"}
 
     print(f"[SERVER] Starting on {host}:{port}")
     uvicorn.run(
         "main:app",
         host=host,
         port=port,
-        reload=True,
+        reload=reload,
         log_level="info",
     )
 

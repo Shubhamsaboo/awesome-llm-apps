@@ -1,5 +1,6 @@
 """Exercise plan generation and persistence with offline research-agent outputs."""
 
+import asyncio
 import importlib
 import json
 import sys
@@ -137,6 +138,36 @@ class TripPlanReplacementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved.itinerary, result)
         status = await repository.get_trip_plan_status(self.request.trip_plan_id)
         self.assertEqual(status.status, "completed")
+
+    async def test_the_four_research_agents_run_together(self):
+        research = ["destination", "flight", "hotel", "food"]
+        started = []
+        all_started = asyncio.Event()
+
+        def research_run(name):
+            async def arun(prompt):
+                started.append(name)
+                if len(started) == len(research):
+                    all_started.set()
+                # Run one after another, the first agent would wait here for the others.
+                await asyncio.wait_for(all_started.wait(), timeout=2)
+                return SimpleNamespace(
+                    messages=[SimpleNamespace(content=f"Offline {name} research")]
+                )
+            return arun
+
+        for name in research:
+            self.agents[name].arun.side_effect = research_run(name)
+
+        await self.service.generate_travel_plan(self.request)
+
+        # The itinerary agent reads the research, so it still gets all four results.
+        itinerary_prompt = self.agents["itinerary"].arun.await_args.args[0]
+        for name in research:
+            self.assertIn(f"Offline {name} research", itinerary_prompt)
+        self.assertIn(
+            "Offline itinerary research", self.agents["budget"].arun.await_args.args[0]
+        )
 
 
 if __name__ == "__main__":

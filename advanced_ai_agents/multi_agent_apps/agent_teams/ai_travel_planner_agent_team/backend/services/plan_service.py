@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -181,11 +182,15 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
             status="processing",
-            current_step="Researching about the destination",
+            current_step="Researching the destination, flights, hotels and restaurants",
         )
 
+        # The four research agents read only the travel request, never each
+        # other's results, so they run together. The itinerary and budget agents
+        # below read these results and stay in sequence.
+
         # Destination Research
-        destionation_research_response = await destination_agent.arun(
+        destination_research = destination_agent.arun(
             f"""
             Please research about the destination {request.travel_plan.destination}
 
@@ -196,6 +201,57 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
 
             Give 10 attractions/activities that user might be interested in.
             """
+        )
+
+        # Flight Search
+        flight_research = flight_search_agent.arun(
+            f"""
+            Please find flights according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact flight date, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the flights, its price, duration, and other relevant information that user might be interested in.
+
+            Give top 5 flights.
+            """
+        )
+
+        # Hotel Search
+        hotel_research = hotel_search_agent.arun(
+            f"""
+            Please find hotels according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact hotel dates, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the hotels, its price, amenities, and other relevant information that user might be interested in.
+
+            Give top 5 hotels.
+            """
+        )
+
+        # Restaurant Search
+        restaurant_research = dining_agent.arun(
+            f"""
+            Please find restaurants according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact restaurant dates, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the restaurants, its price, menu, and other relevant information that user might be interested in.
+
+            Give top 5 restaurants.
+            """
+        )
+
+        (
+            destionation_research_response,
+            flight_search_response,
+            hotel_search_response,
+            restaurant_search_response,
+        ) = await asyncio.gather(
+            destination_research, flight_research, hotel_research, restaurant_research
         )
 
         logger.info(
@@ -209,26 +265,6 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         ---
 """
 
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best flights",
-        )
-        # Flight Search
-        flight_search_response = await flight_search_agent.arun(
-            f"""
-            Please find flights according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact flight date, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the flights, its price, duration, and other relevant information that user might be interested in.
-
-            Give top 5 flights.
-            """
-        )
-
         logger.info(
             f"Flight search response: {flight_search_response.messages[-1].content}"
         )
@@ -240,26 +276,6 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         ---
         """
 
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best hotels",
-        )
-        # Hotel Search
-        hotel_search_response = await hotel_search_agent.arun(
-            f"""
-            Please find hotels according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact hotel dates, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the hotels, its price, amenities, and other relevant information that user might be interested in.
-
-            Give top 5 hotels.
-            """
-        )
-
         last_response_content += f"""
         ## Hotel recommendations:
         ---
@@ -269,26 +285,6 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
 
         logger.info(
             f"Hotel search response: {hotel_search_response.messages[-1].content}"
-        )
-
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best restaurants",
-        )
-        # Restaurant Search
-        restaurant_search_response = await dining_agent.arun(
-            f"""
-            Please find restaurants according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact restaurant dates, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the restaurants, its price, menu, and other relevant information that user might be interested in.
-
-            Give top 5 restaurants.
-            """
         )
 
         last_response_content += f"""

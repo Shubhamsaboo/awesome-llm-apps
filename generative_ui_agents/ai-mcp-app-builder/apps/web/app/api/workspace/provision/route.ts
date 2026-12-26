@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getProvider } from "@/lib/workspace";
+import { checkAccess, getProvider } from "@/lib/workspace";
 
 export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   try {
     const { name } = (await req.json()) as { name?: string };
     if (!name) {

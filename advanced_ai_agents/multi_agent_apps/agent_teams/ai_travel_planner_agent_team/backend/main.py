@@ -1,3 +1,4 @@
+import os
 from dotenv import load_dotenv
 from loguru import logger
 
@@ -17,4 +18,5 @@ from api.app import app
 if __name__ == "__main__":
     logger.info("Starting TripCraft AI API server")
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # Local only by default; set HOST=0.0.0.0 to accept connections from other machines
+    uvicorn.run(app, host=os.getenv("HOST", "127.0.0.1"), port=8000)

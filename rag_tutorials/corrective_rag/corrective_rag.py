@@ -18,8 +18,10 @@ import yaml
 import nest_asyncio
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, VectorParams
+import hashlib
 import tempfile
 import os
+import uuid
 from urllib.parse import urlparse
 from langchain_anthropic import ChatAnthropic
 from tenacity import retry, stop_after_attempt, wait_exponential
@@ -181,13 +183,20 @@ input_option = st.radio("Choose input method:", ["URL", "File Upload"])
 
 docs = None  
 
+# Streamlit re-runs this whole script on every widget interaction (e.g. asking a
+# question), so load and ingest only when the source actually changes: otherwise
+# every question would download and parse the document, delete the collection and
+# re-embed everything. An upload is identified by its content, not by its name,
+# and a source counts as ingested only for the Qdrant URL it was stored at.
 if input_option == "URL":
     url = st.text_input("Enter document URL:", value=st.session_state.doc_url)
-    if url:
+    source_key = (st.session_state.qdrant_url, url) if url else None
+    if url and st.session_state.get("ingested_source") != source_key:
         docs = load_documents(url, is_url=True)
 else:
     uploaded_file = st.file_uploader("Upload a document", type=['pdf', 'txt', 'md'])
-    if uploaded_file:
+    source_key = (st.session_state.qdrant_url, hashlib.sha256(uploaded_file.getvalue()).hexdigest()) if uploaded_file else None
+    if uploaded_file and st.session_state.get("ingested_source") != source_key:
         # Create a temporary file to store the upload
         with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_file.name)[1]) as tmp_file:
             tmp_file.write(uploaded_file.getvalue())
@@ -195,10 +204,12 @@ else:
         # Clean up the temporary file
         os.unlink(tmp_file.name)
 
-# Streamlit re-runs this whole script on every widget interaction (e.g. asking a
-# question), so ingest only when the source actually changes — otherwise every
-# question would delete the collection and re-embed the entire document.
-source_key = url if input_option == "URL" else (uploaded_file.name if uploaded_file else None)
+# What belongs to the previous ingest is dropped before a new one starts and is
+# recorded again only after the new one succeeded, so a document that fails to
+# load or to be stored is never answered from the earlier one.
+if source_key and st.session_state.get("ingested_source") != source_key:
+    st.session_state.ingested_source = None
+    st.session_state.retriever = None
 
 if docs and st.session_state.get("ingested_source") != source_key:
     text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
@@ -207,7 +218,11 @@ if docs and st.session_state.get("ingested_source") != source_key:
     all_splits = text_splitter.split_documents(docs)
 
     client = QdrantClient(url=st.session_state.qdrant_url, api_key=st.session_state.qdrant_api_key)
-    collection_name = "rag-qdrant"
+    # One collection per browser session: two users never read or delete each
+    # other's documents, and only this session's own collection is replaced.
+    if "collection_name" not in st.session_state:
+        st.session_state.collection_name = f"rag-qdrant-{uuid.uuid4().hex}"
+    collection_name = st.session_state.collection_name
 
     try:
         # Try to delete the collection if it exists

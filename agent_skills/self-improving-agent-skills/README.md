@@ -203,6 +203,8 @@ GEMINI_MODEL=gemini-3.1-pro-preview python app.py
 
 Any Gemini model id is accepted; a value that does not look like one is refused with a 400 rather than replaced. `GET /api/models` reports the current default, which the UI shows in the field.
 
+The server runs on port 8891. It listens on this machine only and accepts browser requests from port 3000 on localhost. Set `HOST` and `ALLOWED_ORIGINS` (comma separated) to change that. The API has no sign-in, so put one in front of it before you open it to a network.
+
 Upload limits:
 - **10MB** max total upload size
 - **1MB** max per file

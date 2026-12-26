@@ -154,7 +154,7 @@ else:
     pass
 
 # Display help text for first-time users
-if 'result' not in locals():
+if not st.session_state.last_result:
     st.markdown(
         """<div style='padding: 20px; background-color: #f0f2f6; border-radius: 10px;'>
         <h4>How to use this app:</h4>

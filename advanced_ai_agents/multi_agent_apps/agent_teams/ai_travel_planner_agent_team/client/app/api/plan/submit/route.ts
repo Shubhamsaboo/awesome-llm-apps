@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { auth } from '@/lib/auth';
 
 interface TripFormData {
   name: string;
@@ -28,6 +29,28 @@ interface TripFormData {
 
 export async function POST(request: NextRequest) {
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Not signed in'
+        },
+        { status: 401 }
+      );
+    }
+
+    // Without the secret the backend refuses the trigger: stop before a plan is saved
+    if (!process.env.BACKEND_API_SECRET) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'BACKEND_API_SECRET is not set in client/.env.local. Set the same value there and in backend/.env.'
+        },
+        { status: 503 }
+      );
+    }
+
     const tripData: TripFormData = await request.json();
 
     // Log the trip data for debugging
@@ -70,8 +93,8 @@ export async function POST(request: NextRequest) {
         beenThereBefore: tripData.beenThereBefore || null,
         lovedPlaces: tripData.lovedPlaces || null,
         additionalInfo: tripData.additionalInfo || null,
-        // userId can be added later when auth is implemented
-        userId: null
+        // The owner is the signed-in user, never a value from the request body
+        userId: session.user.id
       }
     });
 
@@ -115,12 +138,31 @@ export async function POST(request: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        // Server-only secret: the backend refuses a trigger without it
+        'X-Backend-Secret': process.env.BACKEND_API_SECRET || '',
       },
       body: JSON.stringify(requestBody)
+    }).catch((error) => {
+      console.error('Backend API unreachable:', error);
+      return null;
     });
 
-    if (!backendResponse.ok) {
-      console.error('Backend API error:', await backendResponse.text());
+    if (!backendResponse?.ok) {
+      // The plan is saved but nothing runs: show it as failed, so it can be retried
+      await prisma.tripPlanStatus.upsert({
+        where: { tripPlanId: savedTripPlan.id },
+        update: {
+          status: 'failed',
+          currentStep: 'Failed to start trip plan generation',
+        },
+        create: {
+          tripPlanId: savedTripPlan.id,
+          status: 'failed',
+          currentStep: 'Failed to start trip plan generation',
+        },
+      });
+
+      if (backendResponse) console.error('Backend API error:', await backendResponse.text());
       return NextResponse.json(
         {
           success: false,

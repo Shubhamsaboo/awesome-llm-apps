@@ -288,18 +288,16 @@ class VideoStore:
         return list(videos.values())
 
     def delete_video(self, video_id: str) -> bool:
-        """Delete all frames for a video."""
-        try:
-            all_data = self.collection.get(where={"video_id": video_id})
-            if not all_data["ids"]:
-                return False
-            self.collection.delete(ids=all_data["ids"])
-            frame_dir = self.frames_dir / video_id
-            if frame_dir.is_dir():
-                shutil.rmtree(frame_dir)
-            return True
-        except Exception:
+        """Delete all frames for a video. False for an unknown video; a failed step raises."""
+        all_data = self.collection.get(where={"video_id": video_id})
+        if not all_data["ids"]:
             return False
+        # Frames first: if one is still in use, the video stays indexed and a retry finishes the job.
+        frame_dir = self.frames_dir / video_id
+        if frame_dir.is_dir():
+            shutil.rmtree(frame_dir)
+        self.collection.delete(ids=all_data["ids"])
+        return True
 
     @staticmethod
     def _format_time(seconds: float) -> str:

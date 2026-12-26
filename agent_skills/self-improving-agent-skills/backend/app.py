@@ -91,10 +91,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Skill Optimizer API", lifespan=lifespan)
 
+allowed_origins = [
+    origin.strip()
+    for origin in os.environ.get("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -380,7 +386,6 @@ async def start_optimization(session_id: str, request: StartRequest):
 
     async def run_optimization():
         logger.info(f"Starting optimization for session {session_id} on {model}")
-        optimizer = SkillOptimizer(api_key=gemini_key, model=model)
 
         def _build_final_result(data: dict) -> dict:
             ml = data.get("mutation_log", [])
@@ -461,6 +466,7 @@ async def start_optimization(session_id: str, request: StartRequest):
                     await session["event_queue"].put(None)
 
         try:
+            optimizer = SkillOptimizer(api_key=gemini_key, model=model)
             result = await optimizer.optimize(
                 skill_files=session["skill_files"],
                 scenarios=session["scenarios"],
@@ -484,7 +490,8 @@ async def start_optimization(session_id: str, request: StartRequest):
                 await session["event_queue"].put({"type": "error", "data": {"message": str(e)}})
                 await session["event_queue"].put(None)
 
-    asyncio.create_task(run_optimization())
+    # Keep a reference: the loop holds tasks weakly, and stop needs it to cancel the run.
+    session["task"] = asyncio.create_task(run_optimization())
     return {"status": "started", "model": model}
 
 
@@ -495,10 +502,16 @@ async def stop_optimization(session_id: str):
         raise HTTPException(status_code=404, detail="Session not found")
     session = sessions[session_id]
     session["stop_requested"] = True
-    session["status"] = "stopped"
+    # Cancel the run so it makes no further model calls and cannot set the status again.
+    # A run that has already ended keeps its status and its result.
+    task = session.get("task")
+    if task is None or not task.done():
+        if task is not None:
+            task.cancel()
+        session["status"] = "stopped"
     if "event_queue" in session:
         await session["event_queue"].put(None)
-    return {"status": "stopped"}
+    return {"status": session["status"]}
 
 
 @app.get("/api/download/{session_id}")
@@ -523,7 +536,12 @@ async def download_skill(session_id: str):
                 zf.writestr("CHANGELOG.json", changelog_content)
         return FileResponse(zip_path, media_type="application/zip", filename="improved_skill.zip")
     finally:
-        asyncio.create_task(cleanup_temp_dir(temp_dir))
+        task = asyncio.create_task(cleanup_temp_dir(temp_dir))
+        cleanup_tasks.add(task)
+        task.add_done_callback(cleanup_tasks.discard)
+
+
+cleanup_tasks = set()
 
 
 async def cleanup_temp_dir(temp_dir: str):
@@ -546,7 +564,7 @@ async def list_examples():
             skill_dir = os.path.join(examples_dir, name)
             skill_md_path = os.path.join(skill_dir, "SKILL.md")
             if os.path.isdir(skill_dir) and os.path.exists(skill_md_path):
-                with open(skill_md_path, "r") as f:
+                with open(skill_md_path, "r", encoding="utf-8") as f:
                     content = f.read()
                 metadata = parse_skill_frontmatter(content)
                 examples.append({"name": metadata.get("name", name), "description": metadata.get("description", ""), "path": name})
@@ -572,7 +590,7 @@ async def load_example(example_name: str):
                 continue
             full_path = os.path.join(root, fname)
             rel_path = os.path.relpath(full_path, skill_dir)
-            with open(full_path, "r") as f:
+            with open(full_path, "r", encoding="utf-8") as f:
                 skill_files[rel_path] = f.read()
             file_list.append(rel_path)
     return create_session_from_files(skill_files, file_list)
@@ -602,4 +620,4 @@ async def health_check():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8891)
+    uvicorn.run(app, host=os.environ.get("HOST", "127.0.0.1"), port=8891)

@@ -2,6 +2,8 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+import os
+import re
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, call, patch
@@ -40,10 +42,12 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(answer, "No response generated.")
 
-    async def connect(self, events, failure=None, pages=None, listings=None):
+    async def connect(self, events, failure=None, pages=None, listings=None, servers=None, started=None):
         @asynccontextmanager
         async def transport(params):
             events.append(f"open {params.command}")
+            if started is not None:
+                started[params.command] = params
             try:
                 yield params.command, None
             finally:
@@ -72,7 +76,7 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 events.append(f"exit {name}")
 
-        agent = forge.Agent("Test", "Test agent", "Use the tools", mcp_servers=[
+        agent = forge.Agent("Test", "Test agent", "Use the tools", mcp_servers=servers or [
             {"command": "first"}, {"command": "second"},
         ])
         with patch.object(forge, "stdio_client", transport), patch.object(forge, "ClientSession", session):
@@ -172,6 +176,83 @@ class AgentForgeTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(call.kwargs["thinking"], {"type": "between_tools"})
                 session.call_tool.assert_awaited_once_with("lookup", {})
                 stack.aclose.assert_awaited_once()
+
+    async def test_mcp_servers_do_not_inherit_this_process_secrets(self):
+        events, started = [], {}
+        servers = [
+            {"command": "first"},
+            {"command": "second", "inherit_env": ["GITHUB_PERSONAL_ACCESS_TOKEN"], "env": {"EXTRA": "1"}},
+        ]
+        secrets = {"ANTHROPIC_API_KEY": "model-key", "GITHUB_PERSONAL_ACCESS_TOKEN": "github-token"}
+        with patch.dict(os.environ, secrets):
+            stack, _, _ = await self.connect(events, servers=servers, started=started)
+        await stack.aclose()
+
+        first, second = started["first"].env, started["second"].env
+        self.assertIn("PATH", first)
+        self.assertNotIn("ANTHROPIC_API_KEY", first)
+        self.assertNotIn("ANTHROPIC_API_KEY", second)
+        self.assertNotIn("GITHUB_PERSONAL_ACCESS_TOKEN", first)
+        self.assertEqual(second["GITHUB_PERSONAL_ACCESS_TOKEN"], "github-token")
+        self.assertEqual(second["EXTRA"], "1")
+
+    def test_bundled_servers_run_a_pinned_version_not_whatever_is_latest(self):
+        pinned = re.compile(r".+(@|==)\d+(\.\d+)+$")
+        for agent in forge.AGENTS.values():
+            for server in agent.mcp_servers:
+                package = next(arg for arg in server["args"] if not arg.startswith("-"))
+                self.assertRegex(package, pinned, f"{agent.name}: {server['name']}")
+
+    async def test_tool_loop_stops_at_the_round_limit(self):
+        result = CallToolResult(content=[TextContent(type="text", text="again")])
+        session = SimpleNamespace(call_tool=AsyncMock(return_value=result))
+        stack = SimpleNamespace(aclose=AsyncMock())
+        connect = AsyncMock(return_value=(stack, [], {"lookup": session}))
+        tool_call = SimpleNamespace(type="tool_use", id="call-1", name="lookup", input={})
+        client = MagicMock()
+
+        def create(**kwargs):
+            if client.messages.create.call_count > 10:
+                raise AssertionError("the tool loop did not stop")
+            return SimpleNamespace(stop_reason="tool_use", content=[tool_call])
+
+        client.messages.create.side_effect = create
+        agent = forge.Agent("Test", "Test agent", "Use the tools", mcp_servers=[{"command": "test"}])
+        with patch.object(forge, "connect_mcp_servers", connect), \
+                patch.object(forge, "MAX_TOOL_ROUNDS", 3, create=True):
+            answer = await forge.run_agent_async(client, agent, "Loop", [])
+
+        self.assertEqual(client.messages.create.call_count, 4)
+        self.assertEqual(session.call_tool.await_count, 3)
+        self.assertIn("3 tool rounds", answer)
+        stack.aclose.assert_awaited_once()
+
+    async def test_model_calls_run_off_the_event_loop(self):
+        on_loop = []
+
+        def create(**kwargs):
+            try:
+                asyncio.get_running_loop()
+                on_loop.append(True)
+            except RuntimeError:
+                on_loop.append(False)
+            if kwargs.get("tools") is not None and len(on_loop) == 2:
+                tool_call = SimpleNamespace(type="tool_use", id="call-1", name="lookup", input={})
+                return SimpleNamespace(stop_reason="tool_use", content=[tool_call])
+            return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text="Done")])
+
+        client = MagicMock()
+        client.messages.create.side_effect = create
+        await forge.run_agent_async(client, forge.Agent("Test", "Test agent", "Answer"), "Hello", [])
+
+        result = CallToolResult(content=[TextContent(type="text", text="ok")])
+        session = SimpleNamespace(call_tool=AsyncMock(return_value=result))
+        connect = AsyncMock(return_value=(SimpleNamespace(aclose=AsyncMock()), [], {"lookup": session}))
+        agent = forge.Agent("Test", "Test agent", "Use the tools", mcp_servers=[{"command": "test"}])
+        with patch.object(forge, "connect_mcp_servers", connect):
+            await forge.run_agent_async(client, agent, "Find", [])
+
+        self.assertEqual(on_loop, [False, False, False])
 
 
 if __name__ == "__main__":

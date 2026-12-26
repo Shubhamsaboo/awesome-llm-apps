@@ -9,6 +9,7 @@ No network access and no API key are needed.
 import json
 import socket
 import threading
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -124,7 +125,9 @@ def test_process_document_inserts_the_pdf_with_the_agno3_api(monkeypatch):
     monkeypatch.setattr(Knowledge, "insert", fake_insert)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-old")
     monkeypatch.setattr(app.st, "session_state", SessionState(openai_api_key="sk-test"))
-    knowledge = app.process_document(FakeUpload(), vector_db=None)
+    # The document counts as stored only if its collection holds points.
+    stored = SimpleNamespace(exists=lambda: True, get_count=lambda: 1)
+    knowledge = app.process_document(FakeUpload(), vector_db=stored)
 
     assert isinstance(knowledge, Knowledge)
     assert len(calls) == 1

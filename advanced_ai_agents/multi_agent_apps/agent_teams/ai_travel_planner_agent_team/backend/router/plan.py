@@ -1,5 +1,7 @@
 import asyncio
-from fastapi import APIRouter, HTTPException, status
+import hmac
+import os
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from loguru import logger
 from models.travel_plan import TravelPlanAgentRequest, TravelPlanResponse
 from models.plan_task import TaskStatus
@@ -9,12 +11,31 @@ from typing import List
 
 router = APIRouter(prefix="/api/plan", tags=["Travel Plan"])
 
+# asyncio keeps only a weak reference to a task, so a running plan is held here
+background_tasks: set[asyncio.Task] = set()
+
+
+def require_backend_secret(x_backend_secret: str | None = Header(default=None)) -> None:
+    """Allow only the Next.js server, which sends BACKEND_API_SECRET with each trigger."""
+    expected = os.getenv("BACKEND_API_SECRET")
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="BACKEND_API_SECRET is not set, so the trigger is disabled",
+        )
+    if not hmac.compare_digest((x_backend_secret or "").encode(), expected.encode()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or wrong X-Backend-Secret header",
+        )
+
 
 @router.post(
     "/trigger",
     response_model=TravelPlanResponse,
     summary="Trigger Trip Craft Agent",
     description="Triggers the travel plan agent with the provided travel details",
+    dependencies=[Depends(require_backend_secret)],
 )
 async def trigger_trip_craft_agent(
     request: TravelPlanAgentRequest,
@@ -64,7 +85,9 @@ async def trigger_trip_craft_agent(
                 logger.info(f"Task updated to error: {task.id}")
                 raise
 
-        asyncio.create_task(generate_plan_with_tracking())
+        background_task = asyncio.create_task(generate_plan_with_tracking())
+        background_tasks.add(background_task)
+        background_task.add_done_callback(background_tasks.discard)
 
         logger.info(
             f"Travel plan agent triggered successfully for trip ID: {request.trip_plan_id}"

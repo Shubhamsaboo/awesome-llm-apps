@@ -33,6 +33,9 @@ User Query
 - Python 3.10+
 - Anthropic API Key
 - MCP servers (optional — the app works with or without them)
+- Node.js with `npx` for the GitHub and filesystem servers, and [uv](https://docs.astral.sh/uv/) with `uvx` for the fetch server (`mcp-server-fetch` on PyPI)
+
+The servers run at pinned versions (see `AGENTS` in `agent_forge.py`). `@modelcontextprotocol/server-github` is archived by its maintainers; the pin is its last release.
 
 ### Installation
 
@@ -54,6 +57,10 @@ User Query
 
 4. Enter your Anthropic API key in the sidebar and start asking questions.
 
+MCP servers do not see your environment. Each one starts with the MCP SDK's default variables (`PATH`, `HOME`, `APPDATA` and similar), the proxy and certificate variables, and the names in its own `inherit_env` list. The GitHub server inherits `GITHUB_PERSONAL_ACCESS_TOKEN`, so export that before `streamlit run` if the agents should read private repositories. The Anthropic API key is never passed to a server.
+
+One query takes at most `MAX_TOOL_ROUNDS` (20) rounds of tool calls; after that the agent stops and says so.
+
 ## How It Works
 
 1. **Agent Definitions**: Each agent has a name, system prompt, and list of MCP server configs
@@ -71,9 +78,11 @@ AGENTS["my_agent"] = Agent(
     name="My Agent",
     description="Handles X tasks",
     system_prompt="You are an expert in X...",
-    mcp_servers=[{"command": "npx", "args": ["-y", "@some/mcp-server"]}]
+    mcp_servers=[{"command": "npx", "args": ["-y", "@some/mcp-server@1.2.3"]}]
 )
 ```
+
+Pin the server version, and name the environment variables the server needs in `"inherit_env": ["SOME_TOKEN"]`.
 
 Tool discovery follows each server's paginated tool list. Tool names must be unique
 across all servers assigned to an agent; duplicate names fail during connection setup

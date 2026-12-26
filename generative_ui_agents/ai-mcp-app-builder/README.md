@@ -57,6 +57,34 @@ Open the URL shown by Next (usually `http://localhost:3000`).
 | `E2B_TEMPLATE` | **`templateId`** from `Template.build` output after **`build.dev.ts`** / **`build.prod.ts`**                                                    |
 | `E2B_REPO_URL` | Used when **`E2B_TEMPLATE`** is empty — clones repo into sandbox (slower cold start). Default in code: **`mcp-use-server-template`** GitHub URL |
 
+## Access control
+
+Every route under `/api` (`/api/workspace/*`, `/api/mcp-introspect`, `/api/call-tool` and the chat
+routes `/api/mastra-agent` and `/api/copilotkit`) runs commands in sandboxes, uses E2B or OpenAI
+credits or connects to other servers, so they are not open to every caller:
+
+- **`pnpm dev` on localhost:** works without setup. The routes answer only requests addressed to
+  `localhost`, `127.0.0.1` or `[::1]` that come from the app's own pages. This stops other websites
+  you visit from calling them. It is not proof of a local caller: if other machines can reach your
+  dev server, set the token below.
+- **Deployed or production build (`next start`, Docker, Render):** set **`BUILDER_ACCESS_TOKEN`** to a
+  long random value. Without it these routes answer 403. With it the browser asks once for a
+  password: enter the token (any user name).
+- **MCP endpoints:** the server connects only to `http(s)` endpoints on public addresses. Private,
+  link-local, metadata and other special-purpose addresses are refused, and so are IPv6 addresses
+  that wrap an IPv4 address (NAT64, 6to4, Teredo). Loopback endpoints (the local MCP servers of this repo) work only
+  in local dev without a token. To use an MCP server on a private address, list it in
+  **`DEFAULT_MCP_SERVERS`**. The chat routes leave out a server of the list that is not allowed
+  and go on with the others. A redirect from an MCP server is followed only to an allowed
+  endpoint and without credentials when it leaves the server's origin, except in
+  `/api/copilotkit`, where the MCP Apps middleware opens its own connections.
+
+Offline check of these rules, from `apps/web` (Node 22.15 or later, no install needed):
+
+```bash
+node --experimental-strip-types --test test/test-route-access.mjs
+```
+
 ## Documentation
 
 **UI entry:** `apps/web/app/page.tsx` (theme, layout, CopilotKit wiring).

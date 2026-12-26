@@ -116,7 +116,7 @@ VITE_API_URL=http://localhost:8897 npm run dev -- --port 5177
 ## Notes
 
 - Storage is in memory. Restarting the backend resets the demo index.
-- URL ingestion blocks localhost and private IP ranges unless `ALLOW_PRIVATE_URLS=true` is set.
+- URL ingestion blocks localhost and every address that is not a public one (private, shared, link-local, multicast and reserved ranges) unless `ALLOW_PRIVATE_URLS=true` is set. Every redirect hop is checked the same way. The check resolves the host name separately from the fetch, so it does not stop DNS rebinding: keep the backend away from networks with sensitive internal services.
 - Media files uploaded through the Gemini File API are cleaned up after embedding.
 - Blocking media processing runs in a threadpool so the FastAPI event loop is not held.
 - Embedding requests run outside the index lock. Existing sources remain available while ingestion or a query waits for the provider; completed sources and all their chunks are published together.

@@ -66,7 +66,9 @@ export GOOGLE_API_KEY="your-api-key"
 python server.py
 ```
 
-Backend runs on `http://localhost:8890`.
+Backend runs on `http://localhost:8890`. It listens on this machine only and accepts browser requests from port 3000 on localhost. Set `HOST` and `ALLOWED_ORIGINS` (comma separated) to change that. The API has no sign-in, so put one in front of it before you open it to a network.
+
+Uploads are limited to 100 MB for a video and 20 MB for a search image.
 
 ### Frontend
 
@@ -97,7 +99,7 @@ filename remain separately playable. Existing indexed uploads keep their URLs.
 With the backend dependencies and ffmpeg/ffprobe installed, run from `backend/`:
 
 ```bash
-python -m unittest -v test_video_store test_video_uploads
+python -m unittest -v test_video_store test_video_uploads test_server_guards
 ```
 
 The upload tests use real generated video clips, Chroma persistence and FastAPI

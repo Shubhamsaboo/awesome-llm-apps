@@ -30,9 +30,16 @@ from ag_ui_langgraph import add_langgraph_fastapi_endpoint
 
 app = FastAPI()
 
+# The Next.js app calls this server from its own server side, so browsers need no access.
+allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -55,4 +62,5 @@ add_langgraph_fastapi_endpoint(
 
 if __name__ == "__main__":
     port = int(os.getenv("AGENT_PORT", "8123"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    # Next.js runs in the same container and reaches the agent on localhost.
+    uvicorn.run(app, host=os.getenv("AGENT_HOST", "127.0.0.1"), port=port)

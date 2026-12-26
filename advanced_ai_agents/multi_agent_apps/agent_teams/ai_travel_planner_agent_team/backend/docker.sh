@@ -4,8 +4,9 @@
 set -e
 
 # Configuration
-IMAGE_NAME="decipher-backend"
-DOCKER_REGISTRY="mtwn105"
+IMAGE_NAME="${IMAGE_NAME:-tripcraft-backend}"
+# The registry or Docker Hub user to push to, for example DOCKER_REGISTRY=myuser ./docker.sh
+DOCKER_REGISTRY="${DOCKER_REGISTRY:?Set DOCKER_REGISTRY to the registry or Docker Hub user to push to}"
 VERSION=$(git describe --tags --always)
 
 # Build the Docker image

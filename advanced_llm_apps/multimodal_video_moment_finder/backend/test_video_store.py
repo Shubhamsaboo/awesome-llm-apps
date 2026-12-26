@@ -1,6 +1,7 @@
 """Offline regressions using the real Gemini request serializer and Chroma store."""
 import base64
 import builtins
+import contextlib
 import io
 import json
 import os
@@ -125,12 +126,29 @@ class VideoStoreTests(unittest.TestCase):
         self.assertFalse(self.store.delete_video(video_id))
         self.assertTrue(Path(frames[0]["path"]).exists())
 
-    def test_failed_index_deletion_preserves_frames(self):
-        selected = self.indexed_video()
+    def test_failed_index_deletion_keeps_the_video_listed_for_a_retry(self):
+        self.indexed_video()
         with patch.object(self.store.collection, "delete", side_effect=RuntimeError("unavailable")):
-            self.assertFalse(self.store.delete_video("a123bcde"))
-        self.assertTrue(selected.exists())
+            with self.assertRaises(RuntimeError):
+                self.store.delete_video("a123bcde")
         self.assertEqual(self.store.collection.count(), 1)
+        self.assertTrue(self.store.delete_video("a123bcde"))
+        self.assertEqual(self.store.collection.count(), 0)
+
+    def test_delete_blocked_by_an_open_frame_keeps_the_video_listed_for_a_retry(self):
+        selected = self.indexed_video()
+        with contextlib.ExitStack() as held:
+            held.enter_context(open(selected, "rb"))
+            if os.name != "nt":  # Windows refuses to remove an open file by itself
+                held.enter_context(
+                    patch("video_store.shutil.rmtree", side_effect=PermissionError("frame in use"))
+                )
+            with self.assertRaises(OSError):
+                self.store.delete_video("a123bcde")
+        self.assertEqual(self.store.collection.count(), 1)
+        self.assertTrue(self.store.delete_video("a123bcde"))
+        self.assertEqual(self.store.collection.count(), 0)
+        self.assertFalse(selected.parent.exists())
 
     def test_missing_frame_directory_does_not_block_index_deletion(self):
         selected = self.indexed_video()

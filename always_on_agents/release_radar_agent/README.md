@@ -76,8 +76,13 @@ Set the project manifest in the service environment, then start the backend from
 ```bash
 export RELEASE_RADAR_MANIFEST="/workspace/requirements.txt"
 export RELEASE_RADAR_LIVE_GITHUB=true
-uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
+export RELEASE_RADAR_TRIGGER_SECRET="a_long_random_value"
+uvicorn scheduler_api:app --host 127.0.0.1 --port 8000
 ```
+
+`--host 127.0.0.1` keeps the API on your machine. Use `--host 0.0.0.0` only inside a container or on Cloud Run, where the platform controls who can reach the port.
+
+A real send (`"dry_run": false`) and a live GitHub scan (`"live": true`, or `RELEASE_RADAR_LIVE_GITHUB=true` with no `live` value in the request) need the shared secret: set `RELEASE_RADAR_TRIGGER_SECRET` on the server and send the same value in the `X-Trigger-Secret` header. Without a configured secret those requests get a 401, and only the sample dry run works.
 
 Preview the deterministic sample brief without delivery:
 
@@ -85,11 +90,13 @@ Preview the deterministic sample brief without delivery:
 curl "http://127.0.0.1:8000/release-radar/dry-run?top_n=5&live=false"
 ```
 
-Scan a manifest through the scheduler path while keeping delivery off:
+Scan a manifest through the scheduler path while keeping delivery off. The commands from here on send the secret from `$RELEASE_RADAR_TRIGGER_SECRET`, which is empty in a second terminal, so export the same value there first:
 
 ```bash
+export RELEASE_RADAR_TRIGGER_SECRET="a_long_random_value"
 curl -X POST "http://127.0.0.1:8000/release-radar/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Secret: $RELEASE_RADAR_TRIGGER_SECRET" \
   -d '{"dry_run": true, "live": true, "top_n": 10}'
 ```
 
@@ -97,7 +104,9 @@ The server reads its manifest only from `RELEASE_RADAR_MANIFEST`, so request pay
 
 ## Enable Delivery
 
-Delivery has two independent guards. The request must set `"dry_run": false`, and one provider must be fully configured. Without both, the API returns a skipped status and sends nothing.
+Delivery has three independent guards. The request must set `"dry_run": false`, it must carry the shared secret from `RELEASE_RADAR_TRIGGER_SECRET`, and one provider must be fully configured. Without the secret the API answers 401; without a provider it returns a skipped status and sends nothing.
+
+The server reads the delivery settings below from its own environment. Stop it, run the exports in its terminal and start it again, then send the `curl` request from the second terminal.
 
 ### Gmail
 
@@ -127,6 +136,7 @@ After configuring a provider, trigger a live delivery:
 ```bash
 curl -X POST "http://127.0.0.1:8000/release-radar/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Secret: $RELEASE_RADAR_TRIGGER_SECRET" \
   -d '{"dry_run": false, "live": true, "top_n": 10}'
 ```
 
@@ -138,10 +148,31 @@ Deploy the FastAPI service behind Cloud Run or another HTTP service. Cloud Sched
 https://YOUR_SERVICE_URL/release-radar/trigger
 ```
 
+Add the secret as a header of the job:
+
+```bash
+gcloud scheduler jobs create http release-radar \
+  --schedule="0 9 * * 1-5" \
+  --uri="https://YOUR_SERVICE_URL/release-radar/trigger" \
+  --http-method=POST \
+  --headers="Content-Type=application/json,X-Trigger-Secret=YOUR_TRIGGER_SECRET" \
+  --message-body='{"dry_run": true, "live": true, "top_n": 10}'
+```
+
 It can also publish base64-encoded JSON to the Pub/Sub push endpoint:
 
 ```text
 https://YOUR_SERVICE_URL/release-radar/pubsub
+```
+
+A Pub/Sub push subscription cannot send custom headers, so there the secret travels as the message attribute `trigger_secret`, which Pub/Sub forwards inside the push envelope:
+
+```bash
+gcloud scheduler jobs create pubsub release-radar \
+  --schedule="0 9 * * 1-5" \
+  --topic=YOUR_TOPIC \
+  --message-body='{"dry_run": true, "live": true, "top_n": 10}' \
+  --attributes="trigger_secret=YOUR_TRIGGER_SECRET"
 ```
 
 A weekday morning schedule is:

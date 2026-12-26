@@ -64,6 +64,7 @@ An OpenAI SDK powered customer support agent application that delivers voice-pow
   - Uses FastEmbed for generating embeddings
   - Semantic search capabilities for finding relevant content
   - Efficient document retrieval using Qdrant
+  - Each click on "Initialize System" stores its crawl in a new Qdrant collection, named `docs_embeddings_<random id>`, so the answers never come from the documentation of another session or of an earlier crawl. The app does not delete collections: remove old `docs_embeddings_*` collections, and the shared `docs_embeddings` collection of earlier versions, in Qdrant yourself
 
 - **Voice Generation**
   - High-quality text-to-speech using OpenAI's TTS models

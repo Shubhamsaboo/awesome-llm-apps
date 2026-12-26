@@ -1,4 +1,5 @@
 from code_blocks import match_code_blocks
+import hashlib
 import os
 import tempfile
 import csv
@@ -60,8 +61,16 @@ with st.sidebar:
 uploaded_file = st.file_uploader("Upload a CSV or Excel file", type=["csv", "xlsx"])
 
 if uploaded_file is not None and "openai_key" in st.session_state:
-    # Preprocess and save the uploaded file
-    temp_path, columns, df = preprocess_and_save(uploaded_file)
+    # Streamlit reruns this script on every interaction: preprocess and save the
+    # uploaded file once per content, and remove the temp file of the previous upload.
+    file_key = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+    if st.session_state.get("file_key") != file_key:
+        old_path = st.session_state.get("prepared", (None,))[0]
+        if old_path and os.path.exists(old_path):
+            os.unlink(old_path)
+        st.session_state.prepared = preprocess_and_save(uploaded_file)
+        st.session_state.file_key = file_key if st.session_state.prepared[0] else None
+    temp_path, columns, df = st.session_state.prepared
     
     if temp_path and columns and df is not None:
         # Display the uploaded data as a table
@@ -83,7 +92,8 @@ if uploaded_file is not None and "openai_key" in st.session_state:
             else:
                 st.info("Choose a file with at least one numeric column to plot.")
 
-        # Initialize DuckDbTools
+        # Initialize DuckDbTools on every run: the model can write through run_query,
+        # so each question gets a table freshly made from the uploaded data.
         duckdb_tools = DuckDbTools()
         
         # Load the CSV file into DuckDB as a table

@@ -1,15 +1,27 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { auth } from '@/lib/auth';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Not signed in'
+        },
+        { status: 401 }
+      );
+    }
+
     const { id } = await params;
 
-    const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+    const tripPlan = await prisma.tripPlan.findFirst({
+      where: { id, userId: session.user.id },
       include: {
         status: true,
         output: true,
@@ -47,14 +59,25 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Not signed in'
+        },
+        { status: 401 }
+      );
+    }
 
-    // First check if the plan exists
-    const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+    const { id } = await params;
+
+    // First check if the plan exists and belongs to the caller
+    const tripPlan = await prisma.tripPlan.findFirst({
+      where: { id, userId: session.user.id },
     });
 
     if (!tripPlan) {

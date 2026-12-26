@@ -1,6 +1,40 @@
+import ast
 import math
+import operator
 from statistics import pstdev
 from typing import Dict, Union, List
+
+# Operators the calculator accepts, and the largest integer power or product it will compute.
+_OPERATORS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Pow: operator.pow,
+    ast.USub: operator.neg, ast.UAdd: operator.pos,
+}
+_MAX_POWER_BITS = 4096
+
+def _evaluate(node: ast.AST) -> Union[int, float]:
+    """Evaluate a parsed arithmetic expression without eval()."""
+    if isinstance(node, ast.Expression):
+        return _evaluate(node.body)
+    if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        return node.value
+    if isinstance(node, ast.UnaryOp) and type(node.op) in _OPERATORS:
+        return _OPERATORS[type(node.op)](_evaluate(node.operand))
+    if isinstance(node, ast.BinOp) and type(node.op) in _OPERATORS:
+        left, right = _evaluate(node.left), _evaluate(node.right)
+        # 9**9**9**9, or a long product of large numbers, would keep the process busy
+        # until it runs out of memory. Powers of 0, 1 and -1 never grow.
+        if isinstance(left, int) and isinstance(right, int):
+            if isinstance(node.op, ast.Pow) and abs(left) > 1:
+                bits = right * left.bit_length()
+            elif isinstance(node.op, ast.Mult):
+                bits = left.bit_length() + right.bit_length()
+            else:
+                bits = 0
+            if bits > _MAX_POWER_BITS:
+                raise ValueError("Number is too large")
+        return _OPERATORS[type(node.op)](left, right)
+    raise ValueError("Unsupported expression")
 
 def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
     """
@@ -34,7 +68,7 @@ def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
             }
         
         # Evaluate the expression
-        result = eval(safe_expression)
+        result = _evaluate(ast.parse(safe_expression, mode="eval"))
         
         return {
             "result": float(result),
@@ -45,6 +79,12 @@ def calculate_basic_math(expression: str) -> Dict[str, Union[float, str]]:
     except ZeroDivisionError:
         return {
             "error": "Division by zero",
+            "expression": expression,
+            "status": "error"
+        }
+    except (OverflowError, RecursionError):
+        return {
+            "error": "Expression is too long or its result is too large",
             "expression": expression,
             "status": "error"
         }

@@ -251,7 +251,7 @@ def download_and_embed_sample_images(_cohere_client) -> tuple[list[str], np.ndar
                 # Download the image
                 if not os.path.exists(img_path):
                     try:
-                        response = requests.get(url)
+                        response = requests.get(url, timeout=30)
                         response.raise_for_status()
                         with open(img_path, "wb") as fOut:
                             fOut.write(response.content)
@@ -539,7 +539,7 @@ if run_button:
                 if top_image_path:
                     caption = f"Retrieved content for: '{question}' (Source: {os.path.basename(top_image_path)})"
                     # Add source PDF name if it's a page image
-                    if top_image_path.startswith("pdf_pages/"):
+                    if top_image_path.startswith(os.path.join("pdf_pages", "")):
                          parts = top_image_path.split(os.sep)
                          if len(parts) >= 3:
                              pdf_name = parts[1]
