@@ -82,6 +82,7 @@ streamlit run travel_agent.py
 *   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Echoes a voice ramble back as a scannable brief, with the model's guesses quarantined and your reversals flagged
 *   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable receipt for every number it reports, so a stale or invented figure never reaches your summary
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Hands a sub-task to a labmate as a bundle their agent can start from alone, checked for missing files and leaked secrets before you send it
+*   [⚖️ Cross-Border Contract Scoping](agent_skills/cross-border-contract-scoping/) - Offline checker for cross-border B2B contract red lines, data breach notification clocks, arbitration fee tiers, and Incoterms 2020 mismatches across 8 jurisdictions
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
 
 ### 🔌 Coding Agent Plugins

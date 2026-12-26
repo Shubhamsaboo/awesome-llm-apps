@@ -28,6 +28,19 @@
       "evals_dir": "agent_skills/evals/commit-archaeologist"
     },
     {
+      "name": "cross-border-contract-scoping",
+      "path": "agent_skills/cross-border-contract-scoping",
+      "description": "Deterministic offline scoping and statutory red-line checker for cross-border B2B contracts across eight jurisdictions (Germany, Singapore, Thailand, Vietnam, Malaysia, Indonesia, Philippines, and the United States). Verifies mandatory local rules such as German HGB § 89b distributor indemnity, BGB § 307 liability-cap control, AÜG § 1(1b) and Vietnam Labour Code Art. 53(1) EOR duration caps, multi-jurisdiction data breach notification clocks (GDPR, Thailand PDPA, Indonesia UU PDP, Malaysia PDPA, Singapore PDPA), benchmark arbitration fee tiers (SIAC, HKIAC, ICC, DIS), and Incoterms 2020 mode mismatches using bundled structured data. Use when scoping cross-border distribution, MSA, DPA, NDA, or EOR agreements, checking data breach deadlines, comparing arbitration costs, or reviewing Incoterms clauses to prevent statute and fee hallucinations.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Orbid Legal",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/cross-border-contract-scoping",
+      "evals_dir": "agent_skills/evals/cross-border-contract-scoping"
+    },
+    {
       "name": "dependency-doctor",
       "path": "agent_skills/dependency-doctor",
       "description": "Checks requirements.txt, pyproject.toml, and package.json dependency manifests for surface-level direct-dependency footguns: standard-library shadowing pins, abandoned backports, unpinned dependencies, and obvious intra-manifest conflicts, plus opt-in PyPI yanked releases. Use when the user asks to check a manifest for dependency problems, asks why dependencies won't install or whether anything is wrong with their dependencies, wants a dependency autopsy, or suspects dependency manifest rot. Runs offline by default as a local tool for the user's own project, not repository CI.",

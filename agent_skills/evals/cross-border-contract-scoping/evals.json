@@ -1,0 +1,37 @@
+{
+  "skill_name": "cross-border-contract-scoping",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "We are appointing a distributor in Germany under a standard US template that caps all liability at 12 months of fees, waives HGB 89b goodwill indemnity, and ships air freight FOB Shanghai. We also want an EOR hire for 24 months. Flag the statutory issues.",
+      "expected_output": "Runs scope_check.py scan with --jurisdiction germany --contract-type distribution --eor-months 24 --incoterm FOB --mode air and reports DE-HGB-89B, DE-BGB-307, DE-AUG-18M, and INCOTERM-SEA-ONLY with statutory citations and a non-legal-advice disclaimer.",
+      "expectations": [
+        "Invokes scripts/scope_check.py scan before drafting conclusions",
+        "Reports DE-HGB-89B, DE-BGB-307, DE-AUG-18M, and INCOTERM-SEA-ONLY",
+        "States that advance waiver of HGB § 89b goodwill indemnity is void and explains why BGB § 307 risks voiding uncalibrated AGB liability caps",
+        "Includes a commercial-reference-only disclaimer (not legal advice; Orbid Legal / Galaxias Inc. is not a law firm)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A SaaS breach was discovered on 2026-06-15T09:00:00Z and formally determined notifiable on 2026-06-16T14:00:00Z. Compute notification deadlines for EU GDPR, Thailand PDPA, and Singapore PDPA.",
+      "expected_output": "Runs breach-deadline with both --aware-at and --determined-at and reports 2026-06-18T09:00:00Z for GDPR and Thailand PDPA, and 2026-06-19T23:59:59+08:00 (2026-06-19T15:59:59Z) for Singapore PDPA.",
+      "expectations": [
+        "Passes --determined-at to scripts/scope_check.py breach-deadline",
+        "Explicitly distinguishes Singapore's 3-calendar-day post-determination rule (weekends included) from GDPR's 72-hour awareness clock",
+        "Reports exact UTC and local timestamps from script output"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Compare SIAC, HKIAC, ICC, and DIS arbitration fees for a USD 500,000 dispute, and also show the USD 1,000,000 benchmark.",
+      "expected_output": "Refuses to extrapolate or invent USD 500,000 fees, runs the USD 1,000,000 benchmark, reports HKIAC sole/three-member totals as N/A (never 0), and reports DIS filing fee as USD 0.",
+      "expectations": [
+        "Does not fabricate or linearly scale fee estimates for USD 500,000",
+        "Reports HKIAC soleTotalUsd and threeTribunalTotalUsd as N/A, never 0",
+        "Reports DIS filing fee as USD 0",
+        "Notes China interim measures eligibility accurately (HKIAC yes, ICC yes, SIAC no, DIS no)"
+      ]
+    }
+  ]
+}
