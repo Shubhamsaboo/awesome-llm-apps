@@ -16,10 +16,11 @@ from streamlit.testing.v1 import AppTest
 APP = Path(__file__).with_name("vision_rag.py")
 
 
-def pdf_upload(file_id, name, color):
+def pdf_upload(file_id, name, *colors):
     with fitz.open() as document:
-        page = document.new_page(width=72, height=72)
-        page.draw_rect(page.rect, color=color, fill=color)
+        for color in colors:
+            page = document.new_page(width=72, height=72)
+            page.draw_rect(page.rect, color=color, fill=color)
         record = UploadedFileRec(file_id, name, "application/pdf", document.tobytes())
     return UploadedFile(record, FileURLs())
 
@@ -37,6 +38,7 @@ class PdfRerunTests(unittest.TestCase):
         cls.cohere.Client = cls.cohere.ClientV2
         genai = types.ModuleType("google.genai")
         genai.Client = Mock()
+        cls.gemini = genai.Client.return_value
         cls.sdk_modules = patch.dict("sys.modules", {"cohere": cls.cohere, "google.genai": genai})
         cls.sdk_modules.start()
 
@@ -55,6 +57,7 @@ class PdfRerunTests(unittest.TestCase):
             embeddings=types.SimpleNamespace(float_=[[1.0, 0.0]])
         )
         self.cohere.ClientV2.return_value = self.client
+        self.gemini.reset_mock()
 
         self.upload = pdf_upload("upload-1", "report.pdf", (1, 0, 0))
         self.uploader = patch("streamlit.file_uploader", return_value=[self.upload])
@@ -110,6 +113,62 @@ class PdfRerunTests(unittest.TestCase):
             self.assertEqual([error.value for error in self.app.error], [])
             self.assertEqual(len(self.app.session_state["image_paths"]), 1)
             self.assertEqual(attempts, 2)
+
+    def test_empty_embedding_is_retried_on_rerun(self):
+        self.client.embed.side_effect = [
+            types.SimpleNamespace(embeddings=None),
+            self.client.embed.return_value,
+        ]
+        self.app.run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.app.session_state["image_paths"], [])
+
+        self.app.run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.client.embed.call_count, 2)
+        self.assertFalse(self.app.error)
+        np.testing.assert_array_equal(self.app.session_state["doc_embeddings"], [[1.0, 0.0]])
+
+    def test_partial_pdf_retries_only_the_missing_page(self):
+        upload = pdf_upload("slides", "slides.pdf", (1, 0, 0), (0, 0, 1))
+        self.upload_widget.return_value = [upload]
+        blue = types.SimpleNamespace(embeddings=types.SimpleNamespace(float_=[[0.0, 1.0]]))
+        self.client.embed.side_effect = [
+            self.client.embed.return_value,
+            TimeoutError("temporary embedding failure"),
+            blue,  # Retry the second page.
+            blue,  # Query for the same page.
+        ]
+        self.app.run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.client.embed.call_count, 2)
+        self.assertTrue(self.app.error)
+        self.assertEqual(len(self.app.session_state["image_paths"]), 1)
+        np.testing.assert_array_equal(self.app.session_state["doc_embeddings"], [[1.0, 0.0]])
+
+        # The first page must stay indexed even if its embedding has expired.
+        st.cache_data.clear()
+        self.upload_widget.return_value = [fresh_stream(upload)]
+        self.app.text_input(key="main_question_input").set_value("Which page is blue?").run()
+        self.assertFalse(self.app.exception)
+        self.assertFalse(self.app.error)
+        paths = self.app.session_state["image_paths"]
+        self.assertEqual([Path(p).name for p in paths], ["page_1.png", "page_2.png"])
+        np.testing.assert_array_equal(self.app.session_state["doc_embeddings"], np.eye(2))
+        calls = self.client.embed.call_args_list
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[2].kwargs["images"], calls[1].kwargs["images"])
+
+        generate = self.gemini.models.generate_content
+        generate.return_value.text = "The second page."
+        with patch("fitz.open", wraps=fitz.open) as open_pdf:
+            self.app.button(key="main_run_button").click().run()
+            self.assertFalse(self.app.exception)
+            open_pdf.assert_not_called()
+        self.assertEqual(self.client.embed.call_count, 4)
+        generate.assert_called_once()
+        image = generate.call_args.kwargs["contents"][1]
+        self.assertEqual(image.getpixel((5, 5)), (0, 0, 255))
 
     def test_new_pdf_is_processed_after_a_previous_upload(self):
         self.app.run()
