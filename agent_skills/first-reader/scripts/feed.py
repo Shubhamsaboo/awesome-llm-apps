@@ -65,31 +65,68 @@ MAX_WORDS = 200     # split anything longer: nobody swallows 200 words as one be
 MIN_LOG_CHARS = 25
 
 
+CJK = "\u3001-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef"
+TOKEN = re.compile(rf"[{CJK}]\s*|[^\s{CJK}]+\s*")
+HEADING = re.compile(r"\s*#{1,6}\s.*")
+FENCED = re.compile(r"^([ \t]*(`{3,}|~{3,}).*)\n((?:.*\n)*?)[ \t]*\2[ \t]*$", re.M)
+# a long block may be cut after a sentence, or before a list item, a quote or a table row
+UNIT = re.compile(r"(?:\d+[.)]\s+)?.+?(?:[.!?](?=\s|$)|[。！？]+[」』）”’]*"
+                  r"|\n(?=\s*(?:[-*+>]\s|\||\d+[.)]\s))|$)\s*", re.S)
+
+
+def words(text):
+    """Length in words. Chinese and Japanese have no spaces: two characters read like a word (see skim.py)."""
+    cjk = len(re.findall(f"[{CJK}]", text))
+    return len(TOKEN.findall(text)) - cjk + cjk // 2
+
+
+def blocks(text):
+    """The paragraphs of the draft. A fenced code block is not cut at its blank lines."""
+    text = FENCED.sub(lambda m: m[0].replace("\n", "\0"), text)
+    return [p.replace("\0", "\n").rstrip() for p in re.split(r"\n\s*\n", text.strip("\n")) if p.strip()]
+
+
+def beats(units):
+    """Join units into passages of TARGET_WORDS or a little more."""
+    out = [""]
+    for u in units:
+        if words(out[-1]) >= TARGET_WORDS:
+            out.append("")
+        out[-1] += u
+    return out
+
+
+def units(block):
+    """What a long block is cut into. Code is cut between lines, and every part gets the fence."""
+    parts = FENCED.split(block)  # text, opening line, fence, code, text, ...
+    for i in range(0, len(parts), 4):
+        for s in UNIT.findall(parts[i]):
+            # a sentence-less blob (transcript, list dump) still gets beats
+            for line in [s] if words(s) <= MAX_WORDS else s.splitlines(True):
+                yield from [line] if words(line) <= MAX_WORDS else TOKEN.findall(line)
+        if i + 1 < len(parts):
+            opening, fence, code = parts[i + 1:i + 4]
+            for lines in beats(code.splitlines(True)):
+                yield f"{opening}\n{lines}{fence}\n"
+
+
 def chunk(text):
-    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     out, buf, buf_words = [], [], 0
-    for p in paras:
-        w = len(p.split())
-        if w > MAX_WORDS:
-            if buf:
-                out.append("\n\n".join(buf)); buf, buf_words = [], 0
-            sentences = re.findall(r".+?(?:[.!?](?=\s|$)|$)", p, re.S)
-            piece, count = [], 0
-            for s in sentences:
-                sw = s.split()
-                # a sentence-less blob (transcript, list dump) still gets beats
-                while len(sw) > MAX_WORDS:
-                    out.append(" ".join(piece + sw[:TARGET_WORDS]))
-                    piece, count, sw = [], 0, sw[TARGET_WORDS:]
-                piece.append(" ".join(sw)); count += len(sw)
-                if count >= TARGET_WORDS:
-                    out.append(" ".join(piece)); piece, count = [], 0
-            if piece:
-                out.append(" ".join(piece))
-            continue
+    for p in blocks(text):
         # keep a heading attached to the paragraph that follows it
-        if re.match(r"#{1,6}\s", p) and buf_words == 0:
+        if HEADING.fullmatch(p):
             buf.append(p); continue
+        w = words(p)
+        if w > MAX_WORDS:
+            headings = []
+            while buf and HEADING.fullmatch(buf[-1]):
+                headings.insert(0, buf.pop())
+            if buf:
+                out.append("\n\n".join(buf))
+            first, *rest = [b.strip("\n").rstrip() for b in beats(units(p))]
+            out += ["\n\n".join(headings + [first])] + rest
+            buf, buf_words = [], 0
+            continue
         buf.append(p); buf_words += w
         if buf_words >= TARGET_WORDS:
             out.append("\n\n".join(buf)); buf, buf_words = [], 0
@@ -98,14 +135,13 @@ def chunk(text):
     return out
 
 
-
 BRIEFING = ("You are this persona encountering this text cold. React honestly; "
             "your persona's patience budget is real, and quitting is a finding, "
             "not a failure.")
 
 
 def chunk_header(i, chunks):
-    remaining = sum(len(c.split()) for c in chunks[i + 1:])
+    remaining = sum(words(c) for c in chunks[i + 1:])
     return f"--- CHUNK {i + 1}/{len(chunks)} ({remaining} words remain after this) ---"
 
 
@@ -117,7 +153,7 @@ def chunk_footer():
 def dwell_floor(text, factor):
     # a person needs roughly words/4 seconds at 238 wpm; the floor is a
     # fraction of that so honest readers never notice it and racers do
-    return max(2.0, len(text.split()) * factor) if factor > 0 else 0.0
+    return max(2.0, words(text) * factor) if factor > 0 else 0.0
 
 
 # ---------------------------------------------------------------- served mode
@@ -126,7 +162,7 @@ class Feed:
     def __init__(self, draft, run_dir, names, persona_titles, dwell):
         text = Path(draft).read_text(encoding="utf-8")
         self.chunks = chunk(text)
-        self.words = len(text.split())
+        self.words = words(text)
         self.run_dir = Path(run_dir)
         self.dwell = dwell
         self.admin = secrets.token_urlsafe(18)
@@ -400,7 +436,7 @@ def cmd_start(args):
     save(d, state)
     (d / "log.jsonl").write_text("")
     print(f"SESSION {d} | persona: {state['persona']} | {len(chunks)} chunks, "
-          f"{len(text.split())} words total")
+          f"{words(text)} words total")
     print(BRIEFING)
     show(state, 0)
 

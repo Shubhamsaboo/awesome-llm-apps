@@ -190,6 +190,44 @@ def main():
         n = int(out.split("CHUNK 1/")[1].split()[0])
         check("oversized paragraphs are split into beats", n >= 3, f"chunks={n}")
 
+        def passages(text):
+            draft, session = Path(td) / "draft.md", Path(td) / "session"
+            draft.write_text(text, encoding="utf-8")
+            run("feed.py", "start", draft, "--session", session)
+            return json.loads((session / "state.json").read_text())["chunks"]
+
+        prose = "We moved the job to a queue, and for a week it looked like it had worked. "
+        lines = [f"{i}. **Step {i}** Restart worker {i}, then wait until the dashboard is green again." for i in range(1, 25)]
+        got = passages("\n".join(lines))
+        check("a long list is cut between its items and keeps its lines",
+              len(got) >= 3 and "\n".join(got).split("\n") == lines, str(got)[:200])
+        rows = ["| run | loss |", "|---|---|"] + [f"| run {i} | 0.{i} |" for i in range(60)]
+        check("a long table is cut between its rows", "\n".join(passages("\n".join(rows))).split("\n") == rows)
+
+        code = [f"total_{i} = add(total_{i - 1}, {i})  # step {i} of the sum" if i % 5 else "" for i in range(1, 40)]
+        got = passages("```python\n" + "\n".join(code) + "\n```")
+        check("every part of a long code block is a code block",
+              len(got) >= 3 and all(c.startswith("```python\n") and c.endswith("\n```") for c in got), str(got)[:200])
+        check("a long code block keeps its lines",
+              [ln for c in got for ln in c.split("\n")[1:-1]] == code, str(got)[:200])
+        got = passages(prose * 5 + "\n\n```sh\nnpm ci\n\nnpm test\n```\n\nDone.")
+        check("a blank line does not cut a code block", any("```sh\nnpm ci\n\nnpm test\n```" in c for c in got), str(got)[-200:])
+
+        got = passages("\n\n".join(f"## Part {i}\n{prose * 6}" for i in range(8)))
+        check("a heading right above its text does not release the whole draft at once", len(got) == 8, f"chunks={len(got)}")
+        for before in ("", prose * 2 + "\n\n"):
+            got = passages(f"{before}## The outage\n\n{prose * 20}")
+            check("a heading stays with the long paragraph below it",
+                  sum(c.startswith("## The outage\n\nWe moved") for c in got) == 1 and not any(c.endswith("outage") for c in got),
+                  str([c[:40] for c in got]))
+
+        zh = "我们把任务移到了队列里，一周之内看起来一切正常。后来夜里两点，报警响了，所有人都醒了！"
+        for name, text in (("paragraphs", "\n\n".join([zh * 3] * 12)), ("one paragraph", zh * 36)):
+            got = passages(text)
+            check(f"a Chinese draft is released in passages, too ({name})",
+                  len(got) >= 6 and "".join("".join(got).split()) == zh * 36 and all(c[-1] in "。！" for c in got),
+                  str([len(c) for c in got]))
+
     # --- room.py: the Reading Room builds from raw sessions ----------------
     with tempfile.TemporaryDirectory() as td:
         run_dir = Path(td)
