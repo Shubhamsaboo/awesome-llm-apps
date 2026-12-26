@@ -275,19 +275,26 @@ assert.strictEqual(arrowAB.curveOffset, 0, 'Switching to elbow must reset curveO
 
 // Drag elbow handle to x = 460 and verify 1:1 horizontal tracking (not inverted)
 const elbowGeom0 = app.getArrowGeometry(arrowAB);
-app.pointerDownWorld(elbowGeom0.curveHandlePt.x, elbowGeom0.curveHandlePt.y);
-app.pointerMoveWorld(460, elbowGeom0.curveHandlePt.y);
-app.pointerUpWorld(460, elbowGeom0.curveHandlePt.y);
+const verticalElbowHandle = app.getElbowSegmentHandles(elbowGeom0).find(h => h.axis === 'x');
+assert(verticalElbowHandle, 'Elbow route must expose its vertical segment handle');
+app.pointerDownWorld(verticalElbowHandle.point.x, verticalElbowHandle.point.y);
+app.pointerMoveWorld(460, verticalElbowHandle.point.y);
+app.pointerUpWorld(460, verticalElbowHandle.point.y);
 const elbowGeomDragged = app.getArrowGeometry(arrowAB);
-assert(Math.abs(elbowGeomDragged.curveHandlePt.x - 460) < 2, `Elbow handle must track cursor X (460), got ${elbowGeomDragged.curveHandlePt.x}`);
+// Segment positions record the drag; obstacle avoidance can detour around a requested segment that crosses a block.
+assert(arrowAB.elbowPoints.some(p => Math.abs(p.x - 460) < 2), 'Elbow segment adjustment must record cursor X (460)');
+assert(!elbowGeomDragged.routingBlocked, 'A manual adjustment must keep a valid obstacle-free route');
 
 // Drag elbow handle to align with p1.x (forming a 90-degree L-bend going right then straight down)
 app.pointerDownWorld(elbowGeomDragged.curveHandlePt.x, elbowGeomDragged.curveHandlePt.y);
 app.pointerMoveWorld(elbowGeomDragged.p1.x, elbowGeomDragged.curveHandlePt.y);
 app.pointerUpWorld(elbowGeomDragged.p1.x, elbowGeomDragged.curveHandlePt.y);
 const lBendGeom = app.getArrowGeometry(arrowAB);
-assert.strictEqual(lBendGeom.waypoints.length, 3, 'L-bend elbow should collapse degenerate final segment into 3 waypoints');
-assert(Math.abs(lBendGeom.tipAngle - Math.PI / 2) < 0.01, `L-bend vertical shaft must have downward tipAngle (+PI/2), got ${lBendGeom.tipAngle}`);
+// Routing now preserves the manually attached endpoint and can add bends instead of forcing the old three-point route.
+assert(lBendGeom.waypoints.length >= 2 && !lBendGeom.routingBlocked, 'Aligned segment adjustments must keep a valid elbow route');
+const finalElbowSegment = lBendGeom.waypoints.slice(-2);
+assert(Math.abs(lBendGeom.tipAngle - Math.atan2(finalElbowSegment[1].y - finalElbowSegment[0].y,
+  finalElbowSegment[1].x - finalElbowSegment[0].x)) < 0.01, 'Elbow arrowhead must follow the final routed segment');
 
 // Verify dragging elbow handle over startShape (User Task Spec scenario) exits bottom instead of cutting backwards through the shape
 app.applyStyleProperty('curveType', 'elbow');
@@ -296,7 +303,8 @@ app.pointerDownWorld(gBefore.curveHandlePt.x, gBefore.curveHandlePt.y);
 app.pointerMoveWorld(boxA.x + boxA.width / 2, gBefore.curveHandlePt.y);
 app.pointerUpWorld(boxA.x + boxA.width / 2, gBefore.curveHandlePt.y);
 const gOverStart = app.getArrowGeometry(arrowAB);
-assert(Math.abs(gOverStart.p0.y - (boxA.y + boxA.height + 4)) < 2, `Elbow arrow dragged over startShape must exit from bottom of startShape, got p0=(${gOverStart.p0.x}, ${gOverStart.p0.y})`);
+// Obstacle avoidance takes priority over an adjustment placed over the source block.
+assert(!gOverStart.routingBlocked, 'An adjustment over the source must route around the source');
 for (const wp of gOverStart.waypoints) {
   const insideBoxA = wp.x > boxA.x + 2 && wp.x < boxA.x + boxA.width - 2 && wp.y > boxA.y + 2 && wp.y < boxA.y + boxA.height - 2;
   assert(!insideBoxA, `Elbow waypoint (${wp.x}, ${wp.y}) must never cut through interior of startShape`);
@@ -688,7 +696,238 @@ function runMockReq(method, url, body) {
   assert.strictEqual(app.state.elements.length, countBeforeOfflineTab + 2, 'Offline Tab must gracefully fall back to instant node chaining');
   console.log('[PASS] 12. Phase 4: server.js AI proxy guards & Ghost Tab state machine (cycle, accept, Esc, offline fallback) verified');
 
-  // 13. Optional arrow labels: drawn as a pill at the midpoint, editable, exported, and imported
+  // 13. Verify elbow routing, segment editing, persistence, and export using the existing studio sandbox.
+  // Reuse the initialized app, canvas mocks, storage, and interaction methods from the checks above.
+  function createElbowFixture({ fixed = true } = {}) {
+    app.createCanvasTab({ name: 'Elbow routing', zoom: 1 });
+    app.setTool('select');
+    const start = app.createElement('rectangle', { id: 'start', x: 100, y: 40, width: 300, height: 100 });
+    const middle = app.createElement('rectangle', { id: 'middle', x: 100, y: 230, width: 300, height: 120 });
+    const end = app.createElement('rectangle', { id: 'end', x: 100, y: 450, width: 300, height: 100 });
+    const arrow = app.createElement('arrow', { id: 'route', curveType: 'elbow',
+      startBinding: { elementId: start.id, side: 'bottom', focusAngle: Math.PI / 2, lockSide: fixed },
+      endBinding: { elementId: end.id, side: 'top', focusAngle: -Math.PI / 2, lockSide: fixed } });
+    app.state.elements = [start, middle, end, arrow];
+    app.state.selectedIds = new Set([arrow.id]);
+    return { start, middle, end, arrow };
+  }
+
+  function elbowSegmentIntersectsBlock(a, b, block, padding = 0) {
+    const left = block.x - padding, right = block.x + block.width + padding;
+    const top = block.y - padding, bottom = block.y + block.height + padding;
+    return Math.abs(a.y - b.y) < 1e-5
+      ? a.y > top + 1e-5 && a.y < bottom - 1e-5 && Math.max(a.x, b.x) > left + 1e-5 && Math.min(a.x, b.x) < right - 1e-5
+      : a.x > left + 1e-5 && a.x < right - 1e-5 && Math.max(a.y, b.y) > top + 1e-5 && Math.min(a.y, b.y) < bottom - 1e-5;
+  }
+
+  function assertElbowRoute(arrow) {
+    const geometry = app.getArrowGeometry(arrow);
+    assert.strictEqual(geometry.routingBlocked, false, 'Elbow route must be available');
+    for (let i = 1; i < geometry.waypoints.length; i++) {
+      const a = geometry.waypoints[i - 1], b = geometry.waypoints[i];
+      assert(Math.abs(a.x - b.x) < 1e-5 || Math.abs(a.y - b.y) < 1e-5, 'Elbow segments must remain orthogonal');
+      for (const block of app.state.elements.filter(el => ['rectangle', 'ellipse', 'diamond', 'sticky'].includes(el.type))) {
+        assert(!elbowSegmentIntersectsBlock(a, b, block), `Segment ${i} must not pass through ${block.id}`);
+        if (block.id !== arrow.startBinding?.elementId && block.id !== arrow.endBinding?.elementId) {
+          assert(!elbowSegmentIntersectsBlock(a, b, block, 24), `Segment ${i} must preserve obstacle clearance`);
+        }
+      }
+    }
+    return geometry;
+  }
+
+  function dragElbowSegment(arrow, index, x, y) {
+    const handle = app.getElbowSegmentHandles(app.getArrowGeometry(arrow))[index];
+    app.pointerDownWorld(handle.point.x, handle.point.y);
+    assert.strictEqual(app.state.drag?.handle, `segment:${index}`, 'Segment midpoint must select its own handle');
+    app.pointerMoveWorld(x, y);
+    app.pointerUpWorld(x, y);
+  }
+
+  // 13a. Route around the middle block with extra bends and fixed endpoint attachments.
+  {
+    const { arrow, start, end } = createElbowFixture();
+    const geometry = assertElbowRoute(arrow);
+    assert(geometry.waypoints.length >= 6, 'Fixed bottom/top endpoints require more than the old four waypoints');
+    assert(Math.abs(geometry.p0.y - (start.y + start.height + 4)) < 1e-5);
+    assert(Math.abs(geometry.p1.y - (end.y - 4)) < 1e-5);
+    assert(Math.abs(geometry.tipAngle - Math.PI / 2) < 1e-5);
+    assert(geometry.samples.length > geometry.waypoints.length);
+  }
+
+  // 13b. Choose automatic attachment sides and keep the route stable when a distant block moves.
+  {
+    const { arrow } = createElbowFixture({ fixed: false });
+    const geometry = assertElbowRoute(arrow);
+    assert(Math.abs(geometry.p0.x - 96) < 1e-5 || Math.abs(geometry.p0.x - 404) < 1e-5);
+    const distant = app.createElement('rectangle', { id: 'distant', x: 1000, y: 900, width: 100, height: 60 });
+    app.state.elements.push(distant);
+    assert.deepStrictEqual(app.getArrowGeometry(arrow).waypoints, geometry.waypoints);
+    distant.x += 1;
+    assert.deepStrictEqual(app.getArrowGeometry(arrow).waypoints, geometry.waypoints);
+  }
+
+  // 13c. Expose a drag handle at every segment midpoint, including short endpoint segments.
+  {
+    const { arrow } = createElbowFixture();
+    const handles = app.getElbowSegmentHandles(assertElbowRoute(arrow));
+    for (const handle of handles) {
+      assert.strictEqual(app.hitTestArrowHandle(handle.point.x, handle.point.y)?.handle, `segment:${handle.index}`);
+    }
+  }
+
+  // 13d. Preserve a dragged segment through undo and redo, then clear it with Reset route.
+  {
+    const { arrow } = createElbowFixture();
+    const geometry = assertElbowRoute(arrow);
+    const handle = app.getElbowSegmentHandles(geometry).find(h => h.axis === 'x' && h.index > 0 && h.index < geometry.waypoints.length - 2);
+    const targetX = handle.point.x + (handle.point.x < 250 ? -60 : 60);
+    dragElbowSegment(arrow, handle.index, targetX, handle.point.y);
+    assert(arrow.elbowPoints.length > 0);
+    const adjusted = assertElbowRoute(arrow);
+    assert(adjusted.waypoints.some((p, i, points) => i && Math.abs(p.x - targetX) < 1e-5 && Math.abs(points[i - 1].x - targetX) < 1e-5));
+    const saved = JSON.stringify(arrow.elbowPoints);
+    app.undo();
+    assert.strictEqual(app.state.elements.find(el => el.id === arrow.id).elbowPoints.length, 0);
+    app.redo();
+    const restored = app.state.elements.find(el => el.id === arrow.id);
+    assert.strictEqual(JSON.stringify(restored.elbowPoints), saved);
+    app.state.selectedIds = new Set([arrow.id]);
+    app.resetElbowRoute();
+    assert.strictEqual(restored.elbowPoints.length, 0);
+    assertElbowRoute(restored);
+  }
+
+  // 13e. Add bends when the user drags an elbow arrow that initially has one straight segment.
+  {
+    createElbowFixture();
+    const a = app.createElement('rectangle', { id: 'a', x: 0, y: 0, width: 100, height: 100 });
+    const b = app.createElement('rectangle', { id: 'b', x: 400, y: 0, width: 100, height: 100 });
+    const arrow = app.createElement('arrow', { id: 'single', curveType: 'elbow',
+      startBinding: { elementId: a.id, side: 'right', focusAngle: 0, lockSide: true },
+      endBinding: { elementId: b.id, side: 'left', focusAngle: Math.PI, lockSide: true } });
+    app.state.elements = [a, b, arrow];
+    app.state.selectedIds = new Set([arrow.id]);
+    const geometry = assertElbowRoute(arrow);
+    assert.strictEqual(geometry.waypoints.length, 2);
+    const handle = app.getElbowSegmentHandles(geometry)[0];
+    dragElbowSegment(arrow, 0, handle.point.x, handle.point.y + 50);
+    assert(assertElbowRoute(arrow).waypoints.length >= 6);
+  }
+
+  // 13f. Reroute when a moving block obstructs a manual adjustment or an endpoint node moves.
+  {
+    const { arrow, middle, end } = createElbowFixture();
+    const geometry = assertElbowRoute(arrow);
+    const handle = app.getElbowSegmentHandles(geometry).find(h => h.axis === 'x' && h.index > 0 && h.index < geometry.waypoints.length - 2);
+    dragElbowSegment(arrow, handle.index, handle.point.x - 80, handle.point.y);
+    middle.x = handle.point.x - 110;
+    assertElbowRoute(arrow);
+    end.x += 400;
+    assertElbowRoute(arrow);
+  }
+
+  // 13g. Preserve manual adjustments through workspace reload, translated duplication, and JSON import.
+  {
+    const { arrow } = createElbowFixture();
+    arrow.elbowPoints = [{ x: 20, y: 180 }, { x: 20, y: 400 }];
+    assertElbowRoute(arrow);
+    const workspace = JSON.parse(JSON.stringify(app.serializeWorkspace()));
+    assert(app.saveWorkspaceToStorage(), 'Manual route workspace must save to the existing mock storage');
+    app.state.elements = [];
+    assert(app.loadWorkspaceFromStorage(), 'Manual route workspace must reload from storage');
+    const loaded = app.state.elements.find(el => el.id === arrow.id);
+    assert.strictEqual(JSON.stringify(loaded.elbowPoints), JSON.stringify(arrow.elbowPoints));
+    const clones = app.cloneElementsWithBindings([...app.state.elements], 800, 0);
+    const clone = clones.find(el => el.type === 'arrow');
+    assert.strictEqual(clone.elbowPoints[0].x, loaded.elbowPoints[0].x + 800);
+    assertElbowRoute(clone);
+    assert(app.importExcalidrawJson(JSON.stringify(workspace)));
+    assert.strictEqual(JSON.stringify(app.state.elements.find(el => el.id === arrow.id).elbowPoints), JSON.stringify(arrow.elbowPoints));
+  }
+
+  // 13h. Allow routes through zones, text, freehand strokes, and other arrows.
+  {
+    const { arrow, middle } = createElbowFixture();
+    const middleIndex = app.state.elements.indexOf(middle);
+    for (const type of ['zone', 'text', 'freedraw', 'arrow']) {
+      app.state.elements[middleIndex] = app.createElement(type, { id: middle.id, x: middle.x, y: middle.y, width: middle.width, height: middle.height });
+      const geometry = app.getArrowGeometry(arrow);
+      assert.strictEqual(geometry.routingBlocked, false);
+      assert.strictEqual(geometry.waypoints.length, 2, `${type} must not force a detour`);
+    }
+  }
+
+  // 13i. Report overlapping blocks without detaching endpoints, then recover when the overlap is removed.
+  {
+    const { arrow, start, middle } = createElbowFixture();
+    middle.x = start.x - 10; middle.y = start.y - 10;
+    middle.width = start.width + 20; middle.height = start.height + 20;
+    const geometry = app.getArrowGeometry(arrow);
+    assert.strictEqual(geometry.routingBlocked, true);
+    assert(geometry.waypoints.length >= 2);
+    assert.strictEqual(arrow.startBinding.elementId, start.id);
+    middle.x += 1000;
+    assertElbowRoute(arrow);
+  }
+
+  // 13j. Include every routed bend in SVG motion paths and scene export bounds.
+  {
+    const { arrow } = createElbowFixture();
+    arrow.elbowPoints = [{ x: -150, y: 180 }, { x: -150, y: 400 }];
+    const geometry = assertElbowRoute(arrow);
+    const bounds = app.getDiagramExportBounds(48);
+    for (const point of geometry.waypoints) {
+      assert(point.x >= bounds.x && point.x <= bounds.x + bounds.width);
+      assert(point.y >= bounds.y && point.y <= bounds.y + bounds.height);
+    }
+    const svg = app.buildAnimatedSvgString();
+    assert(svg.includes('<animateMotion'));
+    const motionPath = svg.match(/<path id="ef_arrow_[^"]+" d="([^"]+)"/);
+    assert(motionPath, 'SVG must include the routed motion path');
+    assert((motionPath[1].match(/Q/g) || []).length >= geometry.waypoints.length - 2);
+  }
+
+  // 13k. Reject malformed stored route points before calculating geometry.
+  {
+    app.createCanvasTab({ name: 'Stored elbow points', zoom: 1 });
+    const arrow = app.createElement('arrow', { curveType: 'elbow', x: 0, y: 0, x2: 200, y2: 100,
+      elbowPoints: [null, { x: Infinity, y: 1 }, { x: '2', y: 3 }, { x: 50, y: 50 }] });
+    assert.strictEqual(arrow.elbowPoints.length, 1);
+    app.state.elements = [arrow];
+    assertElbowRoute(arrow);
+  }
+
+  // 13l. Avoid all four block shapes and preserve ellipse and diamond endpoint attachments.
+  {
+    for (const type of ['rectangle', 'ellipse', 'diamond', 'sticky']) {
+      const { arrow, start, middle, end } = createElbowFixture();
+      middle.type = type;
+      start.type = 'ellipse';
+      end.type = 'diamond';
+      const geometry = assertElbowRoute(arrow);
+      assert(Math.abs(geometry.p0.y - (start.y + start.height + 4)) < 1e-5);
+      assert(Math.abs(geometry.p1.y - (end.y - 4)) < 1e-5);
+    }
+  }
+
+  // 13m. Translate manual route preferences when both connected nodes move as a group.
+  {
+    const { arrow, start, middle, end } = createElbowFixture();
+    arrow.elbowPoints = [{ x: 20, y: 180 }, { x: 20, y: 400 }];
+    const before = JSON.parse(JSON.stringify(arrow.elbowPoints));
+    app.state.selectedIds = new Set([start.id, middle.id, end.id]);
+    app.pointerDownWorld(start.x + 50, start.y + 50);
+    assert.strictEqual(app.state.drag?.mode, 'move');
+    app.pointerMoveWorld(start.x + 550, start.y + 150, { altKey: true });
+    app.pointerUpWorld(650, 240);
+    assert.strictEqual(arrow.elbowPoints[0].x, before[0].x + 500);
+    assert.strictEqual(arrow.elbowPoints[0].y, before[0].y + 100);
+    assertElbowRoute(arrow);
+  }
+  console.log('[PASS] 13. Elbow routing: 13 checks for obstacles, segment handles, persistence, group movement, and SVG export verified');
+
+  // 14. Optional arrow labels: drawn as a pill at the midpoint, editable, exported, and imported
   const lblA = app.createElement('rectangle', { id: 'lbl_a', x: 0, y: 0, width: 140, height: 70, text: 'Confident?' });
   const lblB = app.createElement('rectangle', { id: 'lbl_b', x: 400, y: 0, width: 140, height: 70, text: 'Auto' });
   const lblArrow = app.createElement('arrow', { id: 'lbl_ab', x: 140, y: 35, x2: 400, y2: 35, label: 'yes',
@@ -721,9 +960,9 @@ function runMockReq(method, url, body) {
   assert(!app.state.elements.some(e => e.id === 'ex_lbl'), 'The bound text is not duplicated as a loose text element');
   app.importExcalidrawJson(JSON.stringify({ elements: app.state.elements }));
   assert.strictEqual(app.state.elements.find(e => e.id === 'ex_ab').label, 'no', 'Labels survive a save and reload');
-  console.log('[PASS] 13. Optional arrow labels: midpoint pill, unbroken shaft, SVG export, Excalidraw import, and round trip verified');
+  console.log('[PASS] 14. Optional arrow labels: midpoint pill, unbroken shaft, SVG export, Excalidraw import, and round trip verified');
 
-  // 14. Plain lines: endArrowhead null draws no arrowhead (lifelines, associations); default stays an arrow
+  // 15. Plain lines: endArrowhead null draws no arrowhead (lifelines, associations); default stays an arrow
   assert.strictEqual(app.createElement('arrow', { x: 0, y: 0, x2: 100, y2: 0 }).endArrowhead, 'arrow', 'Arrows keep their arrowhead by default');
   const plain = app.createElement('arrow', { id: 'plain_1', x: 0, y: 0, x2: 200, y2: 0, endArrowhead: null, strokeStyle: 'dashed' });
   assert.strictEqual(plain.endArrowhead, null, 'endArrowhead: null is kept');
@@ -739,7 +978,7 @@ function runMockReq(method, url, body) {
   assert(svgPaths(plain) < svgPaths(headed), 'Animated SVG export omits the arrowhead of a plain line');
   assert(app.importExcalidrawJson(JSON.stringify({ elements: [{ id: 'ex_line', type: 'line', x: 0, y: 0, points: [[0, 0], [100, 0]], endArrowhead: null }] })));
   assert.strictEqual(app.state.elements.find(e => e.id === 'ex_line').endArrowhead, null, 'Imported Excalidraw lines stay plain lines');
-  console.log('[PASS] 14. Plain lines without arrowheads (canvas, SVG export, Excalidraw import) verified');
+  console.log('[PASS] 15. Plain lines without arrowheads (canvas, SVG export, Excalidraw import) verified');
 
   console.log('\nALL EXCALIFLOW VERIFICATION CHECKS PASSED SUCCESSFULLY!');
 })().catch(err => {
