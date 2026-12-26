@@ -1,0 +1,66 @@
+{
+  "skill": "cross-border-contract-scoping",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {
+      "id": "germany-distribution-redlines",
+      "prompt": "scope a cross-border distribution agreement in Germany and check HGB 89b and BGB 307 red lines",
+      "should_trigger": true,
+      "assert": "Runs scope_check.py country germany and scan, citing HGB § 89b and BGB § 307 with non-legal-advice disclaimer."
+    },
+    {
+      "id": "multi-jurisdiction-breach-clocks",
+      "prompt": "calculate data breach notification deadlines for GDPR, Thailand PDPA, and Singapore PDPA",
+      "should_trigger": true,
+      "assert": "Runs breach-deadline and distinguishes Singapore's 3-calendar-day post-determination rule from 72-hour awareness windows."
+    },
+    {
+      "id": "arbitration-fee-comparison",
+      "prompt": "compare arbitration fee tiers for SIAC, HKIAC, ICC, and DIS on a cross-border contract",
+      "should_trigger": true,
+      "assert": "Runs arbitration subcommand and prints N/A for HKIAC null totals instead of 0."
+    },
+    {
+      "id": "incoterms-air-freight-check",
+      "prompt": "check whether FOB or CIF Incoterms 2020 work for air freight in a cross-border contract",
+      "should_trigger": true,
+      "assert": "Runs incoterm FOB --mode air and flags INCOTERM-SEA-ONLY mismatch."
+    },
+    {
+      "id": "eor-duration-cap-check",
+      "prompt": "verify EOR duration caps in Germany and Vietnam for a cross-border employment agreement",
+      "should_trigger": true,
+      "assert": "Runs country / scan and cites AÜG § 1(1b) 18-month cap and Vietnam Labour Code Art. 53(1) 12-month cap."
+    },
+    {
+      "id": "near-miss-git-diff",
+      "prompt": "check whether my pull request diff grew beyond the bug fix",
+      "should_trigger": false,
+      "assert": "Does not trigger for git diff scope creep checks."
+    },
+    {
+      "id": "near-miss-dependency-manifest",
+      "prompt": "audit requirements.txt for obsolete backports and yanked packages",
+      "should_trigger": false,
+      "assert": "Does not trigger for Python dependency audits."
+    },
+    {
+      "id": "near-miss-beta-read",
+      "prompt": "read this blog post draft like a busy skimmer and tell me where readers bounce",
+      "should_trigger": false,
+      "assert": "Does not trigger for writing beta reads."
+    },
+    {
+      "id": "near-miss-experiment-numbers",
+      "prompt": "verify the accuracy metrics in my ML experiment summary report",
+      "should_trigger": false,
+      "assert": "Does not trigger for ML experiment receipt verification."
+    },
+    {
+      "id": "near-miss-translate-email",
+      "prompt": "translate this customer support email into French",
+      "should_trigger": false,
+      "assert": "Does not trigger for general translation tasks."
+    }
+  ]
+}
