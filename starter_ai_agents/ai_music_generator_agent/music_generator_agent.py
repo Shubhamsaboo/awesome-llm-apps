@@ -8,6 +8,7 @@ from agno.tools.models_labs import FileType, ModelsLabTools
 from agno.utils.log import logger
 import streamlit as st
 
+MODEL = os.environ.get("OPENAI_MODEL", "gpt-6-luna")
 # Sidebar: User enters the API keys
 st.sidebar.title("API Key Configuration")
 
@@ -23,7 +24,7 @@ if openai_api_key and models_lab_api_key:
     agent = Agent(
         name="ModelsLab Music Agent",
         id="ml_music_agent",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIChat(id=MODEL, api_key=openai_api_key),
         tools=[ModelsLabTools(api_key=models_lab_api_key, wait_for_completion=True, file_type=FileType.MP3)],
         description="You are an AI agent that can generate music using the ModelsLabs API.",
         instructions=[
