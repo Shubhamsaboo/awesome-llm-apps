@@ -1,0 +1,18 @@
+[project]
+name = "sparkray-multimodal-studio-agent"
+version = "0.1.0"
+description = "Budget-guarded multimodal media studio agent using SparkRay (image, audio, and video generation with free pre-flight USD quotes)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "sparkray==0.2.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
