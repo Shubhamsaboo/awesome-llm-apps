@@ -169,9 +169,15 @@ def compare_registry(committed, generated, errors):
         errors.append("%s is missing a 'skills' array" % REGISTRY_REL)
         committed_names = []
     else:
-        committed_names = [
-            row.get("name") for row in committed_skills if isinstance(row, dict)
-        ]
+        committed_names = []
+        for index, row in enumerate(committed_skills):
+            name = row.get("name") if isinstance(row, dict) else None
+            if not isinstance(name, str) or not name.strip():
+                errors.append(
+                    "%s skills[%d].name must be a non-empty string" % (REGISTRY_REL, index)
+                )
+                continue
+            committed_names.append(name)
     generated_names = [row["name"] for row in generated["skills"]]
     committed_set = set(n for n in committed_names if n)
     generated_set = set(n for n in generated_names if n)
