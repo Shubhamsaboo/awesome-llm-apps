@@ -405,7 +405,7 @@ class MultimodalRagStore:
             source_by_id = {source.id: source for source in self.sources}
             source_matches: dict[str, dict[str, Any]] = {}
             for chunk in self.chunks:
-                score = round(_cosine(query_vector, chunk.vector), 4)
+                score = _cosine(query_vector, chunk.vector)
                 current = source_matches.get(chunk.source_id)
                 if not current or score > current["score"]:
                     source = source_by_id.get(chunk.source_id)
@@ -423,6 +423,8 @@ class MultimodalRagStore:
                     }
 
             matches = sorted(source_matches.values(), key=lambda item: item["score"], reverse=True)[:top_k]
+            for match in matches:
+                match["score"] = round(match["score"], 4)
             self._emit("query_embedded", {"query": query, "matches": [m["id"] for m in matches]})
             return {
                 "query_point": query_point,
