@@ -70,7 +70,7 @@ ownership, correlation, and commit-message hints from becoming false certainty.
 ## Read the JSON
 
 - `region`: normalized repository, current and historical paths, mode, range,
-  and co-change threshold
+  co-change threshold, and `shallow` (true if the clone lacks older commits)
 - `introduced_by`: oldest commit in the selected history
 - `timeline`: commits ordered oldest to newest, with category, changed files,
   and detected renames
@@ -107,6 +107,9 @@ Do not dump the full JSON unless the user asks.
 - Current blame ownership is not proof of original authorship.
 - The oldest selected commit is the region's introduction, not always the
   file's first commit.
+- If `region.shallow` is true, the oldest commit is where the clone ends, not
+  the origin, and blame gives it every older line. Say so and suggest
+  `git fetch --unshallow`.
 - Repeated co-change suggests coupling; it does not prove a dependency.
 - Commit categories are message heuristics, not verified issue types.
 - "Temporary" and "workaround" are strong intent clues, but only the message
