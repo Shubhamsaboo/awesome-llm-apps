@@ -164,9 +164,6 @@ def check_listings(root, loaded, errors):
 
 
 def compare_registry(committed, generated, errors):
-    if not isinstance(committed, dict):
-        errors.append("%s must be a JSON object" % REGISTRY_REL)
-        return
     committed_skills = committed.get("skills")
     if not isinstance(committed_skills, list):
         errors.append("%s is missing a 'skills' array" % REGISTRY_REL)
@@ -201,10 +198,14 @@ def load_committed(path, errors):
         return None
     try:
         with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
+            committed = json.load(fh)
     except json.JSONDecodeError as exc:
         errors.append("%s is not valid JSON: %s" % (REGISTRY_REL, exc))
         return None
+    if not isinstance(committed, dict):
+        errors.append("%s must be a JSON object" % REGISTRY_REL)
+        return None
+    return committed
 
 
 def report(errors, warnings, mode, root):

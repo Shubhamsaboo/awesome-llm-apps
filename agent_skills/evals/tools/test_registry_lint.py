@@ -146,6 +146,16 @@ class RegistryLintTest(unittest.TestCase):
         self.assertIn("beta", out)
         self.assertIn("root README.md", out)
 
+    def test_check_rejects_non_object_registry_documents(self):
+        build_tree(self.root)
+        path = os.path.join(self.root, "agent_skills", "registry.json")
+        for document in ("null", "[]", "false"):
+            with self.subTest(document=document):
+                _write(path, document)
+                code, out = run_cli(["--check", "--root", self.root])
+                self.assertEqual(code, 1, out)
+                self.assertIn("registry.json must be a JSON object", out)
+
     def test_extra_registry_row_fails_check(self):
         build_tree(self.root)
         run_cli(["--write", "--root", self.root])
