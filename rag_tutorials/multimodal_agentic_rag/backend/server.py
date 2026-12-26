@@ -95,8 +95,16 @@ def _validate_fetch_url(url: str) -> None:
 
     for item in address_info:
         address = ipaddress.ip_address(item[4][0])
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved:
+        # Only public unicast addresses: is_private misses ranges such as 100.64.0.0/10, and
+        # is_global is true for IPv6 forms that carry an IPv4 address, which is_reserved covers.
+        if not address.is_global or address.is_multicast or address.is_reserved:
             raise ValueError("Private and localhost URLs are disabled for URL ingestion.")
+
+
+async def _validate_fetch_request(request: httpx.Request) -> None:
+    # httpx runs request hooks for every redirect hop, so a public URL cannot
+    # redirect the fetch to a private address.
+    await run_in_threadpool(_validate_fetch_url, str(request.url))
 
 
 def _event_text(event: Any) -> str:
@@ -173,7 +181,9 @@ async def add_url_source(req: UrlSourceRequest):
     try:
         url = str(req.url)
         await run_in_threadpool(_validate_fetch_url, url)
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
+        async with httpx.AsyncClient(
+            timeout=20, follow_redirects=True, event_hooks={"request": [_validate_fetch_request]}
+        ) as client:
             response = await client.get(url)
             response.raise_for_status()
         text = _extract_text_from_html(response.text)

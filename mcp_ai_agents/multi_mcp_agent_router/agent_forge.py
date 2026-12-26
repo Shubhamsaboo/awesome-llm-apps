@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import streamlit as st
 from anthropic import Anthropic
 from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from mcp.client.stdio import get_default_environment, stdio_client
 
 st.set_page_config(
     page_title="Agent Forge - Multi-MCP Agents",
@@ -25,6 +25,14 @@ st.set_page_config(
 )
 
 CLAUDE_MODEL = "claude-sonnet-5-5"
+# Most rounds of tool calls one query may take before the agent stops.
+MAX_TOOL_ROUNDS = 20
+# MCP servers get the MCP SDK's default variables (PATH, HOME, APPDATA ...) plus these,
+# so npx and uvx still work behind a proxy.
+MCP_INHERITED_ENV = (
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "TMPDIR",
+)
 
 
 @dataclass
@@ -54,8 +62,9 @@ AGENTS = {
             "Use the available tools to read files and fetch repository data."
         ),
         mcp_servers=[
-            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"],
+             "inherit_env": ["GITHUB_PERSONAL_ACCESS_TOKEN"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/tmp"]},
         ],
     ),
     "security_auditor": Agent(
@@ -75,8 +84,9 @@ AGENTS = {
             "Use the available tools to fetch content and inspect repositories."
         ),
         mcp_servers=[
-            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
-            {"name": "fetch", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-fetch"]},
+            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"],
+             "inherit_env": ["GITHUB_PERSONAL_ACCESS_TOKEN"]},
+            {"name": "fetch", "command": "uvx", "args": ["mcp-server-fetch@2026.12.18"]},
         ],
     ),
     "researcher": Agent(
@@ -93,8 +103,8 @@ AGENTS = {
             "Use the available tools to fetch web pages and save research notes."
         ),
         mcp_servers=[
-            {"name": "fetch", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-fetch"]},
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "fetch", "command": "uvx", "args": ["mcp-server-fetch@2026.12.18"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/tmp"]},
         ],
     ),
     "bim_engineer": Agent(
@@ -114,7 +124,7 @@ AGENTS = {
             "Use the available tools to read and write project files."
         ),
         mcp_servers=[
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.5.0", "/tmp"]},
         ],
     ),
 }
@@ -163,7 +173,11 @@ async def connect_mcp_servers(agent: Agent) -> tuple[AsyncExitStack, list[dict],
 
     try:
         for srv_config in agent.mcp_servers:
-            env = {**os.environ}
+            # A server gets a reduced environment, never this process's API keys.
+            env = get_default_environment()
+            for name in (*MCP_INHERITED_ENV, *srv_config.get("inherit_env", [])):
+                if name in os.environ:
+                    env[name] = os.environ[name]
             if "env" in srv_config:
                 env.update(srv_config["env"])
 
@@ -210,7 +224,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
     messages = history + [{"role": "user", "content": query}]
 
     if not agent.mcp_servers:
-        response = client.messages.create(
+        response = await asyncio.to_thread(
+            client.messages.create,
             model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
@@ -223,7 +238,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
     stack, tools, session_map = await connect_mcp_servers(agent)
 
     try:
-        response = client.messages.create(
+        response = await asyncio.to_thread(
+            client.messages.create,
             model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
@@ -233,7 +249,11 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
         )
 
         # Agentic loop: handle tool calls until we get a final text response
+        rounds = 0
         while response.stop_reason == "tool_use":
+            if rounds >= MAX_TOOL_ROUNDS:
+                return f"Stopped after {MAX_TOOL_ROUNDS} tool rounds without a final answer."
+            rounds += 1
             tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
             tool_results = []
 
@@ -273,7 +293,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
             messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": tool_results})
 
-            response = client.messages.create(
+            response = await asyncio.to_thread(
+                client.messages.create,
                 model=CLAUDE_MODEL,
                 max_tokens=4096,
                 system=agent.system_prompt,

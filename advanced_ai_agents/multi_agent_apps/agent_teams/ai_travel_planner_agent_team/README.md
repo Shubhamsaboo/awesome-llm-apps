@@ -69,15 +69,39 @@ Six specialized agents work together to create comprehensive travel plans:
 5. **✈️ Flight Search Agent** - Plans air travel routes and comparisons
 6. **📅 Itinerary Specialist** - Creates detailed day-by-day schedules with optimal timing
 
+## Access control
+
+- Every plan route of the web client needs a signed-in user. A plan is stored with the id of
+  the user who created it, and only that user can list, open, retry or delete it. Plans saved
+  before this rule have no owner and are shown to nobody.
+- The backend endpoint `POST /api/plan/trigger` starts a paid agent run, so it accepts only
+  the Next.js server. Both example env files ship `BACKEND_API_SECRET` empty: before the
+  first run, set the same long random value (for example from `openssl rand -hex 32`) in
+  `backend/.env` and in `client/.env.local`. The client sends it in the `X-Backend-Secret`
+  header, from the server only. Without it the client saves no plan and answers 503 with a
+  message that names the variable, and the backend answers 503 and starts nothing. If the
+  two values differ, the backend answers 401 and the plan is shown as failed.
+- `python main.py` listens on `127.0.0.1`. Set `HOST=0.0.0.0` to accept connections from
+  other machines. The Docker image listens on all interfaces of the container.
+
 ## Offline persistence checks
 
-From this project's `backend` directory, run the database lifecycle and saved-plan
-replacement regressions without provider credentials or a running PostgreSQL server:
+From this project's `backend` directory, run the database lifecycle, saved-plan
+replacement and trigger secret regressions without provider credentials or a running
+PostgreSQL server:
 
 ```bash
 uv run --no-project --with 'sqlalchemy[asyncio]>=2.0.41' --with aiosqlite \
   --with 'cuid2>=2.0.1' --with 'loguru>=0.7.3' --with 'pydantic>=2.11.5' \
-  python -m unittest -v test_db_lifecycle test_trip_plan_replacement
+  --with fastapi --with httpx \
+  python -m unittest -v test_db_lifecycle test_trip_plan_replacement test_trigger_auth
+```
+
+From the `client` directory, check the session and ownership rules of the plan routes
+(Node 22.15 or later, no install and no database needed):
+
+```bash
+node --experimental-strip-types --test test/test-plan-routes.mjs
 ```
 
 The replacement tests run the actual generation service and repository against a

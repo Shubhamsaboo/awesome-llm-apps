@@ -36,7 +36,8 @@ class CustomZoomTool(ZoomTools):
         data = {"grant_type": "account_credentials", "account_id": self.account_id}
 
         try:
-            response = requests.post(self.token_url, headers=headers, data=data, auth=(self.client_id, self.client_secret))
+            # Same limit as the timeout ZoomTools applies to its own requests.
+            response = requests.post(self.token_url, headers=headers, data=data, auth=(self.client_id, self.client_secret), timeout=30)
             response.raise_for_status()
 
             token_info = response.json()

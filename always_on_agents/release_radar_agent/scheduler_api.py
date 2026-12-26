@@ -1,17 +1,19 @@
 """HTTP and Pub/Sub scheduler hooks for Release Radar.
 
 Run locally with:
-    uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
+    uvicorn scheduler_api:app --host 127.0.0.1 --port 8000
 """
 
 from __future__ import annotations
 
 import base64
+import hmac
 import json
+import os
 from json import JSONDecodeError
 from typing import Any, Optional
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 
 try:
@@ -78,6 +80,34 @@ def run_scheduled_radar(payload: dict[str, Any] | None = None) -> dict[str, Any]
     }
 
 
+TRIGGER_SECRET_ENV = "RELEASE_RADAR_TRIGGER_SECRET"
+
+
+def _needs_secret(payload: Any) -> bool:
+    """A real send and a live GitHub scan need the shared secret; a sample dry run does not."""
+
+    payload = payload if isinstance(payload, dict) else {}
+    live = _as_bool(payload.get("live"), default=None)
+    if live is None:
+        live = _as_bool(os.environ.get("RELEASE_RADAR_LIVE_GITHUB"), default=False)
+    return _as_bool(payload.get("dry_run"), default=True) is False or bool(live)
+
+
+def _require_secret(payload: Any, supplied: Any) -> None:
+    if not _needs_secret(payload):
+        return
+    secret = os.environ.get(TRIGGER_SECRET_ENV, "")
+    supplied = supplied.encode("utf-8", "surrogatepass") if isinstance(supplied, str) else b""
+    if not secret or not hmac.compare_digest(supplied, secret.encode("utf-8")):
+        raise HTTPException(
+            status_code=401,
+            detail=(
+                f"A real send or a live scan needs {TRIGGER_SECRET_ENV} on the server and the same "
+                "value in the X-Trigger-Secret header or the Pub/Sub attribute trigger_secret."
+            ),
+        )
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -85,16 +115,17 @@ def health() -> dict[str, str]:
 
 @app.get("/release-radar/dry-run")
 def dry_run_preview(
+    request: Request,
     top_n: int = 10,
     live: Optional[bool] = None,
 ) -> dict[str, Any]:
-    return run_scheduled_radar(
-        {
-            "dry_run": True,
-            "top_n": top_n,
-            "live": live,
-        }
-    )
+    payload = {
+        "dry_run": True,
+        "top_n": top_n,
+        "live": live,
+    }
+    _require_secret(payload, request.headers.get("x-trigger-secret"))
+    return run_scheduled_radar(payload)
 
 
 @app.post("/release-radar/trigger")
@@ -103,12 +134,17 @@ async def scheduler_trigger(request: Request) -> dict[str, Any]:
         payload = await request.json() if request.headers.get("content-length") else {}
     except JSONDecodeError:
         payload = {}
+    _require_secret(payload, request.headers.get("x-trigger-secret"))
     return await run_in_threadpool(run_scheduled_radar, payload)
 
 
 @app.post("/release-radar/pubsub")
 async def pubsub_trigger(request: Request) -> dict[str, Any]:
-    """Handle a Cloud Scheduler to Pub/Sub push envelope."""
+    """Handle a Cloud Scheduler to Pub/Sub push envelope.
+
+    Pub/Sub push cannot send custom headers, so the shared secret travels as the
+    message attribute ``trigger_secret``.
+    """
 
     envelope = await request.json()
     message = envelope.get("message", {}) if isinstance(envelope, dict) else {}
@@ -119,4 +155,7 @@ async def pubsub_trigger(request: Request) -> dict[str, Any]:
             payload = json.loads(base64.b64decode(encoded_data).decode("utf-8"))
         except (ValueError, JSONDecodeError, UnicodeDecodeError):
             payload = {}
+    attributes = message.get("attributes") if isinstance(message, dict) else None
+    supplied = attributes.get("trigger_secret") if isinstance(attributes, dict) else None
+    _require_secret(payload, supplied or request.headers.get("x-trigger-secret"))
     return await run_in_threadpool(run_scheduled_radar, payload)

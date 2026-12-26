@@ -1,3 +1,4 @@
+import hashlib
 import os
 from typing import List, Dict, Any, Literal, Optional
 from dataclasses import dataclass
@@ -35,6 +36,9 @@ def init_session_state():
         st.session_state.llm = None
     if 'databases' not in st.session_state:
         st.session_state.databases = {}
+    # (Qdrant URL, database, content hash) of every file this session has stored
+    if 'ingested_files' not in st.session_state:
+        st.session_state.ingested_files = set()
 
 init_session_state()
 
@@ -150,8 +154,7 @@ def create_routing_agent() -> Agent:
             "4. Return ONLY the database name, no other text or explanation",
             "5. If you're not confident about the routing, return an empty response"
         ],
-        markdown=False,
-        show_tool_calls=False
+        markdown=False
     )
 
 def route_query(question: str) -> Optional[DatabaseType]:
@@ -276,6 +279,7 @@ def _handle_web_fallback(question: str) -> tuple[str, list]:
             if isinstance(response, dict) and "messages" in response:
                 answer = response["messages"][-1].content
                 return f"Web Search Result:\n{answer}", []
+            raise ValueError("Web search returned no messages")
                 
         except Exception:
             # Fallback to general LLM response
@@ -327,7 +331,9 @@ def main():
             if initialize_models():
                 st.success("Connected to OpenAI and Qdrant successfully!")
             else:
+                # Going on would use the databases of the previous connection.
                 st.error("Failed to initialize. Please check your credentials.")
+                st.stop()
         else:
             st.warning("Please enter all required credentials to continue")
             st.stop()
@@ -350,14 +356,24 @@ def main():
             
             if uploaded_files:
                 with st.spinner('Processing documents...'):
+                    # Streamlit reruns this script on every interaction: embed and add
+                    # each file once per session, identified by its content.
                     all_texts = []
+                    new_files = set()
                     for uploaded_file in uploaded_files:
+                        file_key = (st.session_state.qdrant_url, collection_type,
+                                    hashlib.sha256(uploaded_file.getvalue()).hexdigest())
+                        if file_key in st.session_state.ingested_files or file_key in new_files:
+                            continue
                         texts = process_document(uploaded_file)
-                        all_texts.extend(texts)
+                        if texts:  # a file that failed is tried again on the next run
+                            new_files.add(file_key)
+                            all_texts.extend(texts)
                     
                     if all_texts:
                         db = st.session_state.databases[collection_type]
                         db.add_documents(all_texts)
+                        st.session_state.ingested_files.update(new_files)
                         st.success("Documents processed and added to the database!")
     
     # Query section

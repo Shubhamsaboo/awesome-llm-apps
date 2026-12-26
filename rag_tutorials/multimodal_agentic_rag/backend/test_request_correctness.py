@@ -1,8 +1,11 @@
 import asyncio
 import io
+import os
+import socket
 import unittest
 from unittest.mock import patch
 
+import httpx
 from fastapi import HTTPException, UploadFile
 from google.adk.events import Event
 from google.adk.sessions import InMemorySessionService
@@ -130,6 +133,52 @@ class UploadLimitTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(raised.exception.status_code, 400)
                 self.assertEqual(stream.tell(), 33)
                 add.assert_not_called()
+
+
+class UrlRedirectTests(unittest.IsolatedAsyncioTestCase):
+    async def ingest(self, redirect_target):
+        self.fetched = []
+
+        def handler(request):
+            self.fetched.append(str(request.url))
+            if request.url.host == "public.example":
+                return httpx.Response(302, headers={"location": redirect_target})
+            return httpx.Response(200, text="<p>redirected page</p>")
+
+        def resolve(host, *args, **kwargs):
+            address = "93.184.216.34" if host.endswith(".example") else host
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))]
+
+        real_client = httpx.AsyncClient
+
+        def client(**kwargs):
+            return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+        with (
+            patch.object(server.httpx, "AsyncClient", client),
+            patch.object(server.socket, "getaddrinfo", resolve),
+            patch.object(server.RAG_STORE, "add_text_source") as self.add_text_source,
+            patch.dict(os.environ, {"ALLOW_PRIVATE_URLS": ""}),
+        ):
+            return await server.add_url_source(server.UrlSourceRequest(url="http://public.example/page"))
+
+    async def test_redirect_to_a_private_address_is_not_fetched_or_stored(self):
+        # Cloud metadata (the second one is in 100.64.0.0/10), private, loopback and multicast,
+        # then the same kind of address inside an IPv6 one (NAT64, IPv4-compatible, IPv4-mapped).
+        for address in ("169.254.169.254", "100.100.100.200", "10.0.0.5", "127.0.0.1", "224.0.0.1",
+                        "64:ff9b::a9fe:a9fe", "::7f00:1", "::ffff:100.100.100.200"):
+            with self.subTest(address=address):
+                host = f"[{address}]" if ":" in address else address
+                with self.assertRaises(HTTPException) as raised:
+                    await self.ingest(f"http://{host}/latest/meta-data/")
+                self.assertEqual(raised.exception.status_code, 400)
+                self.assertEqual(self.fetched, ["http://public.example/page"])
+                self.add_text_source.assert_not_called()
+
+    async def test_redirect_to_a_public_address_is_followed(self):
+        await self.ingest("http://other.example/moved")
+        self.assertEqual(self.fetched, ["http://public.example/page", "http://other.example/moved"])
+        self.assertEqual(self.add_text_source.call_args.args[1], "redirected page")
 
 
 if __name__ == "__main__":

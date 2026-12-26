@@ -61,6 +61,7 @@ A Streamlit application that simulates a full-service legal team using multiple 
 - Uses text-embedding-3-small for embeddings
 - Requires stable internet connection
 - API usage costs apply
+- Each uploaded document is stored in a Qdrant collection of its own, named `legal_documents_<random id>`, so an analysis never retrieves text from another document or session. The app does not delete collections: remove old `legal_documents_*` collections, and the shared `legal_documents` collection of earlier versions, in Qdrant yourself.
 
 ## Tests
 
@@ -68,5 +69,5 @@ The offline tests run the real agent team against a fake OpenAI endpoint and che
 
 ```bash
 pip install -r requirements.txt pytest
-pytest -v test_openai_model.py
+pytest -v test_openai_model.py test_document_collections.py
 ```

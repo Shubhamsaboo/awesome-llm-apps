@@ -6,8 +6,10 @@ from agno.knowledge.knowledge import Knowledge
 from agno.vectordb.qdrant import Qdrant
 from agno.models.ollama import Ollama
 from agno.knowledge.embedder.ollama import OllamaEmbedder
+import hashlib
 import tempfile
 import os
+import uuid
 
 def init_session_state():
     if 'vector_db' not in st.session_state:
@@ -16,11 +18,14 @@ def init_session_state():
         st.session_state.legal_team = None
     if 'knowledge_base' not in st.session_state:
         st.session_state.knowledge_base = None
+    # Knowledge base of each processed document, keyed by the hash of its content
+    if 'processed_files' not in st.session_state:
+        st.session_state.processed_files = {}
 
-def init_qdrant():
+def init_qdrant(collection: str = "legal_knowledge"):
     """Initialize local Qdrant vector database"""
     return Qdrant(
-        collection="legal_knowledge",
+        collection=collection,
         url="http://localhost:6333", 
         embedder=OllamaEmbedder(model="openhermes")
     )
@@ -70,7 +75,18 @@ def main():
     if uploaded_file:
         with st.spinner("Processing document..."):
             try:
-                knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
+                # The team of the previous document is dropped before this one is
+                # processed, and built only after this one was stored.
+                st.session_state.knowledge_base = None
+                st.session_state.legal_team = None
+                # Store each document once, in a collection of its own, so the analysis of
+                # one contract never retrieves the text of another contract or session.
+                file_key = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+                if file_key not in st.session_state.processed_files:
+                    st.session_state.processed_files[file_key] = process_document(
+                        uploaded_file, init_qdrant(f"legal_knowledge_{uuid.uuid4().hex}")
+                    )
+                knowledge_base = st.session_state.processed_files[file_key]
                 st.session_state.knowledge_base = knowledge_base
                 
                 # Initialize agents with Llama model

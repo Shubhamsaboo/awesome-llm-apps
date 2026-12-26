@@ -119,7 +119,8 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
         `Search string not found in "${path}". Make sure the search string matches exactly.`,
       );
     }
-    await sandbox.files.write(full, content.replace(search, replace));
+    // A function, so `$&` and `$1` in the new text are written as they are
+    await sandbox.files.write(full, content.replace(search, () => replace));
   }
 
   async exec(

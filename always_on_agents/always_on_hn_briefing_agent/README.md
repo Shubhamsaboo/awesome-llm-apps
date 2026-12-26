@@ -72,8 +72,13 @@ Use the scheduler API when you want AgentScout to run like an always-on backend 
 Start the scheduler backend:
 
 ```bash
-uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
+export AGENTSCOUT_TRIGGER_SECRET="a_long_random_value"
+uvicorn scheduler_api:app --host 127.0.0.1 --port 8000
 ```
+
+`--host 127.0.0.1` keeps the API on your machine. Use `--host 0.0.0.0` only inside a container or on Cloud Run, where the platform controls who can reach the port.
+
+A real send (`"dry_run": false`) and a live Hacker News scan (`"live": true`, or `AGENTSCOUT_LIVE_HN=true` with no `live` value in the request) need the shared secret: set `AGENTSCOUT_TRIGGER_SECRET` on the server and send the same value in the `X-Trigger-Secret` header. Without a configured secret those requests get a 401, and only the sample dry run works.
 
 In another terminal, preview a scheduled run without delivery:
 
@@ -97,23 +102,27 @@ Enable live Hacker News scanning for the current process:
 export AGENTSCOUT_LIVE_HN=true
 ```
 
-You can also override live mode per request:
+You can also override live mode per request. The commands from here on send the secret from `$AGENTSCOUT_TRIGGER_SECRET`, which is empty in a second terminal, so export the same value there first:
 
 ```bash
+export AGENTSCOUT_TRIGGER_SECRET="a_long_random_value"
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Secret: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": true, "top_n": 5, "live": true}'
 ```
 
 ## Option 3: Enable Scheduled Delivery
 
-Delivery is opt-in. AgentScout will not send email or call a webhook unless the request body includes `"dry_run": false` and one delivery method is configured.
+Delivery is opt-in. AgentScout will not send email or call a webhook unless the request body includes `"dry_run": false`, the request carries the shared secret from `AGENTSCOUT_TRIGGER_SECRET` and one delivery method is configured. Without the secret the API answers 401.
 
 Delivery mode behavior:
 
 - `AGENTSCOUT_DELIVERY=gmail` sends through Gmail API.
 - `AGENTSCOUT_DELIVERY=webhook` posts to `AGENTSCOUT_WEBHOOK_URL`.
 - If `AGENTSCOUT_DELIVERY` is not set, AgentScout uses Gmail when Gmail is fully configured, otherwise webhook when a webhook URL is configured.
+
+The server reads the delivery settings below from its own environment. Stop it, run the exports in its terminal and start it again, then send the `curl` request from the second terminal.
 
 ### Gmail Delivery
 
@@ -129,6 +138,7 @@ export AGENTSCOUT_GMAIL_REFRESH_TOKEN="your_gmail_refresh_token"
 
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Secret: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": false, "top_n": 5, "live": true}'
 ```
 
@@ -145,6 +155,7 @@ export AGENTSCOUT_WEBHOOK_TOKEN="optional_bearer_token"
 
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Secret: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": false, "top_n": 5, "live": true}'
 ```
 
@@ -172,6 +183,17 @@ Request body:
 
 Set `dry_run` to `true` while testing the schedule. Set it to `false` only after Gmail or webhook delivery is configured.
 
+Add the secret as a header of the job:
+
+```bash
+gcloud scheduler jobs create http agent-scout \
+  --schedule="0 9 * * 1-5" \
+  --uri="https://YOUR_CLOUD_RUN_URL/agent-scout/trigger" \
+  --http-method=POST \
+  --headers="Content-Type=application/json,X-Trigger-Secret=YOUR_TRIGGER_SECRET" \
+  --message-body='{"dry_run": true, "top_n": 5, "live": true}'
+```
+
 Recommended weekday briefing schedule:
 
 ```text
@@ -184,7 +206,15 @@ Pub/Sub push endpoint:
 https://YOUR_CLOUD_RUN_URL/agent-scout/pubsub
 ```
 
-For Pub/Sub push, send the same JSON payload as base64-encoded message data.
+For Pub/Sub push, send the same JSON payload as base64-encoded message data. A push subscription cannot send custom headers, so there the secret travels as the message attribute `trigger_secret`, which Pub/Sub forwards inside the push envelope:
+
+```bash
+gcloud scheduler jobs create pubsub agent-scout \
+  --schedule="0 9 * * 1-5" \
+  --topic=YOUR_TOPIC \
+  --message-body='{"dry_run": true, "top_n": 5, "live": true}' \
+  --attributes="trigger_secret=YOUR_TRIGGER_SECRET"
+```
 
 ## Example Output
 

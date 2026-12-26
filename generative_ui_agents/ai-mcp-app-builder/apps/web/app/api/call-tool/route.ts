@@ -2,6 +2,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { NextRequest, NextResponse } from "next/server";
+import { isAllowedMcpEndpoint, mcpFetch } from "@/lib/mcp-defaults";
+import { checkAccess } from "@/lib/workspace";
 
 async function connectClient(url: string) {
   try {
@@ -9,19 +11,25 @@ async function connectClient(url: string) {
       { name: "mcp-studio-call-tool", version: "1.0.0" },
       { capabilities: {} },
     );
-    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(url), { fetch: mcpFetch }),
+    );
     return client;
   } catch {
     const client = new Client(
       { name: "mcp-studio-call-tool", version: "1.0.0" },
       { capabilities: {} },
     );
-    await client.connect(new SSEClientTransport(new URL(url)));
+    await client.connect(
+      new SSEClientTransport(new URL(url), { fetch: mcpFetch }),
+    );
     return client;
   }
 }
 
 export async function POST(req: NextRequest) {
+  const denied = checkAccess(req);
+  if (denied) return denied;
   let body: {
     endpoint: string;
     toolName: string;
@@ -37,6 +45,12 @@ export async function POST(req: NextRequest) {
   if (!endpoint || !toolName) {
     return NextResponse.json(
       { error: "Missing endpoint or toolName" },
+      { status: 400 },
+    );
+  }
+  if (!(await isAllowedMcpEndpoint(endpoint))) {
+    return NextResponse.json(
+      { error: "This endpoint is not allowed" },
       { status: 400 },
     );
   }

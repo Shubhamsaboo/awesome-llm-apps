@@ -18,6 +18,6 @@ dependencies = [
     "mem0ai>=0.1.102",
     "pydantic>=2.11.5",
     "python-dotenv>=1.1.0",
-    "sqlalchemy>=2.0.41",
+    "sqlalchemy[asyncio]>=2.0.41",
     "uvicorn>=0.34.2",
 ]

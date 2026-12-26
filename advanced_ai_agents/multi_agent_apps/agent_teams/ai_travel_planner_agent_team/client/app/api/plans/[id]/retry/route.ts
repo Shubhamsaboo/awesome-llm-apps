@@ -1,16 +1,30 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { auth } from '@/lib/auth';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  // Set once the plan is known to belong to the caller; the catch writes only to that plan
+  let ownPlanId: string | undefined;
   try {
-    const { id } = params;
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: 'Not signed in'
+        },
+        { status: 401 }
+      );
+    }
 
-    // First check if the plan exists
-    const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+    const { id } = await params;
+
+    // First check if the plan exists and belongs to the caller
+    const tripPlan = await prisma.tripPlan.findFirst({
+      where: { id, userId: session.user.id },
       include: {
         status: true,
         output: true,
@@ -26,6 +40,7 @@ export async function POST(
         { status: 404 }
       );
     }
+    ownPlanId = id;
 
     // Update the status to pending/processing
     await prisma.tripPlanStatus.upsert({
@@ -78,6 +93,8 @@ export async function POST(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        // Server-only secret: the backend refuses a trigger without it
+        'X-Backend-Secret': process.env.BACKEND_API_SECRET || '',
       },
       body: JSON.stringify(requestBody)
     });
@@ -117,16 +134,18 @@ export async function POST(
     console.error('Error processing trip retry:', error);
 
     // Ensure we update the status to failed if there's an error
-    try {
-      await prisma.tripPlanStatus.update({
-        where: { tripPlanId: params.id },
-        data: {
-          status: 'failed',
-          currentStep: 'Error occurred while retrying',
-        },
-      });
-    } catch (statusError) {
-      console.error('Failed to update status after error:', statusError);
+    if (ownPlanId) {
+      try {
+        await prisma.tripPlanStatus.update({
+          where: { tripPlanId: ownPlanId },
+          data: {
+            status: 'failed',
+            currentStep: 'Error occurred while retrying',
+          },
+        });
+      } catch (statusError) {
+        console.error('Failed to update status after error:', statusError);
+      }
     }
 
     return NextResponse.json(

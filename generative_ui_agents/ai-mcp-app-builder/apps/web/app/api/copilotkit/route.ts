@@ -9,7 +9,12 @@ import { NextRequest } from "next/server";
 import { MCPAppsMiddleware, getServerHash } from "@ag-ui/mcp-apps-middleware";
 import { map } from "rxjs/operators";
 import { E2BWorkspaceProvider } from "@/lib/workspace/e2b";
-import { getDefaultMcpServers, type McpServerConfig } from "@/lib/mcp-defaults";
+import {
+  allowedMcpServers,
+  getDefaultMcpServers,
+  type McpServerConfig,
+} from "@/lib/mcp-defaults";
+import { checkAccess } from "@/lib/workspace";
 
 // Allow up to 5 minutes for long agent loops
 export const maxDuration = 300;
@@ -575,7 +580,9 @@ Always pass the workspaceId from provision_workspace to every subsequent backend
 // issues e.g. #2416 (tool result / RunError handling) and runtime agent-loop options.
 
 export const POST = async (req: NextRequest) => {
-  const mcpServers = readMcpServersFromHeader(req);
+  const denied = checkAccess(req);
+  if (denied) return denied;
+  const mcpServers = await allowedMcpServers(readMcpServersFromHeader(req));
 
   const middleware = new MCPAppsMiddlewareFixBase({ mcpServers });
 

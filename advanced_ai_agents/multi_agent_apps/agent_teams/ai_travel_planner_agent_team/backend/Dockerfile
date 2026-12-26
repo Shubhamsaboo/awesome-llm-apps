@@ -30,13 +30,15 @@ COPY --from=builder /usr/local/lib/python3.12/site-packages /usr/local/lib/pytho
 
 # Copy application code (only what's needed)
 WORKDIR /app
-COPY app/ app/
 COPY agents/ agents/
+COPY api/ api/
 COPY config/ config/
 COPY models/ models/
-COPY routers/ routers/
+COPY repository/ repository/
+COPY router/ router/
 COPY services/ services/
-COPY api.py server.py ./
+COPY tools/ tools/
+COPY main.py ./
 
 # Create log directory with appropriate permissions
 RUN mkdir -p logs && chmod 777 logs
@@ -44,4 +46,4 @@ RUN mkdir -p logs && chmod 777 logs
 EXPOSE 8001
 
 # Use gunicorn with uvicorn workers
-CMD ["gunicorn", "server:app", "--workers", "1", "--worker-class", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8001", "--timeout", "0", "--keep-alive", "5"]
+CMD ["gunicorn", "main:app", "--workers", "1", "--worker-class", "uvicorn.workers.UvicornWorker", "--bind", "0.0.0.0:8001", "--timeout", "0", "--keep-alive", "5"]

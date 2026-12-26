@@ -7,8 +7,11 @@ from agno.vectordb.qdrant import Qdrant
 from agno.tools.duckduckgo import DuckDuckGoTools
 from agno.models.openai import OpenAIResponses
 from agno.knowledge.embedder.openai import OpenAIEmbedder
+import hashlib
 import tempfile
 import os
+import time
+import uuid
 from typing import Optional
 
 # gpt-5 shuts down on Dec 11, 2026. OpenAI's replacement, gpt-6.2-sol, only calls
@@ -103,20 +106,20 @@ def init_session_state():
         st.session_state.legal_team = None
     if 'knowledge_base' not in st.session_state:
         st.session_state.knowledge_base = None
-    # Add a new state variable to track processed files
+    # Knowledge base of each processed document, keyed by the hash of its content
     if 'processed_files' not in st.session_state:
-        st.session_state.processed_files = set()
+        st.session_state.processed_files = {}
 
-COLLECTION_NAME = "legal_documents"  # Define your collection name
+COLLECTION_NAME = "legal_documents"  # Prefix of the collection each document gets
 
-def init_qdrant():
+def init_qdrant(collection: str = COLLECTION_NAME):
     """Initialize Qdrant client with configured settings."""
     if not all([st.session_state.qdrant_api_key, st.session_state.qdrant_url]):
         return None
     try:
         # Create Agno's Qdrant instance which implements VectorDb
         vector_db = Qdrant(
-            collection=COLLECTION_NAME,
+            collection=collection,
             url=st.session_state.qdrant_url,
             api_key=st.session_state.qdrant_api_key,
             embedder=OpenAIEmbedder(
@@ -128,6 +131,16 @@ def init_qdrant():
     except Exception as e:
         st.error(f"🔴 Qdrant connection failed: {str(e)}")
         return None
+
+def has_stored_points(vector_db: Qdrant, attempts: int = 20) -> bool:
+    """Whether the collection holds points. agno sends them without waiting until
+    Qdrant has applied them, so an empty collection is counted again for about 10 seconds."""
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(0.5)
+        if vector_db.exists() and vector_db.get_count():
+            return True
+    return False
 
 def process_document(uploaded_file, vector_db: Qdrant):
     """
@@ -163,6 +176,10 @@ def process_document(uploaded_file, vector_db: Qdrant):
             try:
                 # agno 3.x renamed Knowledge.add_content to Knowledge.insert.
                 knowledge_base.insert(path=temp_file_path)
+                # insert logs an embedding error (a wrong OpenAI key, for example) and
+                # does not raise: the document is stored only if its collection holds points.
+                if not has_stored_points(vector_db):
+                    raise ValueError("No text of the document was stored. Check the OpenAI API key and the document.")
                 st.success("✅ Documents stored successfully!")
             except Exception as e:
                 st.error(f"Error loading documents: {str(e)}")
@@ -232,17 +249,25 @@ def main():
             uploaded_file = st.file_uploader("Upload Legal Document", type=['pdf'])
             
             if uploaded_file:
-                # Check if this file has already been processed
-                if uploaded_file.name not in st.session_state.processed_files:
+                # Check if this file has already been processed, by content and not by name
+                file_key = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+                if file_key not in st.session_state.processed_files:
+                    # The team of the previous document is dropped before this one is
+                    # processed, and built only after this one was stored.
+                    st.session_state.knowledge_base = None
+                    st.session_state.legal_team = None
                     with st.spinner("Processing document..."):
                         try:
+                            # Each document gets a collection of its own, so the analysis of one
+                            # contract never retrieves the text of another contract or session.
+                            vector_db = init_qdrant(f"{COLLECTION_NAME}_{uuid.uuid4().hex}")
                             # Process the document and get the knowledge base
-                            knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
+                            knowledge_base = process_document(uploaded_file, vector_db) if vector_db else None
                             
                             if knowledge_base:
                                 st.session_state.knowledge_base = knowledge_base
                                 # Add the file to processed files
-                                st.session_state.processed_files.add(uploaded_file.name)
+                                st.session_state.processed_files[file_key] = knowledge_base
                                 
                                 # Initialize the legal agent team
                                 st.session_state.legal_team = build_legal_team(
@@ -254,7 +279,10 @@ def main():
                         except Exception as e:
                             st.error(f"Error processing document: {str(e)}")
                 else:
-                    # File already processed, just show a message
+                    # File already processed: make sure the team searches this document
+                    if st.session_state.knowledge_base is not st.session_state.processed_files[file_key]:
+                        st.session_state.knowledge_base = st.session_state.processed_files[file_key]
+                        st.session_state.legal_team = build_legal_team(st.session_state.knowledge_base)
                     st.success("✅ Document already processed and team ready!")
 
             st.divider()

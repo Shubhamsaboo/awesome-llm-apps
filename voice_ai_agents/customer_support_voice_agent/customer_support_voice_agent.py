@@ -89,13 +89,22 @@ def sidebar_config():
                 st.session_state.openai_api_key,
                 st.session_state.doc_url
             ]):
+                # What belongs to the previous crawl is dropped before the new one starts:
+                # the system is ready again only after this crawl was stored. Each crawl
+                # gets a collection of its own, so neither another session nor an earlier
+                # crawl of this session is mixed into the answers.
+                st.session_state.setup_complete = False
+                st.session_state.answer_key = None
+                st.session_state.answer = None
+                st.session_state.collection_name = f"docs_embeddings_{uuid.uuid4().hex}"
                 progress_placeholder = st.empty()
                 with progress_placeholder.container():
                     try:
                         st.markdown("🔄 Setting up Qdrant connection...")
                         client, embedding_model = setup_qdrant_collection(
                             st.session_state.qdrant_url,
-                            st.session_state.qdrant_api_key
+                            st.session_state.qdrant_api_key,
+                            st.session_state.collection_name
                         )
                         st.session_state.client = client
                         st.session_state.embedding_model = embedding_model
@@ -112,7 +121,7 @@ def sidebar_config():
                             client,
                             embedding_model,
                             pages,
-                            "docs_embeddings"
+                            st.session_state.collection_name
                         )
                         
                         processor_agent, tts_agent = setup_agents(
@@ -351,16 +360,25 @@ def run_streamlit():
     if query and st.session_state.setup_complete:
         with st.status("Processing your query...", expanded=True) as status:
             try:
-                st.markdown("🔄 Searching documentation and generating response...")
-                result = asyncio.run(process_query(
-                    query,
-                    st.session_state.client,
-                    st.session_state.embedding_model,
-                    st.session_state.processor_agent,
-                    st.session_state.tts_agent,
-                    "docs_embeddings",
-                    st.session_state.openai_api_key
-                ))
+                # Streamlit reruns this script on every interaction (the download button
+                # included): answer once per question and voice, not once per rerun.
+                answer_key = (query, st.session_state.selected_voice)
+                if st.session_state.get("answer_key") == answer_key:
+                    result = st.session_state.answer
+                else:
+                    st.markdown("🔄 Searching documentation and generating response...")
+                    result = asyncio.run(process_query(
+                        query,
+                        st.session_state.client,
+                        st.session_state.embedding_model,
+                        st.session_state.processor_agent,
+                        st.session_state.tts_agent,
+                        st.session_state.collection_name,
+                        st.session_state.openai_api_key
+                    ))
+                    if result["status"] == "success":
+                        st.session_state.answer_key = answer_key
+                        st.session_state.answer = result
                 
                 if result["status"] == "success":
                     status.update(label="✅ Query processed!", state="complete")

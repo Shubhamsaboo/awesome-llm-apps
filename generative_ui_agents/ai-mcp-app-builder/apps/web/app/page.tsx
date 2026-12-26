@@ -228,12 +228,14 @@ function StudioView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspaceId }),
       })
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => {
+          // Only 404 says the sandbox is gone. A refused or failed request
+          // (a cancelled password prompt, a network error) keeps the entry.
+          if (r.status === 404) localStorage.removeItem("mcp_active_workspace");
+          return r.ok ? r.json() : null;
+        })
         .then((info) => {
-          if (!info) {
-            localStorage.removeItem("mcp_active_workspace");
-            return;
-          }
+          if (!info) return;
           const liveEndpoint: string = info.endpoint ?? endpoint;
           setActiveWorkspace({
             workspaceId,
@@ -249,7 +251,7 @@ function StudioView({
             ];
           });
         })
-        .catch(() => localStorage.removeItem("mcp_active_workspace"));
+        .catch(() => {});
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

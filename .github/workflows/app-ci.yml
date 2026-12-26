@@ -196,7 +196,7 @@ jobs:
             cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend/uv.lock
             extra_deps: ""
             pythonpath: "."
-            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
+            command: uv run --no-project --python 3.12 --with pytest --with fastapi --with httpx --with loguru --with sqlalchemy pytest -v test_gemini_model.py test_trigger_auth.py
           - name: ai-legal-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team
             python_version: "3.11"
@@ -204,7 +204,7 @@ jobs:
             cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v test_openai_model.py
+            command: pytest -v test_openai_model.py test_document_collections.py local_ai_legal_agent_team/test_local_document_collections.py
 
           - name: ai-pr-review-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team
@@ -296,6 +296,88 @@ jobs:
             pythonpath: "."
             command: uv run --frozen --python 3.12 --with pytest pytest tests -v
 
+          - name: google-adk-function-tools
+            working_dir: ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_2_function_tools
+            python_version: "3.11"
+            installer: pip
+            cache_file: ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_2_function_tools/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest discover -s calculator_agent -v && python -m unittest discover -s utility_agent -v
+
+          - name: customer-support-voice-agent
+            working_dir: voice_ai_agents/customer_support_voice_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: voice_ai_agents/customer_support_voice_agent/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_document_upserts test_session_reruns
+
+          - name: multimodal-agentic-rag-backend
+            working_dir: rag_tutorials/multimodal_agentic_rag/backend
+            python_version: "3.11"
+            installer: pip
+            cache_file: rag_tutorials/multimodal_agentic_rag/backend/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_request_correctness test_concurrent_requests test_projection
+
+          - name: corrective-rag
+            working_dir: rag_tutorials/corrective_rag
+            python_version: "3.11"
+            installer: pip
+            cache_file: rag_tutorials/corrective_rag/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_web_fallback test_session_ingest
+
+          - name: llm-panel-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/llm_panel_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/llm_panel_agent_team/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
+          - name: multimodal-uiux-feedback-agent-team
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_uiux_feedback_agent_team
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_uiux_feedback_agent_team/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest discover -v
+
+          - name: ai-x402-paying-agent
+            working_dir: starter_ai_agents/ai_x402_paying_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: starter_ai_agents/ai_x402_paying_agent/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_x402_paying_agent
+
+          - name: multi-mcp-agent-router
+            working_dir: mcp_ai_agents/multi_mcp_agent_router
+            python_version: "3.11"
+            installer: pip
+            cache_file: mcp_ai_agents/multi_mcp_agent_router/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_agent_forge
+
+          # The upload tests that need a system ffmpeg skip themselves.
+          - name: multimodal-video-moment-finder
+            working_dir: advanced_llm_apps/multimodal_video_moment_finder/backend
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_llm_apps/multimodal_video_moment_finder/backend/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_server_guards test_video_uploads
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -365,6 +447,32 @@ jobs:
             working_dir: voice_ai_agents/insurance_claim_live_agent_team
             needs_npm_ci: false
             command: node --test tests/avatar-player.cjs tests/client-regressions.cjs
+
+          # The other open-capture test files need a system ffmpeg.
+          - name: open-capture
+            working_dir: plugins/open-capture
+            needs_npm_ci: false
+            command: node --test tests/comparison-transparency.test.mjs tests/compositor.test.mjs tests/schema-timeline.test.mjs
+
+          - name: ai-shadcn-component-generator-ui
+            working_dir: generative_ui_agents/ai-shadcn-component-generator/apps/ui
+            needs_npm_ci: false
+            command: node --experimental-strip-types --test src/lib/tree-to-jsx.test.mjs
+
+          - name: mcp-apps-generative-ui-showcase-server
+            working_dir: generative_ui_agents/mcp-apps-generative-ui-showcase/mcp-server
+            needs_npm_ci: true
+            command: npm test
+
+          - name: ai-travel-planner-client
+            working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/client
+            needs_npm_ci: false
+            command: node --experimental-strip-types --test test/test-plan-routes.mjs
+
+          - name: ai-mcp-app-builder
+            working_dir: generative_ui_agents/ai-mcp-app-builder/apps/web
+            needs_npm_ci: false
+            command: node --experimental-strip-types --test test/test-route-access.mjs test/test-workspace-provision.mjs
 
     steps:
       - name: Checkout repository

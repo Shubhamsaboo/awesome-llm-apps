@@ -12,7 +12,11 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
    cp .env.example .env.local
    ```
    
-   Update `.env.local` with your database credentials if needed.
+   Update `.env.local` with your database credentials if needed. Set `BACKEND_API_URL` to the
+   address of the Python backend. Set `BACKEND_API_SECRET` to a long random value (for example
+   from `openssl rand -hex 32`) and put the same value in `backend/.env`: the example files
+   ship it empty. Without it no plan is saved, and with two different values the backend
+   refuses to start the plan.
 
 3. **Setup database:**
    ```bash

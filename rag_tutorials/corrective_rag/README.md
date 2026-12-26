@@ -69,5 +69,14 @@ Run the graph tests from this folder without live services or API keys.
 
 ```bash
 uv run --no-project --with langchain-core==0.3.28 --with langgraph==0.2.53 \
-  --with tavily-python==0.5.0 --with tenacity==8.5.0 python -m unittest -v test_web_fallback
+  --with tavily-python==0.5.0 --with tenacity==8.5.0 python -m unittest -v test_web_fallback test_session_ingest
 ```
+
+## Document storage
+
+Each browser session stores its document in a Qdrant collection of its own,
+named `rag-qdrant-<random id>`, so two users never read or replace each other's
+document. A document is loaded and embedded once per session; a new URL or a
+file with new content replaces the session's collection. The app does not delete
+other collections: remove old `rag-qdrant-*` collections, and the shared
+`rag-qdrant` collection of earlier versions, in Qdrant yourself.
