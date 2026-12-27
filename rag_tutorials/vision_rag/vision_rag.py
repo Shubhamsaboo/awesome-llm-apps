@@ -4,7 +4,7 @@ from pathlib import Path
 import io
 import base64
 import PIL
-from PIL import Image
+from PIL import Image, ImageOps
 import tqdm
 import numpy as np
 import streamlit as st
@@ -96,10 +96,17 @@ def resize_image(pil_image: PIL.Image.Image) -> None:
         new_height = int(org_height * scale_factor)
         pil_image.thumbnail((new_width, new_height))
 
+def _open_oriented_image(img_path: str) -> Image.Image:
+    """Apply camera orientation before either encoder drops the EXIF tag."""
+    image = Image.open(img_path)
+    ImageOps.exif_transpose(image, in_place=True)
+    return image
+
+
 # Convert images to a base64 string before sending it to the API
 def base64_from_image(img_path: str) -> str:
     """Converts an image file to a base64 encoded string."""
-    pil_image = PIL.Image.open(img_path)
+    pil_image = _open_oriented_image(img_path)
     img_format = pil_image.format if pil_image.format else "PNG"
 
     resize_image(pil_image)
@@ -322,7 +329,7 @@ def answer(question: str, img_path: str, gemini_client) -> str:
         elif not os.path.exists(img_path): missing.append(f"Image file at {img_path}")
         return f"Answering prerequisites not met ({', '.join(missing)} missing or invalid)."
     try:
-        img = PIL.Image.open(img_path)
+        img = _open_oriented_image(img_path)
         prompt = [f"""Answer the question based on the following image. Be as elaborate as possible giving extra relevant information.
 Don't use markdown formatting in the response.
 Please provide enough context for your answer.

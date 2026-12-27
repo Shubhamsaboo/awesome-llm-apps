@@ -1,3 +1,5 @@
+import base64
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -7,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import fitz
 import numpy as np
+from PIL import ExifTags, Image
 import streamlit as st
 from streamlit.proto.Common_pb2 import FileURLs
 from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
@@ -71,6 +74,38 @@ class PdfRerunTests(unittest.TestCase):
         st.cache_data.clear()
         os.chdir(self.previous_cwd)
         self.folder.cleanup()
+
+    def test_phone_photo_reaches_search_and_answer_in_display_orientation(self):
+        # The camera stored red on the left. A clockwise turn puts it on top.
+        photo = Image.new("RGB", (80, 40), "red")
+        photo.paste("blue", (40, 0, 80, 40))
+        exif = Image.Exif()
+        exif[ExifTags.Base.Orientation] = 6
+        data = io.BytesIO()
+        photo.save(data, "JPEG", exif=exif)
+        record = UploadedFileRec("photo", "photo.jpg", "image/jpeg", data.getvalue())
+        self.upload_widget.return_value = [UploadedFile(record, FileURLs())]
+
+        generate = self.gemini.models.generate_content
+        generate.return_value.text = "Red."
+        self.app.run()
+        self.app.text_input(key="main_question_input").set_value("What color is on top?").run()
+        self.app.button(key="main_run_button").click().run()
+        self.assertFalse(self.app.exception)
+        self.assertFalse(self.app.error)
+
+        uri = self.client.embed.call_args_list[0].kwargs["images"][0]
+        header, encoded = uri.split(",", 1)
+        self.assertEqual(header, "data:image/jpeg;base64")
+        answer_image = generate.call_args.kwargs["contents"][1]
+        with Image.open(io.BytesIO(base64.b64decode(encoded))) as embedded:
+            for stage, image in (("search", embedded), ("answer", answer_image)):
+                with self.subTest(stage=stage):
+                    self.assertEqual(image.size, (40, 80))
+                    self.assertEqual(image.getexif().get(ExifTags.Base.Orientation, 1), 1)
+                    self.assertGreater(image.getpixel((20, 20))[0], 200)
+                    self.assertGreater(image.getpixel((20, 60))[2], 200)
+        self.assertEqual(Path(self.app.session_state["image_paths"][0]).read_bytes(), data.getvalue())
 
     def test_question_reruns_reuse_pdf_pages_and_embeddings(self):
         with patch("fitz.open", wraps=fitz.open) as open_pdf:
