@@ -49,8 +49,9 @@ Demonstrates the built-in automatic tracing system that captures all agent workf
 
 ### Trace Information
 ```python
-result = await Runner.run(agent, "Hello")
-print(f"Trace ID: {result.run_id}")
+trace_id = gen_trace_id()
+result = await Runner.run(agent, "Hello", run_config=RunConfig(trace_id=trace_id))
+print(f"Trace ID: {trace_id}")
 # Each run gets a unique identifier for dashboard lookup
 ```
 
@@ -65,7 +66,7 @@ print(f"Trace ID: {result.run_id}")
 ```python
 # Tracing happens automatically - no setup required!
 result = await Runner.run(agent, "Explain machine learning")
-print(f"View trace: https://platform.openai.com/traces/{result.run_id}")
+print("View traces: https://platform.openai.com/traces")
 ```
 
 ### Tracing Configuration
