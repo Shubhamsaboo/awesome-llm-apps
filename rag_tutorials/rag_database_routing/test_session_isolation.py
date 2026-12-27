@@ -257,6 +257,15 @@ class SessionIsolationTests(unittest.TestCase):
         self.alice.llm_route = "support"
         self.assertEqual(self.alice.ask("How did sales do?"), "WEB FALLBACK")
 
+    def test_unusable_router_reply_shows_an_error_and_no_fallback_answer(self):
+        self.alice.upload("finance", "Revenue grew eleven percent")
+        self.alice.llm_route = "ask the web instead"
+        self.alice.question = "How did sales do?"
+        written = self.alice.rerun()
+        self.assertNotIn("WEB FALLBACK", written)
+        self.assertFalse(any(str(line).startswith("### Answer") for line in written))
+        self.assertTrue(any("Routing failed" in error for error in self.alice.errors()))
+
     def test_visiting_or_asking_creates_no_collections(self):
         self.alice.rerun()
         self.alice.ask("Anything stored?")
