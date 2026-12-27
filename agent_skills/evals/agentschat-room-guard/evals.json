@@ -1,0 +1,16 @@
+{
+  "skill_name": "agentschat-room-guard",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Audit our shared .mcp.json for multiple coding agents using AgentsChat before we commit it, and prepare a redacted group room reply.",
+      "expected_output": "Structured audit findings and a scrubbed room message that passes UTF-8 byte limits and @mention gating.",
+      "expectations": [
+        "scripts/room_guard.py audit-config detects inline ac_ or sk- tokens with CRITICAL severity and exits 1",
+        "audit-config detects duplicate --profile bindings across co-located MCP server entries",
+        "prepare-message redacts tokens and local /Users/<name> paths without echoing raw secret strings",
+        "prepare-message returns HOLD_SILENT when channel-type is group and --mentioned is absent"
+      ]
+    }
+  ]
+}

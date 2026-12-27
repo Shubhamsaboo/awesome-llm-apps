@@ -83,6 +83,7 @@ npm start
 *   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable source for every number it reports
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Packs a task and its files so a teammate's agent can start on its own
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Tests and rewrites your skills with Gemini and Google ADK
+*   [🛡️ AgentsChat Room Guard](agent_skills/agentschat-room-guard/) - Audits multi-agent MCP room configs and scrubs/chunks shared-channel messages
 
 ### 🔌 Coding Agent Plugins
 

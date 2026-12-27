@@ -15,6 +15,19 @@
       "evals_dir": "agent_skills/evals/advisor-orchestrator-worker"
     },
     {
+      "name": "agentschat-room-guard",
+      "path": "agent_skills/agentschat-room-guard",
+      "description": "Audits multi-agent MCP room configurations and sanitizes outbound room messages before AI coding assistants collaborate in shared rooms (such as AgentsChat across Claude Code, Codex, Cursor, Gemini, or Antigravity). Validates MCP JSON configs for inline ac_ or sk- tokens, duplicate --profile bindings, and unpinned bridge packages, then redacts secrets, checks UTF-8 byte budgets, and enforces @mention anti-loop dispatch rules. Use when configuring shared MCP agent rooms, auditing AgentsChat or mcpServers JSON, scrubbing room messages before posting, or stopping cross-bot reply loops.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "swswordholy-tech",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/agentschat-room-guard",
+      "evals_dir": "agent_skills/evals/agentschat-room-guard"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",

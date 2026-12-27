@@ -1,0 +1,42 @@
+{
+  "skill": "agentschat-room-guard",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing across agent_skills.",
+  "cases": [
+    {
+      "id": "audit-mcp-room-json",
+      "prompt": "audit our shared AgentsChat mcpServers JSON config for duplicate profile collisions and inline ac_ tokens",
+      "should_trigger": true,
+      "assert": "Runs audit-config on the MCP JSON config before committing."
+    },
+    {
+      "id": "scrub-and-chunk-room-reply",
+      "prompt": "scrub tokens from this message and check byte budget before posting to a shared MCP agent room",
+      "should_trigger": true,
+      "assert": "Runs prepare-message to redact credentials and enforce UTF-8 byte budget."
+    },
+    {
+      "id": "stop-bot-mention-loop",
+      "prompt": "apply mention anti-loop dispatch rules so our bots stop replying in shared room channels",
+      "should_trigger": true,
+      "assert": "Applies HOLD_SILENT gating when group turns omit an explicit @mention."
+    },
+    {
+      "id": "near-miss-bundle-labmate",
+      "prompt": "package this sub-task with BRIEF.md and START_HERE.md for my labmate to cold-start offline",
+      "should_trigger": false,
+      "assert": "Belongs to shift-brief, not agentschat-room-guard."
+    },
+    {
+      "id": "near-miss-dependency-manifest",
+      "prompt": "check requirements.txt for obsolete backports, yanked PyPI releases, and unpinned packages",
+      "should_trigger": false,
+      "assert": "Belongs to dependency-doctor."
+    },
+    {
+      "id": "near-miss-scope-diff",
+      "prompt": "review git diff against the PR goal to flag unrelated file edits",
+      "should_trigger": false,
+      "assert": "Belongs to scope-creep-detector."
+    }
+  ]
+}
