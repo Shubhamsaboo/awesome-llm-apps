@@ -8,6 +8,7 @@ from agno.knowledge.knowledge import Knowledge
 from agno.vectordb.qdrant import Qdrant
 from agno.models.ollama import Ollama
 from agno.knowledge.embedder.ollama import OllamaEmbedder
+from pypdf import PdfReader
 import tempfile
 import time
 import os
@@ -37,6 +38,9 @@ def process_document(uploaded_file, vector_db: Qdrant):
 
         try:
             st.write("Processing document...")
+            # A blank or scanned PDF still gets one empty row in Qdrant, so check for text first.
+            if not any(page.extract_text().strip() for page in PdfReader(temp_file_path).pages):
+                raise ValueError("This PDF has no readable text. Run OCR on scanned contracts first.")
             # Create knowledge base with local embedder
             knowledge_base = Knowledge(
                 vector_db=vector_db

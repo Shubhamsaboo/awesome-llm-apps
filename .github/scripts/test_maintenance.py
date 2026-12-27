@@ -117,11 +117,12 @@ class Maintenance(unittest.TestCase):
             self.assertNotEqual(app.init_qdrant().collection, app.init_qdrant().collection)
 
     def test_local_contract_waits_for_the_index(self):
-        def index(counts, exists=True):
+        def index(counts, exists=True, text="Agreement"):
             db = Mock(exists=Mock(return_value=exists), get_count=Mock(side_effect=counts))
             base, clock = Mock(), Mock()
             app = functions(TEAMS + "ai_legal_agent_team/local_ai_legal_agent_team/local_legal_agent.py",
-                            "process_document", st=Mock(), time=clock, Knowledge=Mock(return_value=base))
+                            "process_document", st=Mock(), time=clock, Knowledge=Mock(return_value=base),
+                            PdfReader=Mock(return_value=Obj(pages=[Obj(extract_text=lambda: text)])))
             upload = Obj(getbuffer=lambda: b"%PDF")
             try:
                 return app.process_document(upload, db) is base, clock.sleep.call_count
@@ -132,6 +133,9 @@ class Maintenance(unittest.TestCase):
         failed = ("Error processing document: No document pages were indexed", 5)
         self.assertEqual(index([0] * 5), failed)
         self.assertEqual(index([], exists=False), failed)
+        message, waits = index([3], text=" \n")
+        self.assertIn("no readable text", message)
+        self.assertEqual(waits, 0)
 
     def test_source_change_and_failure(self):
         path = ROOT / "rag_tutorials/corrective_rag/corrective_rag.py"

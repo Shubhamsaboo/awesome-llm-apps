@@ -10,6 +10,7 @@ from agno.vectordb.qdrant import Qdrant
 from agno.tools.duckduckgo import DuckDuckGoTools
 from agno.models.openai import OpenAIResponses
 from agno.knowledge.embedder.openai import OpenAIEmbedder
+from pypdf import PdfReader
 import tempfile
 import os
 from typing import Optional
@@ -151,6 +152,9 @@ def process_document(uploaded_file, vector_db: Qdrant):
             temp_file_path = temp_file.name
         
         st.info("Loading and processing document...")
+        # A blank or scanned PDF still gets one empty row in Qdrant, so check for text first.
+        if not any(page.extract_text().strip() for page in PdfReader(temp_file_path).pages):
+            raise ValueError("This PDF has no readable text. Run OCR on scanned contracts first.")
         
         # Create a Knowledge base with the vector_db
         knowledge_base = Knowledge(
