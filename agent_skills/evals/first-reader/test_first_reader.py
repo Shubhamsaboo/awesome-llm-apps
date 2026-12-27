@@ -190,6 +190,117 @@ def main():
         n = int(out.split("CHUNK 1/")[1].split()[0])
         check("oversized paragraphs are split into beats", n >= 3, f"chunks={n}")
 
+        def passages(text):
+            draft, session = Path(td) / "draft.md", Path(td) / "session"
+            draft.write_text(text, encoding="utf-8")
+            run("feed.py", "start", draft, "--session", session)
+            return json.loads((session / "state.json").read_text())["chunks"]
+
+        prose = "We moved the job to a queue, and for a week it looked like it had worked. "
+        lines = [f"{i}. **Step {i}** Restart worker {i}, then wait until the dashboard is green again." for i in range(1, 25)]
+        got = passages("\n".join(lines))
+        check("a long list is cut between its items and keeps its lines",
+              len(got) >= 3 and "\n".join(got).split("\n") == lines, str(got)[:200])
+        rows = ["| run | loss |", "|---|---|"] + [f"| run {i} | 0.{i} |" for i in range(60)]
+        check("a long table is cut between its rows", "\n".join(passages("\n".join(rows))).split("\n") == rows)
+
+        code = [f"total_{i} = add(total_{i - 1}, {i})  # step {i} of the sum" if i % 5 else "" for i in range(1, 40)]
+        got = passages("```python\n" + "\n".join(code) + "\n```")
+        check("every part of a long code block is a code block",
+              len(got) >= 3 and all(c.startswith("```python\n") and c.endswith("\n```") for c in got), str(got)[:200])
+        check("a long code block keeps its lines",
+              [ln for c in got for ln in c.split("\n")[1:-1]] == code, str(got)[:200])
+        got = passages(prose * 5 + "\n\n```sh\nnpm ci\n\nnpm test\n```\n\nDone.")
+        check("a blank line does not cut a code block", any("```sh\nnpm ci\n\nnpm test\n```" in c for c in got), str(got)[-200:])
+
+        got = passages("\n\n".join(f"## Part {i}\n{prose * 6}" for i in range(8)))
+        check("a heading right above its text does not release the whole draft at once", len(got) == 8, f"chunks={len(got)}")
+        for before in ("", prose * 2 + "\n\n"):
+            got = passages(f"{before}## The outage\n\n{prose * 20}")
+            check("a heading stays with the long paragraph below it",
+                  sum(c.startswith("## The outage\n\nWe moved") for c in got) == 1 and not any(c.endswith("outage") for c in got),
+                  str([c[:40] for c in got]))
+
+        zh = "我们把任务移到了队列里，一周之内看起来一切正常。后来夜里两点，报警响了，所有人都醒了！"
+        for name, text in (("paragraphs", "\n\n".join([zh * 3] * 12)), ("one paragraph", zh * 36)):
+            got = passages(text)
+            check(f"a Chinese draft is released in passages, too ({name})",
+                  len(got) >= 6 and "".join("".join(got).split()) == zh * 36 and all(c[-1] in "。！" for c in got),
+                  str([len(c) for c in got]))
+
+        # Markdown fence pairing, indentation, tilde fences, and NUL safety
+        inline_ticks = f"```inline``` starts this line.\n\n{prose * 6}\n\n{prose * 6}"
+        got = passages(inline_ticks)
+        check("backticks in a backtick info string do not open a fence",
+              len(got) >= 2 and got[0].startswith("```inline``` starts this line."), str([c[:40] for c in got]))
+
+        nested_fence = "````markdown\nExample:\n```python\nx = 1\n\ny = 2\n```\n````\n\nDone."
+        got = passages(nested_fence)
+        check("a shorter inner fence does not close a longer outer fence",
+              any("```python\nx = 1\n\ny = 2\n```\n````" in c for c in got), str(got))
+
+        longer_closer_code = [f"step_{i} = run_task({i}, retries=3)  # verify step {i} output" for i in range(1, 35)]
+        got = passages("```python\n" + "\n".join(longer_closer_code) + "\n````")
+        check("a closer at least as long as the opener closes and splits cleanly",
+              len(got) >= 2 and all(c.startswith("```python\n") and c.endswith("\n````") for c in got),
+              str([c[:30] for c in got]))
+
+        indented_tilde = [f"  line_{i} = compute_value({i}, mode='fast')  # note ``` not a closer" for i in range(1, 35)]
+        got = passages("  ~~~python\n" + "\n".join(indented_tilde) + "\n  ~~~~")
+        check("indented tilde fences preserve indentation and marker across split chunks",
+              len(got) >= 2
+              and all(c.startswith("  ~~~python\n") and c.endswith("\n  ~~~~") for c in got)
+              and [ln for c in got for ln in c.split("\n")[1:-1]] == indented_tilde,
+              str([c[:40] for c in got]))
+
+        nul_draft = f"Header with\0nul byte.\n\n{prose * 6}\n\n{prose * 6}"
+        got = passages(nul_draft)
+        check("literal NUL bytes are preserved, not turned into newlines",
+              any("with\0nul" in c for c in got), str(got[:1]))
+
+        # Oversized single code line and heading runs within passage limits
+        long_code_line = "SELECT " + ", ".join(f"col_{i} AS alias_{i}" for i in range(120)) + " FROM events;"
+        got = passages(f"```sql\n{long_code_line}\n```")
+        check("an oversized single code line is split into fenced passages within limits",
+              len(got) >= 3
+              and all(c.startswith("```sql\n") and c.endswith("\n```") for c in got)
+              and all(len(c.split()) <= 200 for c in got),
+              str([(len(c.split()), c[:25], c[-10:]) for c in got]))
+
+        heading_run = "\n\n".join(
+            f"## Section {i}: how the queue outage unfolded across cluster node {i}"
+            for i in range(1, 35)
+        )
+        got = passages(heading_run)
+        check("a long heading run stays within passage limits",
+              len(got) >= 3 and all(len(c.split()) <= 200 for c in got),
+              str([len(c.split()) for c in got]))
+
+        oversized_heading = "# " + " ".join(f"headingword{i}" for i in range(260))
+        got = passages(oversized_heading)
+        check("an oversized single heading is split within passage limits",
+              len(got) >= 2 and all(len(c.split()) <= 200 for c in got),
+              str([len(c.split()) for c in got]))
+
+        # Nested list indentation and table rows with punctuation
+        nested_list = []
+        for i in range(1, 16):
+            nested_list.append(f"- Top item {i}: check queue depth before restarting workers.")
+            nested_list.append(f"  - Child {i}a: confirm alert {i} cleared cleanly.")
+            nested_list.append(f"    1. Substep {i}a-1: inspect log shard {i} for timeouts.")
+        got = passages("\n".join(nested_list))
+        check("a long nested list preserves indentation across chunk cuts",
+              len(got) >= 3 and "\n".join(got).split("\n") == nested_list,
+              str([c[:60] for c in got]))
+
+        punct_rows = ["| run | notes |", "|---|---|"] + [
+            f"| run {i} | Loss dropped. Retried? Yes! |" for i in range(45)
+        ]
+        got = passages("\n".join(punct_rows))
+        check("a long table with sentence punctuation in cells cuts only between rows",
+              len(got) >= 3 and "\n".join(got).split("\n") == punct_rows,
+              str([c[:60] for c in got]))
+
     # --- room.py: the Reading Room builds from raw sessions ----------------
     with tempfile.TemporaryDirectory() as td:
         run_dir = Path(td)
