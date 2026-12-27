@@ -10,6 +10,7 @@ import asyncio
 import streamlit as st
 from dotenv import load_dotenv
 from agents import Agent, Runner
+from openai.types.responses import ResponseTextDeltaEvent
 
 # Load environment variables
 load_dotenv()
@@ -116,9 +117,10 @@ if prompt := st.chat_input("Ask your personal assistant anything..."):
                 
                 async def stream_response():
                     full_response = ""
-                    async for event in Runner.run_streamed(agent, prompt):
-                        if hasattr(event, 'content') and event.content:
-                            full_response += event.content
+                    result = Runner.run_streamed(agent, prompt)
+                    async for event in result.stream_events():
+                        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                            full_response += event.data.delta
                             response_placeholder.markdown(full_response + "▌")
                     
                     response_placeholder.markdown(full_response)
