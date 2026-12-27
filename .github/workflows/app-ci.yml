@@ -72,7 +72,7 @@ jobs:
             cache_file: rag_tutorials/corrective_rag/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: python -m unittest test_web_fallback
+            command: python -m unittest test_web_fallback test_credential_changes
 
           - name: rag-tutorials-rag-database-routing
             working_dir: rag_tutorials/rag_database_routing

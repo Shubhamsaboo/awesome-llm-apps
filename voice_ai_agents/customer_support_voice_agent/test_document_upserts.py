@@ -113,6 +113,134 @@ class SetupTests(unittest.TestCase):
                 store.assert_not_called()
 
 
+class ConnectionChangeTests(unittest.TestCase):
+    """Reruns of the sidebar against one session, as Streamlit performs them."""
+
+    def setUp(self):
+        class State(dict):
+            __getattr__, __setattr__ = dict.__getitem__, dict.__setitem__
+
+        self.state = State(
+            qdrant_url="https://cluster-1.example", qdrant_api_key="qdrant-key-1",
+            firecrawl_api_key="f", openai_api_key="openai-key-1",
+            doc_url="https://docs.test", selected_voice="coral", setup_complete=False,
+            client=None, embedding_model=None)
+        self.clients = []
+
+    def connect(self, url, key, collection):
+        client = SimpleNamespace(url=url, api_key=key, collection=collection)
+        self.clients.append(client)
+        return client, MagicMock()
+
+    def rerun(self, initialize=False, **typed):
+        """One script run: the text inputs return what the user has typed."""
+        self.state.update(typed)
+        st = MagicMock()
+        st.session_state = self.state
+        st.text_input.side_effect = lambda label, value="", **kwargs: value
+        st.selectbox.return_value = "coral"
+        st.button.return_value = initialize
+        with patch.object(app, "st", st), \
+             patch.object(app, "setup_qdrant_collection", side_effect=self.connect), \
+             patch.object(app, "crawl_documentation",
+                          return_value=[page("https://docs.test/a", "Useful")]), \
+             patch.object(app, "store_embeddings"):
+            app.sidebar_config()
+        return self.state
+
+    def initialized(self):
+        state = self.rerun(initialize=True)
+        self.assertTrue(state.setup_complete)
+        state.saved_answer = (("q", "coral", state.collection), {"status": "success"})
+        return state.client
+
+    def assert_forgotten(self):
+        self.assertFalse(self.state.setup_complete)
+        self.assertIsNone(self.state.client)
+        self.assertIsNone(self.state.embedding_model)
+        for key in ("collection", "indexed_url", "indexed_connection", "saved_answer"):
+            self.assertNotIn(key, self.state)
+
+    def test_unchanged_settings_keep_the_client_across_reruns(self):
+        client = self.initialized()
+        for _ in range(3):
+            self.assertIs(self.rerun().client, client)
+        self.assertTrue(self.state.setup_complete)
+        self.assertIn("saved_answer", self.state)
+        self.assertEqual(len(self.clients), 1)
+
+    def test_changed_qdrant_key_drops_the_authenticated_client(self):
+        self.initialized()
+        self.rerun(qdrant_api_key="qdrant-key-2")
+        self.assert_forgotten()
+
+    def test_changed_qdrant_url_drops_the_authenticated_client(self):
+        self.initialized()
+        self.rerun(qdrant_url="https://cluster-2.example")
+        self.assert_forgotten()
+
+    def test_cleared_key_drops_the_authenticated_client(self):
+        self.initialized()
+        self.rerun(qdrant_api_key="")
+        self.assert_forgotten()
+
+    def test_restoring_the_old_key_does_not_revive_the_dropped_client(self):
+        self.initialized()
+        self.rerun(qdrant_api_key="qdrant-key-2")
+        self.rerun(qdrant_api_key="qdrant-key-1")
+        self.assert_forgotten()
+
+    def test_moving_text_between_url_and_key_counts_as_a_change(self):
+        self.rerun(qdrant_url="ab", qdrant_api_key="c")
+        self.initialized()
+        self.rerun(qdrant_url="a", qdrant_api_key="bc")
+        self.assert_forgotten()
+
+    def test_reinitializing_after_a_change_uses_the_new_credentials(self):
+        first = self.initialized()
+        self.rerun(qdrant_api_key="qdrant-key-2")
+        second = self.rerun(initialize=True).client
+        self.assertTrue(self.state.setup_complete)
+        self.assertIsNot(second, first)
+        self.assertEqual((second.url, second.api_key),
+                         ("https://cluster-1.example", "qdrant-key-2"))
+        self.assertEqual(self.state.collection, second.collection)
+        self.assertNotEqual(second.collection, first.collection)
+        self.assertNotIn("saved_answer", self.state)
+        self.assertIs(self.rerun().client, second)
+
+    def test_changing_and_initializing_in_one_rerun_uses_the_new_credentials(self):
+        self.initialized()
+        client = self.rerun(initialize=True, qdrant_api_key="qdrant-key-2").client
+        self.assertEqual(client.api_key, "qdrant-key-2")
+        self.assertTrue(self.state.setup_complete)
+        self.assertIs(self.rerun().client, client)
+
+    def test_other_keys_do_not_drop_the_client(self):
+        client = self.initialized()
+        state = self.rerun(openai_api_key="openai-key-2", firecrawl_api_key="f2")
+        self.assertIs(state.client, client)
+        self.assertTrue(state.setup_complete)
+
+    def test_changed_documentation_url_still_requires_a_new_setup(self):
+        client = self.initialized()
+        state = self.rerun(doc_url="https://other.test")
+        self.assertFalse(state.setup_complete)
+        self.assertIs(state.client, client)
+
+    def test_typing_before_the_first_setup_changes_nothing(self):
+        state = self.rerun(qdrant_api_key="draft")
+        self.assertFalse(state.setup_complete)
+        self.assertNotIn("indexed_connection", state)
+
+    def test_session_state_does_not_gain_a_copy_of_the_key(self):
+        self.initialized()
+        self.assertRegex(self.state.indexed_connection, "^[0-9a-f]{64}$")
+        copies = [key for key, value in self.state.items()
+                  if value == "qdrant-key-1" and key != "qdrant_api_key"]
+        self.assertEqual(copies, [])
+
+
 class SessionKeyTests(unittest.TestCase):
     def test_each_run_uses_its_own_key(self):
         seen = []

@@ -1,5 +1,6 @@
 from typing import List, Dict, Optional
 from pathlib import Path
+import hashlib
 import os
 from firecrawl import FirecrawlApp
 from qdrant_client import QdrantClient
@@ -81,8 +82,14 @@ def sidebar_config():
             help="Choose the voice for the audio response"
         )
         
+        connection = connection_fingerprint(
+            st.session_state.qdrant_url, st.session_state.qdrant_api_key
+        )
         if st.session_state.get("indexed_url") != st.session_state.doc_url:
             st.session_state.setup_complete = False
+        if st.session_state.get("indexed_connection") not in (None, connection):
+            # The saved client is signed in with the previous Qdrant settings.
+            forget_indexed_documents()
         if st.button("Initialize System", type="primary"):
             st.session_state.setup_complete = False
             st.session_state.pop("saved_answer", None)
@@ -128,6 +135,7 @@ def sidebar_config():
                         
                         st.session_state.collection = collection
                         st.session_state.indexed_url = st.session_state.doc_url
+                        st.session_state.indexed_connection = connection
                         st.session_state.setup_complete = True
                         st.success("✅ System initialized successfully!")
                         
@@ -135,6 +143,24 @@ def sidebar_config():
                         st.error(f"Error during setup: {str(e)}")
             else:
                 st.error("Please fill in all the required fields!")
+
+def connection_fingerprint(*values: str) -> str:
+    """Identify connection settings for change detection without copying the secrets."""
+    digest = hashlib.sha256()
+    for value in values:
+        encoded = (value or "").encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big") + encoded)
+    return digest.hexdigest()
+
+
+def forget_indexed_documents():
+    """Drop everything that depends on the Qdrant client of a previous connection."""
+    st.session_state.setup_complete = False
+    st.session_state.client = None
+    st.session_state.embedding_model = None
+    for key in ("collection", "indexed_url", "indexed_connection", "saved_answer"):
+        st.session_state.pop(key, None)
+
 
 def setup_qdrant_collection(qdrant_url: str, qdrant_api_key: str, collection_name: str = "docs_embeddings"):
     client = QdrantClient(url=qdrant_url, api_key=qdrant_api_key)

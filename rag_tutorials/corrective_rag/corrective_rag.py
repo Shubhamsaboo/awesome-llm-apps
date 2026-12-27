@@ -187,7 +187,26 @@ import uuid
 url = st.text_input("Enter document URL:", value=st.session_state.doc_url) if input_option == "URL" else None
 uploaded_file = None if input_option == "URL" else st.file_uploader("Upload a document", type=["pdf", "txt", "md"])
 source_key = url or (hashlib.sha256(uploaded_file.getvalue()).hexdigest() if uploaded_file else None)
-identity = (st.session_state.qdrant_url, input_option, source_key)
+
+
+def credential_fingerprint(*values) -> str:
+    """Identify credentials for change detection without keeping a second copy of them."""
+    digest = hashlib.sha256()
+    for value in values:
+        encoded = (value or "").encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big") + encoded)
+    return digest.hexdigest()
+
+
+# The retriever holds an authenticated Qdrant client and OpenAI embeddings, so it
+# is only reused while the source, the Qdrant connection and both credentials are
+# the ones it was built with.
+identity = (
+    st.session_state.qdrant_url,
+    input_option,
+    source_key,
+    credential_fingerprint(st.session_state.qdrant_api_key, st.session_state.openai_api_key),
+)
 if st.session_state.get("ingested_source") and st.session_state.get("ingested_source") != identity:
     st.session_state.retriever = None
     st.session_state.ingested_source = None

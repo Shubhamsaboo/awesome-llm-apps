@@ -144,7 +144,7 @@ class Maintenance(unittest.TestCase):
         class State(dict):
             __setattr__ = dict.__setitem__
             __getattr__ = dict.__getitem__
-        state = State(qdrant_url="offline", doc_url="", qdrant_api_key="")
+        state = State(qdrant_url="offline", doc_url="", qdrant_api_key="", openai_api_key="")
         st = Obj(session_state=state, text_input=Mock(return_value="first"),
                  error=Mock(), stop=Mock(side_effect=Rejected))
         load = Mock(return_value=["one"])
@@ -165,6 +165,14 @@ class Maintenance(unittest.TestCase):
         first, second = client.create_collection.call_args_list
         self.assertNotEqual(first.kwargs["collection_name"], second.kwargs["collection_name"])
         client.delete_collection.assert_not_called()
+        # A changed credential must not keep answering through the old client.
+        for field in ("qdrant_api_key", "openai_api_key"):
+            exec(section, ns)
+            calls = client.create_collection.call_count
+            state[field] = "rotated"
+            exec(section, ns)
+            self.assertEqual(client.create_collection.call_count, calls + 1, field)
+        self.assertEqual(ns["QdrantClient"].call_args.kwargs["api_key"], "rotated")
 
     def test_optimizer(self):
         async def exercise():
