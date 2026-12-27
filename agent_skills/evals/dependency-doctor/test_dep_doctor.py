@@ -150,6 +150,94 @@ def check_pyproject(root):
     )
 
 
+def check_poetry_tables(root):
+    manifest = root / "pyproject.toml"
+    manifest.write_text(
+        "[tool.poetry.dependencies]\n"
+        'python = ">=3.6,<4.0"\n'
+        'path-dep = {path = "../path-dep", develop = true}\n'
+        'git-dep = {git = "https://example.com/git-dep.git", rev = "4f2c1ab"}\n'
+        'url-dep = {url = "https://example.com/url_dep-1.0-py3-none-any.whl"}\n'
+        'dataclasses = {version = "^0.8", python = "<3.7"}\n'
+        'typing = {version = "^3.7", markers = "python_version < \'3.5\'"}\n'
+        'enum34 = {version = "^1.1", python = "~3.3"}\n'
+        "split-pin = [\n"
+        '  {version = "1.19.5", python = "<3.8"},\n'
+        '  {version = "1.26.4", python = "^3.8"},\n'
+        "]\n"
+        'futures = {version = "^3.4", python = ">=3.6"}\n'
+        'extras-only = {extras = ["cli"]}\n'
+        "same-python = [\n"
+        '  {version = "1.0.0", python = "^3.8"},\n'
+        '  {version = "2.0.0", python = ">=3.8"},\n'
+        "]\n"
+        "platform-split = [\n"
+        '  {version = "1.0", platform = "linux"},\n'
+        '  {version = "2.0", platform = "darwin"},\n'
+        "]\n"
+        "same-platform = [\n"
+        '  {version = "1.0", platform = "linux"},\n'
+        '  {version = "2.0", platform = "linux"},\n'
+        "]\n"
+        "numeric-files = [\n"
+        '  {file = "1.0.whl", platform = "linux"},\n'
+        '  {file = "2.0.whl", platform = "darwin"},\n'
+        "]\n"
+        'numeric-file-single = {file = "1.0.whl"}\n'
+        "wildcard-split = [\n"
+        '  {version = "1.0", python = "2.*"},\n'
+        '  {version = "2.0", python = "3.*"},\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for package in (
+        "path-dep", "git-dep", "url-dep", "dataclasses", "typing", "enum34", "split-pin",
+        "platform-split", "numeric-files", "numeric-file-single", "wildcard-split",
+    ):
+        check(
+            "Poetry table for %s has no finding" % package,
+            not any(item["package"] == package for item in report["findings"]),
+            str(report["findings"]),
+        )
+    check("Poetry backport active on this Python is still reported",
+          finding(report, "abandoned-backport", "futures") is not None)
+    check("Poetry table without version or source is still unpinned",
+          finding(report, "unpinned", "extras-only") is not None)
+    check("Poetry pins that overlap on the same Python still conflict",
+          finding(report, "conflicting-constraints", "same-python") is not None)
+    check("Poetry same-platform incompatible pins still conflict",
+          finding(report, "conflicting-constraints", "same-platform") is not None)
+    # Verify union || with comma intersection keeps active backports, while 2.*, <3, and or-markers+python filter inactive ones
+    edge_dir = root / "poetry-edges"
+    edge_dir.mkdir(exist_ok=True)
+    edge_manifest = edge_dir / "pyproject.toml"
+    edge_manifest.write_text(
+        "[tool.poetry.dependencies]\n"
+        'python = ">=3.6,<4.0"\n'
+        'futures = {version = "^3.4", python = ">=3.9 || >=3.6,<3.7"}\n'
+        'dataclasses = {version = "^0.8", python = "2.*"}\n'
+        'typing = {version = "^3.7", python = "<3"}\n'
+        'enum34 = {version = "^1.1", python = "<3.7", markers = "sys_platform == \'linux\' or sys_platform == \'darwin\'"}\n'
+        "wheel-pair = [\n"
+        '  {file = "1.0.whl"},\n'
+        '  {file = "2.0.whl"},\n'
+        "]\n",
+        encoding="utf-8",
+    )
+    edge_report = run_json(edge_manifest)
+    check("Poetry || union with comma intersection keeps active backport",
+          finding(edge_report, "abandoned-backport", "futures") is not None, str(edge_report["findings"]))
+    check("Poetry wildcard 2.* python constraint filters inactive backport",
+          finding(edge_report, "abandoned-backport", "dataclasses") is None, str(edge_report["findings"]))
+    check("Poetry major-only <3 python constraint filters inactive backport",
+          finding(edge_report, "abandoned-backport", "typing") is None, str(edge_report["findings"]))
+    check("Poetry or-markers do not bypass python <3.7 restriction",
+          finding(edge_report, "abandoned-backport", "enum34") is None, str(edge_report["findings"]))
+    check("Poetry numeric file sources do not trigger exact-pin conflicting-constraints",
+          finding(edge_report, "conflicting-constraints", "wheel-pair") is None, str(edge_report["findings"]))
+
+
 def check_version_marker(root):
     manifest = root / "guarded-requirements.txt"
     manifest.write_text(
@@ -299,6 +387,7 @@ def main():
         root = Path(temp_dir)
         check_requirements(root)
         check_pyproject(root)
+        check_poetry_tables(root)
         check_version_marker(root)
         check_platform_markers(root)
         check_url_requirements(root)
