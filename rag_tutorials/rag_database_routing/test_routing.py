@@ -64,13 +64,14 @@ def test_router_error_status_raises_instead_of_web_fallback():
         app.route_query("Internal question")
 
 
-def test_router_unexpected_output_raises_instead_of_web_fallback():
+@pytest.mark.parametrize("bad_reply", [None, "```", 'n"one', '""', "unexpected text"])
+def test_router_unexpected_output_raises_instead_of_web_fallback(bad_reply):
     state = SimpleNamespace(openai_api_key="offline", databases={})
-    bad_run = SimpleNamespace(status=RunStatus.completed, content="unexpected text")
+    bad_run = SimpleNamespace(status=RunStatus.completed, content=bad_reply)
     with (
         patch.object(app.st, "session_state", state),
         patch.object(app.Agent, "run", return_value=bad_run),
-        pytest.raises(RuntimeError, match="unexpected routing decision"),
+        pytest.raises(RuntimeError, match="Routing failed"),
     ):
         app.route_query("Internal question")
 

@@ -215,20 +215,28 @@ def route_query(question: str) -> Optional[DatabaseType]:
             )
             raise RuntimeError(f"Routing failed: {detail or run_status}")
 
-        db_type = (
-            (response.content or "")
-            .strip()
-            .lower()
-            .translate(str.maketrans("", "", "`'\""))
-        )
-        if db_type in COLLECTIONS:
-            st.success(f"Using LLM routing decision: {db_type}")
-            return db_type
-        if db_type in ("", "none"):
+        raw_content = getattr(response, "content", None)
+        if not isinstance(raw_content, str):
+            raise RuntimeError("Routing failed: router returned no text content.")
+
+        stripped = raw_content.strip()
+        if stripped == "":
             st.warning("No suitable database found, will use web search fallback")
             return None
 
-        raise RuntimeError(f"Routing failed: unexpected routing decision {db_type!r}")
+        cleaned = stripped
+        if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"', "`"):
+            cleaned = cleaned[1:-1].strip()
+        db_type = cleaned.lower()
+
+        if db_type in COLLECTIONS:
+            st.success(f"Using LLM routing decision: {db_type}")
+            return db_type
+        if db_type == "none":
+            st.warning("No suitable database found, will use web search fallback")
+            return None
+
+        raise RuntimeError(f"Routing failed: unexpected routing decision {raw_content!r}")
     except RuntimeError:
         raise
     except Exception as e:
