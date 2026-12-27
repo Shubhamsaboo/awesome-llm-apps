@@ -95,7 +95,7 @@ def _validate_fetch_url(url: str) -> None:
 
     for item in address_info:
         address = ipaddress.ip_address(item[4][0])
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved:
+        if not address.is_global or address.is_multicast or address.is_reserved:
             raise ValueError("Private and localhost URLs are disabled for URL ingestion.")
 
 
@@ -172,10 +172,16 @@ async def add_text_source(req: TextSourceRequest):
 async def add_url_source(req: UrlSourceRequest):
     try:
         url = str(req.url)
-        await run_in_threadpool(_validate_fetch_url, url)
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            response = await client.get(url)
-            response.raise_for_status()
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
+            for _ in range(6):
+                await run_in_threadpool(_validate_fetch_url, url)
+                response = await client.get(url)
+                if response.next_request is None:
+                    response.raise_for_status()
+                    break
+                url = str(response.next_request.url)
+            else:
+                raise ValueError("Too many redirects")
         text = _extract_text_from_html(response.text)
         title = req.title or url.replace("https://", "").replace("http://", "")[:80]
         source = await run_in_threadpool(RAG_STORE.add_text_source, title, text[:12000], "url")

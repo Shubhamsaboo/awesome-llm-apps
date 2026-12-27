@@ -93,8 +93,12 @@ app = FastAPI(title="Skill Optimizer API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[
+        url.strip() for url in os.getenv(
+            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",") if url.strip()
+    ],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -344,7 +348,7 @@ async def stream_progress(session_id: str):
         except asyncio.CancelledError:
             pass
         finally:
-            if "event_queue" in session:
+            if session.get("event_queue") is queue:
                 del session["event_queue"]
 
     return StreamingResponse(
@@ -366,7 +370,7 @@ async def start_optimization(session_id: str, request: StartRequest):
         validate_evals(session["evals"])
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if session.get("status") == "running":
+    if session.get("status") == "running" or (session.get("worker") and not session["worker"].done()):
         raise HTTPException(status_code=400, detail="Optimization already running")
     # Refuse a bad model name before the session is marked running.
     model = resolve_model(request.model)
@@ -380,7 +384,6 @@ async def start_optimization(session_id: str, request: StartRequest):
 
     async def run_optimization():
         logger.info(f"Starting optimization for session {session_id} on {model}")
-        optimizer = SkillOptimizer(api_key=gemini_key, model=model)
 
         def _build_final_result(data: dict) -> dict:
             ml = data.get("mutation_log", [])
@@ -461,6 +464,7 @@ async def start_optimization(session_id: str, request: StartRequest):
                     await session["event_queue"].put(None)
 
         try:
+            optimizer = SkillOptimizer(api_key=gemini_key, model=model)
             result = await optimizer.optimize(
                 skill_files=session["skill_files"],
                 scenarios=session["scenarios"],
@@ -484,7 +488,9 @@ async def start_optimization(session_id: str, request: StartRequest):
                 await session["event_queue"].put({"type": "error", "data": {"message": str(e)}})
                 await session["event_queue"].put(None)
 
-    asyncio.create_task(run_optimization())
+    session.pop("error", None)
+    session.pop("final_result", None)
+    session["worker"] = asyncio.create_task(run_optimization())
     return {"status": "started", "model": model}
 
 
@@ -494,7 +500,17 @@ async def stop_optimization(session_id: str):
     if session_id not in sessions:
         raise HTTPException(status_code=404, detail="Session not found")
     session = sessions[session_id]
+    worker = session.get("worker")
+    if worker is None or worker.done():
+        return {"status": session.get("status")}
     session["stop_requested"] = True
+    worker.cancel()
+    try:
+        await worker
+    except asyncio.CancelledError:
+        pass
+    if session.get("worker") is not worker:
+        return {"status": session["status"]}
     session["status"] = "stopped"
     if "event_queue" in session:
         await session["event_queue"].put(None)
@@ -546,7 +562,7 @@ async def list_examples():
             skill_dir = os.path.join(examples_dir, name)
             skill_md_path = os.path.join(skill_dir, "SKILL.md")
             if os.path.isdir(skill_dir) and os.path.exists(skill_md_path):
-                with open(skill_md_path, "r") as f:
+                with open(skill_md_path, "r", encoding="utf-8") as f:
                     content = f.read()
                 metadata = parse_skill_frontmatter(content)
                 examples.append({"name": metadata.get("name", name), "description": metadata.get("description", ""), "path": name})
@@ -572,7 +588,7 @@ async def load_example(example_name: str):
                 continue
             full_path = os.path.join(root, fname)
             rel_path = os.path.relpath(full_path, skill_dir)
-            with open(full_path, "r") as f:
+            with open(full_path, "r", encoding="utf-8") as f:
                 skill_files[rel_path] = f.read()
             file_list.append(rel_path)
     return create_session_from_files(skill_files, file_list)
@@ -602,4 +618,4 @@ async def health_check():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8891)
+    uvicorn.run(app, host=os.getenv("SERVER_HOST", "127.0.0.1"), port=8891)

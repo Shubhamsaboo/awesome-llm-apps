@@ -32,7 +32,11 @@ app = FastAPI()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        url.strip() for url in os.getenv(
+            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",") if url.strip()
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -55,4 +59,4 @@ add_langgraph_fastapi_endpoint(
 
 if __name__ == "__main__":
     port = int(os.getenv("AGENT_PORT", "8123"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host=os.getenv("SERVER_HOST", "127.0.0.1"), port=port)

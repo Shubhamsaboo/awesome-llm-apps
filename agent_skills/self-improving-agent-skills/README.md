@@ -270,3 +270,5 @@ Both servers support hot reload. Edit code and see changes immediately.
 This tool applies Andrej Karpathy's autoresearch methodology (using LLMs to iteratively improve their own prompts) to agent skills. The key insight: rather than manually tweaking prompts, define success criteria and let the AI optimize itself — now powered by a team of specialized ADK agents.
 
 Original concept: [https://github.com/karpathy/autoresearch](https://github.com/karpathy/autoresearch)
+
+The API defaults to loopback and permits the local frontend on port 3000. Configure SERVER_HOST and ALLOWED_ORIGINS explicitly for private deployments. Stop cancels the local optimization task. A request that already reached a model provider can still incur charges.

@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+import re
 from pathlib import Path
 from PIL import Image
 
@@ -289,17 +290,21 @@ class VideoStore:
 
     def delete_video(self, video_id: str) -> bool:
         """Delete all frames for a video."""
-        try:
-            all_data = self.collection.get(where={"video_id": video_id})
-            if not all_data["ids"]:
-                return False
-            self.collection.delete(ids=all_data["ids"])
-            frame_dir = self.frames_dir / video_id
-            if frame_dir.is_dir():
-                shutil.rmtree(frame_dir)
-            return True
-        except Exception:
+        if not re.fullmatch("[0-9a-f]{8}", video_id):
             return False
+        rows = self.collection.get(where={"video_id": video_id})
+        if not rows["ids"]:
+            return False
+        frames = self.frames_dir / video_id
+        if frames.is_dir() and not frames.is_symlink():
+            shutil.rmtree(frames)
+        for meta in rows["metadatas"]:
+            name = meta.get("video_storage_name", "")
+            if re.fullmatch(r"video-[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+", name):
+                (Path("uploads") / name).unlink(missing_ok=True)
+        # Keep the index available for retry if disk cleanup failed.
+        self.collection.delete(ids=rows["ids"])
+        return True
 
     @staticmethod
     def _format_time(seconds: float) -> str:

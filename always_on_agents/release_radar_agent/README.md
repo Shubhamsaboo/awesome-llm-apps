@@ -161,3 +161,7 @@ python3 -m pytest always_on_agents/release_radar_agent/tests/unit -q
 The tests use deterministic sample releases and patch network access when checking delivery safety.
 
 This app is licensed under Apache-2.0 through the repository's root license.
+
+## Scheduler authorization
+
+Only offline previews are public. Set `RELEASE_RADAR_TRIGGER_SECRET` and send its value in `X-Trigger-Key` over HTTPS for live reads or deliveries. For push subscriptions use an authenticated gateway that injects the header after validating the caller. Do not put the key in the request body or URL.

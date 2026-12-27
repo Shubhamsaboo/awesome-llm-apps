@@ -205,3 +205,7 @@ For Pub/Sub push, send the same JSON payload as base64-encoded message data.
   ]
 }
 ```
+
+## Scheduler authorization
+
+Only offline previews are public. Set `AGENTSCOUT_TRIGGER_SECRET` and send its value in `X-Trigger-Key` over HTTPS for live reads or deliveries. For push subscriptions use an authenticated gateway that injects the header after validating the caller. Do not put the key in the request body or URL.
