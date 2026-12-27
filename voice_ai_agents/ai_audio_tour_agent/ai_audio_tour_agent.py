@@ -34,6 +34,11 @@ def _slugify(value: str) -> str:
     return slug or "audio"
 
 
+def _show_script(slot, location: str, script: str) -> None:
+    with slot.expander(f"Tour Script — {location}", expanded=True):
+        st.write(script)
+
+
 st.set_page_config(
     page_title="AI Audio Tour Agent",
     page_icon="🎧",
@@ -91,7 +96,14 @@ with col2:
         options=list(VOICE_STYLES),
     )
 
-if st.button("Generate Tour", type="primary"):
+tour = st.session_state.setdefault("tour", {})
+generate = st.button("Generate Tour", type="primary")
+# Clear the old player and download before a new narration starts.
+script_slot = st.empty()
+audio_slot = st.empty()
+if generate:
+    # A failed attempt must never pair a new script with the previous recording.
+    tour.clear()
     if not api_key:
         st.error("Enter a Gemini API key in the sidebar or set GEMINI_API_KEY.")
     elif not location.strip():
@@ -111,24 +123,28 @@ if st.button("Generate Tour", type="primary"):
                     )
                 )
 
-            with st.expander("Tour Script", expanded=True):
-                st.write(script)
+            tour.update(location=location.strip(), script=script)
+            _show_script(script_slot, tour["location"], script)
 
             with st.spinner("Generating audio narration with Gemini TTS..."):
-                audio_bytes = synthesize_speech(
+                tour["audio"] = synthesize_speech(
                     script=script,
                     api_key=api_key,
                     voice_style=voice_style,
                     voice_name=voice_name,
                 )
-
-            st.subheader("Listen to Your Tour")
-            st.audio(audio_bytes, format="audio/wav")
-            st.download_button(
-                label="Download Audio Tour (.wav)",
-                data=audio_bytes,
-                file_name=f"{_slugify(location)}_tour.wav",
-                mime="audio/wav",
-            )
         except Exception as exc:
             st.error(f"Could not generate the audio tour: {exc}")
+elif tour:
+    _show_script(script_slot, tour["location"], tour["script"])
+
+if "audio" in tour:
+    with audio_slot.container():
+        st.subheader("Listen to Your Tour")
+        st.audio(tour["audio"], format="audio/wav")
+        st.download_button(
+            label="Download Audio Tour (.wav)",
+            data=tour["audio"],
+            file_name=f"{_slugify(tour['location'])}_tour.wav",
+            mime="audio/wav",
+        )
