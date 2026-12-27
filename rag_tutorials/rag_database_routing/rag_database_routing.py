@@ -146,8 +146,8 @@ def apply_credentials(openai_api_key: str, qdrant_url: str, qdrant_api_key: str)
     if st.session_state.get("active_destination") != destination:
         forget_connection()
         st.session_state.active_destination = destination
-        # New upload widgets: files chosen for the previous destination must not
-        # be indexed into this one.
+        # New upload and question widgets: files chosen and questions asked for
+        # the previous destination must not be used with this one.
         st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
 
 
@@ -212,8 +212,8 @@ def add_session_documents(db_type: DatabaseType, documents: List[Document], ids:
             collection_name=name,
             vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
         )
-    db = _open_database(client, db_type)
     try:
+        db = _open_database(client, db_type)
         db.add_documents(documents, ids=ids)
     except Exception:
         if created:
@@ -237,7 +237,8 @@ def delete_session_documents() -> None:
     st.session_state.stored_uploads = {
         key for key in st.session_state.get("stored_uploads", set()) if key[0] != destination
     }
-    # A new namespace and new upload widgets, so nothing is re-added.
+    # A new namespace and new upload and question widgets, so nothing is
+    # re-added and the last question is not asked again.
     st.session_state.collection_namespaces[destination] = uuid.uuid4().hex
     st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
 
@@ -286,11 +287,23 @@ def create_routing_agent() -> Agent:
     )
 
 
+class NoDocumentsError(RuntimeError):
+    """The router chose a database this session has stored no documents in."""
+
+    def __init__(self, db_type: DatabaseType):
+        self.db_type = db_type
+        super().__init__(
+            f"This question belongs to {COLLECTIONS[db_type].name}, which has no documents "
+            "in this session. Upload documents to that database and ask again."
+        )
+
+
 def route_query(question: str) -> Optional[DatabaseType]:
     """Route a question via vector similarity first, then LLM routing.
 
     Returns None only when the router determines no database matches.
-    Raises RuntimeError on database or model errors so failures do not leak to web search.
+    Raises RuntimeError on database or model errors, and NoDocumentsError when
+    the router picks a database without documents, so neither reaches web search.
     """
     try:
         best_score = -1.0
@@ -345,11 +358,8 @@ def route_query(question: str) -> Optional[DatabaseType]:
             if db_type in st.session_state.databases:
                 st.success(f"Using LLM routing decision: {db_type}")
                 return db_type
-            st.warning(
-                f"This session has no documents in {COLLECTIONS[db_type].name}, "
-                "will use web search fallback"
-            )
-            return None
+            # The question is about the user's own data, so it is not sent to web search.
+            raise NoDocumentsError(db_type)
         if db_type == "none":
             st.warning("No suitable database found, will use web search fallback")
             return None
@@ -558,12 +568,23 @@ def main():
                             st.success("Documents processed and added to the database!")
 
     st.header("Ask Questions")
-    question = st.text_input("Enter your question:")
+    # A question is processed only in the run where it is submitted, never in a
+    # rerun caused by another widget such as an upload or the delete button. The
+    # keys change with the Qdrant destination and after a delete, which empties
+    # the question box so an earlier question is not asked again by mistake.
+    generation = st.session_state.upload_generation
+    with st.form(f"question_form_{generation}"):
+        question = st.text_input("Enter your question:", key=f"question_{generation}")
+        submitted = st.form_submit_button("Ask")
+    question = (question or "").strip()
 
-    if question:
+    if submitted and question:
         with st.spinner("Finding answer..."):
             try:
                 collection_type = route_query(question)
+            except NoDocumentsError as error:
+                st.warning(str(error))
+                return
             except RuntimeError as error:
                 st.error(str(error))
                 return

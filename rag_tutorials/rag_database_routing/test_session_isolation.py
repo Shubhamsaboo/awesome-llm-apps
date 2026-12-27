@@ -49,7 +49,11 @@ class Session:
                       "qdrant_api_key": "qdrant"}
         self.files = {}          # uploader widget key -> files it holds
         self.uploader_keys = {}  # database -> widget key in the latest run
-        self.question = ""
+        self.questions = {}       # question widget key -> text it holds
+        self.question_key = None  # key of the question widget in the latest run
+        self.submitting = False   # whether the Ask button was pressed for this run
+        self.routed = []          # questions the LLM router received
+        self.web_questions = []   # questions that reached the web fallback
         self.delete_clicked = False
         self.answers = []
         self.llm_route = ""
@@ -70,10 +74,17 @@ class Session:
             patch.object(app, "process_document", lambda file: [
                 Document(page_content=line) for line in file.getvalue().decode().splitlines()
             ]),
-            patch.object(app, "create_routing_agent", lambda: SimpleNamespace(
-                run=lambda question: SimpleNamespace(content=self.llm_route))),
-            patch.object(app, "_handle_web_fallback", lambda question: ("WEB FALLBACK", [])),
+            patch.object(app, "create_routing_agent", lambda: SimpleNamespace(run=self.route)),
+            patch.object(app, "_handle_web_fallback", self.web_fallback),
         ]
+
+    def route(self, question):
+        self.routed.append(question)
+        return SimpleNamespace(content=self.llm_route)
+
+    def web_fallback(self, question):
+        self.web_questions.append(question)
+        return "WEB FALLBACK", []
 
     def streamlit(self):
         st = MagicMock()
@@ -83,8 +94,12 @@ class Session:
                   "Enter Qdrant API Key:": "qdrant_api_key"}
 
         def text_input(label, **kwargs):
-            # A text input shows what the user last typed into it.
-            return self.question if label == "Enter your question:" else self.typed[labels[label]]
+            # A text input shows what the user last typed into it. The question
+            # box keeps its text for as long as its key stays the same.
+            if label == "Enter your question:":
+                self.question_key = kwargs["key"]
+                return self.questions.get(self.question_key, "")
+            return self.typed[labels[label]]
 
         def file_uploader(label, *, key, **kwargs):
             # An upload widget keeps its files for as long as its key stays the same.
@@ -98,6 +113,8 @@ class Session:
         st.text_input.side_effect = text_input
         st.file_uploader.side_effect = file_uploader
         st.button.side_effect = lambda label, **kwargs: self.delete_clicked
+        # True only in the run started by pressing the form's button.
+        st.form_submit_button.side_effect = lambda label, **kwargs: self.submitting
         st.tabs.side_effect = lambda names: [MagicMock() for _ in names]
         st.stop.side_effect = stop
         st.write.side_effect = self.answers.append
@@ -121,6 +138,7 @@ class Session:
     def rerun(self):
         """One full Streamlit script run of the page."""
         self.uploader_keys, self.answers, self.stopped = {}, [], False
+        self.question_key = None
         try:
             self.run(app.main)
         except Stopped:
@@ -147,11 +165,26 @@ class Session:
         self.delete_clicked = True
         self.rerun()
 
+    def submit(self, question):
+        """Type a question and press Ask. The text stays in the box afterwards."""
+        if self.question_key is None:
+            self.rerun()
+        self.questions[self.question_key] = question
+        self.submitting = True
+        try:
+            return self.rerun()
+        finally:
+            self.submitting = False
+
     def ask(self, question):
-        self.question = question
-        answer = self.rerun()[-1]
-        self.question = ""
-        return answer
+        return self.submit(question)[-1]
+
+    def question_box(self):
+        """Text in the question box as of the latest run."""
+        return self.questions.get(self.question_key, "")
+
+    def warnings(self):
+        return [call.args[0] for call in self.ui.warning.call_args_list]
 
     def namespace(self):
         return self.run(app.session_namespace)
@@ -175,6 +208,19 @@ class Session:
             points, _ = cluster.scroll(name, limit=1000, with_payload=True)
             texts += [point.payload["page_content"] for point in points]
         return sorted(texts)
+
+
+def assert_asks_for_upload(test, session, question, database):
+    """The router chose a database without documents: no answer and no web search."""
+    asked_web = len(session.web_questions)
+    written = session.submit(question)
+    test.assertEqual(len(session.web_questions), asked_web)
+    test.assertNotIn("WEB FALLBACK", written)
+    test.assertFalse(any(str(line).startswith("### Answer") for line in written))
+    test.assertIn(
+        f"This question belongs to {app.COLLECTIONS[database].name}, which has no documents "
+        "in this session. Upload documents to that database and ask again.",
+        session.warnings())
 
 
 class SessionIsolationTests(unittest.TestCase):
@@ -226,10 +272,11 @@ class SessionIsolationTests(unittest.TestCase):
     def test_session_without_documents_cannot_reach_another_sessions_upload(self):
         question = "What does the widget cost?"
         self.alice.upload("products", question, "Alice confidential price list")
-        for route in ("", "products", "finance"):
+        self.assertEqual(self.bob.ask(question), "WEB FALLBACK")   # the router finds no match
+        for route in ("products", "finance"):
             with self.subTest(llm_route=route):
                 self.bob.llm_route = route
-                self.assertEqual(self.bob.ask(question), "WEB FALLBACK")
+                assert_asks_for_upload(self, self.bob, question, route)
         self.assertEqual(self.bob.stored(), [])
         self.assertEqual(self.bob.collections(), set())
 
@@ -255,16 +302,60 @@ class SessionIsolationTests(unittest.TestCase):
         self.alice.llm_route = "finance"
         self.assertIn("Revenue grew eleven percent", self.alice.ask("How did sales do?"))
         self.alice.llm_route = "support"
-        self.assertEqual(self.alice.ask("How did sales do?"), "WEB FALLBACK")
+        assert_asks_for_upload(self, self.alice, "How did sales do?", "support")
 
     def test_unusable_router_reply_shows_an_error_and_no_fallback_answer(self):
         self.alice.upload("finance", "Revenue grew eleven percent")
         self.alice.llm_route = "ask the web instead"
-        self.alice.question = "How did sales do?"
-        written = self.alice.rerun()
+        written = self.alice.submit("How did sales do?")
+        self.assertEqual(self.alice.web_questions, [])
         self.assertNotIn("WEB FALLBACK", written)
         self.assertFalse(any(str(line).startswith("### Answer") for line in written))
         self.assertTrue(any("Routing failed" in error for error in self.alice.errors()))
+
+    def test_deleting_documents_does_not_ask_the_previous_question_again(self):
+        question = "What is the confidential acquisition price?"
+        self.alice.upload("finance", "The confidential acquisition price is nine million")
+        self.alice.llm_route = "finance"
+        self.assertIn("nine million", self.alice.ask(question))
+        self.assertEqual(self.alice.question_box(), question)
+        routed = list(self.alice.routed)
+
+        self.alice.delete()   # a rerun with the question still on the page
+
+        self.assertEqual(self.alice.web_questions, [])
+        self.assertEqual(self.alice.routed, routed)
+        self.assertFalse(any(str(line).startswith("### Answer") for line in self.alice.answers))
+        self.assertEqual(self.alice.question_box(), "")
+        # Later reruns, with or without other widgets changing, do not ask it either.
+        self.alice.rerun()
+        self.alice.upload("products", "The widget weighs two kilograms")
+        self.assertEqual(self.alice.web_questions, [])
+        self.assertEqual(self.alice.routed, routed)
+
+    def test_asking_again_after_deleting_does_not_reach_web_search(self):
+        question = "What is the confidential acquisition price?"
+        self.alice.upload("finance", "The confidential acquisition price is nine million")
+        self.alice.llm_route = "finance"
+        self.alice.ask(question)
+        self.alice.delete()
+        assert_asks_for_upload(self, self.alice, question, "finance")
+        self.assertEqual(self.alice.web_questions, [])
+
+    def test_question_is_processed_only_in_the_run_that_submits_it(self):
+        self.alice.upload("finance", "Revenue grew eleven percent")
+        self.alice.rerun()
+        self.alice.questions[self.alice.question_key] = "Revenue grew eleven percent"
+        self.assertFalse(any(str(line).startswith("### Answer") for line in self.alice.rerun()))
+        self.assertIn("eleven percent", self.alice.ask("Revenue grew eleven percent"))
+        self.assertFalse(any(str(line).startswith("### Answer") for line in self.alice.rerun()))
+        self.assertEqual(self.alice.web_questions, [])
+
+    def test_blank_question_is_not_processed(self):
+        for blank in ("", "   "):
+            self.assertFalse(any(str(line).startswith("### Answer")
+                                 for line in self.alice.submit(blank)))
+        self.assertEqual((self.alice.routed, self.alice.web_questions), ([], []))
 
     def test_visiting_or_asking_creates_no_collections(self):
         self.alice.rerun()
@@ -356,9 +447,12 @@ class CredentialAndDestinationTests(unittest.TestCase):
 
     def test_question_is_not_answered_after_a_credential_is_cleared(self):
         self.alice.upload("products", "The widget weighs two kilograms")
+        self.alice.rerun()
+        self.alice.questions[self.alice.question_key] = "The widget weighs two kilograms"
         self.alice.typed["qdrant_api_key"] = ""
-        self.alice.question = "The widget weighs two kilograms"
+        self.alice.submitting = True
         self.assertEqual(self.alice.rerun(), [])
+        self.assertEqual((self.alice.routed, self.alice.web_questions), ([], []))
         self.assert_disconnected()
 
     def test_replaced_credentials_are_the_ones_used(self):
@@ -375,6 +469,29 @@ class CredentialAndDestinationTests(unittest.TestCase):
         self.assert_disconnected()
         self.assertIn("Failed to connect to Qdrant: cannot reach https://unknown.example",
                       self.alice.errors())
+
+    def test_switching_cluster_empties_the_question_box_and_asks_nothing(self):
+        question = "What is the confidential acquisition price?"
+        self.alice.upload("finance", "The confidential acquisition price is nine million")
+        self.alice.llm_route = "finance"
+        self.alice.ask(question)
+        routed = list(self.alice.routed)
+        for change in ({"qdrant_url": "https://second.example"}, {"qdrant_api_key": "rotated"},
+                       {"qdrant_url": "https://shared.example", "qdrant_api_key": "qdrant"}):
+            with self.subTest(change=change):
+                self.alice.type(**change)
+                self.assertFalse(self.alice.stopped)
+                self.assertEqual(self.alice.question_box(), "")
+                self.assertEqual(self.alice.web_questions, [])
+                self.assertEqual(self.alice.routed, routed)
+
+    def test_changing_only_the_openai_key_keeps_the_question_but_does_not_ask_it(self):
+        question = "Revenue grew eleven percent"
+        self.alice.upload("finance", question)
+        self.alice.ask(question)
+        written = self.alice.type(openai_api_key="rotated")
+        self.assertEqual(self.alice.question_box(), question)
+        self.assertFalse(any(str(line).startswith("### Answer") for line in written))
 
     def test_files_chosen_for_one_cluster_are_not_indexed_into_the_next(self):
         self.alice.upload("products", "Confidential price list")
@@ -453,7 +570,7 @@ class FailedIngestionTests(unittest.TestCase):
         self.assertEqual(self.alice.state.databases, {})
         self.alice.llm_route = "products"
         with self.failure:   # the widget still holds the file, so the upload is retried
-            self.assertEqual(self.alice.ask("The widget weighs two kilograms"), "WEB FALLBACK")
+            assert_asks_for_upload(self, self.alice, "The widget weighs two kilograms", "products")
         self.assertEqual(self.alice.all_collections(), set())
 
     def test_retry_after_a_failed_upload_stores_the_file_once(self):
@@ -480,7 +597,7 @@ class FailedIngestionTests(unittest.TestCase):
         with self.failure:
             self.alice.rerun()   # reconnects and finds the empty collection
             self.assertEqual(self.alice.state.databases, {})
-            self.assertEqual(self.alice.ask("The widget weighs two kilograms"), "WEB FALLBACK")
+            assert_asks_for_upload(self, self.alice, "The widget weighs two kilograms", "products")
         self.alice.rerun()
         self.assertEqual(self.alice.stored(), ["The widget weighs two kilograms"])
         self.assertIn("products", self.alice.state.databases)
@@ -533,6 +650,34 @@ class FailedIngestionTests(unittest.TestCase):
         self.assertEqual(self.alice.state.databases, {})
         self.alice.rerun()
         self.assertEqual(self.alice.stored(), sorted(lines))
+
+    def test_collection_is_removed_when_it_cannot_be_opened(self):
+        self.alice.choose_files("products", ["The widget weighs two kilograms"])
+        with patch.object(app, "_open_database", side_effect=RuntimeError("vector store rejected")):
+            self.alice.rerun()
+        self.assertEqual(self.alice.errors(), [
+            "Could not store the documents: vector store rejected. Upload them again to retry."])
+        self.assertEqual(self.alice.all_collections(), set())
+        self.assertEqual(self.alice.state.databases, {})
+        self.alice.rerun()   # the widget still holds the file
+        self.assertEqual(self.alice.stored(), ["The widget weighs two kilograms"])
+
+    def test_filled_collection_is_kept_when_it_cannot_be_opened(self):
+        self.alice.upload("products", "The widget weighs two kilograms")
+        self.alice.choose_files("products", ["The gadget weighs five kilograms"])
+        opened = app._open_database
+        calls = []
+
+        def fail_for_upload(client, db_type):
+            calls.append(db_type)
+            if len(calls) > 1:   # the first call reopens the collection on connect
+                raise RuntimeError("vector store rejected")
+            return opened(client, db_type)
+
+        with patch.object(app, "_open_database", fail_for_upload):
+            self.alice.rerun()
+        self.assertEqual(len(self.alice.errors()), 1)
+        self.assertEqual(self.alice.stored(), ["The widget weighs two kilograms"])
 
     def test_failure_in_one_database_does_not_block_the_others(self):
         self.alice.choose_files("products", ["The widget weighs two kilograms"])

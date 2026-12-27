@@ -44,24 +44,37 @@ def test_route_query(score, reply, expected):
         run.assert_called_once_with("Can you help?")
 
 
-def test_router_choice_without_session_documents_is_a_no_match():
-    """A valid database name is only a route once this session stored documents there."""
+@pytest.mark.parametrize("reply", ["finance", " Support ", "'finance'"])
+def test_router_choice_without_session_documents_stops_instead_of_web_fallback(reply):
+    """A valid database without documents in this session is not a no-match."""
     db = Mock()
     db.similarity_search_with_score.return_value = [(object(), 0.2)]
     state = SimpleNamespace(openai_api_key="offline", databases={"products": db})
     with (
         patch.object(app.st, "session_state", state),
-        patch.object(app.st, "error") as error,
         patch.object(app.st, "success") as success,
         patch.object(
             app.Agent,
             "run",
-            return_value=SimpleNamespace(status=RunStatus.completed, content="finance"),
+            return_value=SimpleNamespace(status=RunStatus.completed, content=reply),
         ),
+        pytest.raises(app.NoDocumentsError, match="has no documents in this session") as raised,
     ):
-        assert app.route_query("What was revenue?") is None
-    error.assert_not_called()
+        app.route_query("What was revenue?")
+    assert raised.value.db_type == reply.strip(" '").lower()
+    assert isinstance(raised.value, RuntimeError)
     success.assert_not_called()
+
+
+def test_router_choice_with_no_databases_at_all_stops_instead_of_web_fallback():
+    state = SimpleNamespace(openai_api_key="offline", databases={})
+    chosen = SimpleNamespace(status=RunStatus.completed, content="products")
+    with (
+        patch.object(app.st, "session_state", state),
+        patch.object(app.Agent, "run", return_value=chosen),
+        pytest.raises(app.NoDocumentsError, match="Product Information"),
+    ):
+        app.route_query("What does the widget weigh?")
 
 
 def test_router_exception_does_not_request_web_fallback():

@@ -10,7 +10,8 @@ A Streamlit RAG app that routes user questions across three specialized Qdrant c
 - **Specialized PDF Collections:** Upload PDFs into separate Qdrant collections for Products, Support, and Finance.
 - **Session-Scoped Documents:** Each browser session stores its uploads in its own collections, so questions are only answered from documents uploaded in the same session.
 - **Two-Stage Routing:** Routes by vector similarity first and falls back to an Agno `OpenAIResponses` router (`gpt-6-luna` by default, override with `OPENAI_MODEL`) when similarity confidence is low.
-- **Safe Web Fallback:** Only a no-match (the router finds no fitting database, or picks one this session has no documents in) invokes the LangGraph DuckDuckGo (`ddgs`) web research agent. Database and model errors stop the request instead of leaking questions to web search.
+- **Safe Web Fallback:** Only an explicit no-match from the router invokes the LangGraph DuckDuckGo (`ddgs`) web research agent. Database and model errors stop the request, and so does a question the router assigns to a database this session has no documents in: the app asks you to upload documents there instead of sending the question to web search.
+- **Deliberate Questions:** A question is processed only when you press **Ask**, never on a rerun caused by an upload or by deleting documents. Deleting the session's documents or changing the Qdrant destination empties the question box.
 - **Honest Fallback Labels:** An answer is labelled as a web search result only when a search returned results. If the search cannot run or returns nothing, the answer is labelled as a general model response.
 
 ## Quick Start
@@ -37,7 +38,7 @@ streamlit run rag_database_routing.py
 ```
 
 4. Enter your **OpenAI API Key**, **Qdrant URL**, and **Qdrant API Key** in the sidebar.
-5. Upload PDFs into the matching tabs and ask questions.
+5. Upload PDFs into the matching tabs, type a question and press **Ask**.
 
 ## Session-Scoped Documents
 
@@ -49,7 +50,7 @@ Clearing a credential field disconnects the app until it is filled in again. Cha
 
 ## Offline Tests
 
-The tests need no API keys or network; they use an in-memory Qdrant and mocked provider calls.
+The tests need no API keys or network; they use an in-memory Qdrant and mocked provider calls. `test_question_submission.py` drives the real page with Streamlit's `AppTest`, including the upload, ask and delete flow.
 
 ```bash
 pip install pytest
