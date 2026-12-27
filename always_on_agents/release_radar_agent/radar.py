@@ -37,6 +37,10 @@ KNOWN_NPM_GITHUB_REPOS = {
 }
 
 VERSION_PATTERN = re.compile(r"(?<!\d)(\d+(?:\.\d+){1,3})(?:[-+][0-9A-Za-z.-]+)?")
+# Capture the operator, numeric components and optional prerelease separator.
+NPM_COMPARATOR_PATTERN = re.compile(
+    r"(?:^|\s)([<>]=?|~>?|[=^-]?)\s*v?(\d+(?:\.\d+){0,2})(-?)"
+)
 # Monorepos tag each package's release with its name, e.g. "langchain-core==1.8.5"
 # in langchain-ai/langchain or "create-vite@9.4.0" in vitejs/vite.
 PACKAGE_TAG_PATTERN = re.compile(r"^(@?[A-Za-z0-9_./-]+?)(?:==|@)v?\d")
@@ -95,6 +99,29 @@ def _requirement_version(specifier: str) -> str | None:
     return max(lower_bounds, key=lambda v: tuple(map(int, v.split("."))), default=None)
 
 
+def _npm_version(specifier: str) -> str | None:
+    """Use the strongest lower bound per comparator set, then the lowest alternative."""
+    if ":" in specifier or not re.search(r"[<>]|\|\||\s-\s", specifier):
+        return _extract_version(specifier)
+
+    alternatives = []
+    for group in specifier.split("||"):
+        lower_bounds = []
+        for operator, version, prerelease in NPM_COMPARATOR_PATTERN.findall(group):
+            # The second version in an npm hyphen range is also an upper bound.
+            if operator.startswith("<") or operator == "-":
+                continue
+            parts = [int(part) for part in version.split(".")]
+            # >18 starts at 19.0.0, but >18.2.0-rc.1 already allows 18.2.0.
+            if operator == ">" and not prerelease:
+                parts[-1] += 1
+            lower_bounds.append(parts + [0] * (3 - len(parts)))
+        if not lower_bounds:
+            return None
+        alternatives.append(max(lower_bounds))
+    return ".".join(map(str, min(alternatives)))
+
+
 def _github_repo_from_spec(specifier: str) -> str | None:
     match = GITHUB_PATTERN.search(specifier)
     if not match:
@@ -115,7 +142,9 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
     known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
     github_repo = _github_repo_from_spec(specifier) or known_repos.get(lookup_name)
     version_specifier = specifier.split(";", 1)[0]
-    if is_npm or version_specifier.startswith("@") or "://" in version_specifier:
+    if is_npm:
+        current_version = _npm_version(version_specifier)
+    elif version_specifier.startswith("@") or "://" in version_specifier:
         current_version = _extract_version(version_specifier)
     else:
         current_version = _requirement_version(version_specifier)

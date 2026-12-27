@@ -98,6 +98,44 @@ def test_parse_package_json_includes_runtime_and_dev_dependencies(tmp_path):
     assert dependencies[0].github_repo == "facebook/react"
 
 
+@pytest.mark.parametrize(
+    "bounds", [">=18.2.0 <20.0.0", "<20.0.0 >=18.2.0", "< 20.0.0 >= 18.2.0"]
+)
+def test_npm_bound_order_keeps_react_major_alert(tmp_path, bounds):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {"react": bounds}}), encoding="utf-8")
+
+    brief = run_release_radar(manifest_path=manifest, live=False)
+
+    assert [
+        (r["current_version"], r["release_version"], r["version_delta"])
+        for r in brief["releases"]
+    ] == [("18.2.0", "19.0.0", "major")]
+
+
+@pytest.mark.parametrize(
+    ("specifier", "expected"),
+    [
+        (">=18.9.0 >=18.12.0 <20.0.0", "18.12.0"),
+        ("<20.0.0 >=18", "18.0.0"),
+        ("18 - 20.0.0", "18.0.0"),
+        ("<20.0.0 >18", "19.0.0"),
+        (">18.2.0 <20", "18.2.1"),
+        (">18.2.0-rc.1 <20", "18.2.0"),
+        ("<20.0.0", None),
+        (">=20.0.0 || <19.0.0 >=18.2.0", "18.2.0"),
+        (">=20.0.0 || 18.2.0 - 18.9.0", "18.2.0"),
+        ("<19.0.0 || >=20.0.0", None),
+        ("github:example/react#v18.2.0", "18.2.0"),
+    ],
+)
+def test_npm_comparison_baseline(tmp_path, specifier, expected):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"devDependencies": {"react": specifier}}), encoding="utf-8")
+
+    assert parse_manifest(manifest)[0].current_version == expected
+
+
 def test_version_delta_distinguishes_release_sizes():
     assert version_delta("1.4.2", "v2.0.0") == "major"
     assert version_delta("1.4.2", "1.5.0") == "minor"
