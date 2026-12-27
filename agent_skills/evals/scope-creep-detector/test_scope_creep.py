@@ -430,6 +430,15 @@ def check_api_renames():
     )
     check("a rename next to a changed signature is detected", renames == [("function", "load", "read")], renames)
 
+    renames = found("def foo(): pass\n", "def bar(): pass\nclass foo: pass\n")
+    check("a new class with the old function name does not hide a rename", renames == [("function", "foo", "bar")], renames)
+
+    renames = found(
+        "class A:\n    def foo(self): pass\nclass B:\n    def foo(self): pass\n",
+        "class A:\n    def foo(self, x): pass\nclass B:\n    def bar(self): pass\n",
+    )
+    check("a method renamed in one of two classes is detected", renames == [("function", "foo", "bar")], renames)
+
 
 def main():
     root = tempfile.mkdtemp(prefix="scope-creep-eval-")

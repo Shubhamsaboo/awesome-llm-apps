@@ -395,6 +395,29 @@ def declaration(entry):
     return {"kind": kind, "name": name, "entry": entry}
 
 
+def without_kept_names(removed, added):
+    """Drop each declaration that has the same kind and name on both sides.
+
+    Only its signature changed. They are paired one to one, nearest first, because
+    several classes in a hunk can have a method of the same name.
+    """
+    pairs = sorted(
+        (abs(old["entry"]["index"] - new["entry"]["index"]), old_index, new_index)
+        for old_index, old in enumerate(removed)
+        for new_index, new in enumerate(added)
+        if (old["kind"], old["name"]) == (new["kind"], new["name"])
+    )
+    kept_old, kept_new = set(), set()
+    for _distance, old_index, new_index in pairs:
+        if old_index not in kept_old and new_index not in kept_new:
+            kept_old.add(old_index)
+            kept_new.add(new_index)
+    return (
+        [item for index, item in enumerate(removed) if index not in kept_old],
+        [item for index, item in enumerate(added) if index not in kept_new],
+    )
+
+
 def find_api_renames(files):
     renames = []
     for file_change in files:
@@ -403,10 +426,7 @@ def find_api_renames(files):
             added = [declaration(e) for e in hunk["lines"] if e["marker"] == "+"]
             removed = [item for item in removed if item]
             added = [item for item in added if item]
-            # A name on both sides kept its name and only its signature changed.
-            kept = {item["name"] for item in removed} & {item["name"] for item in added}
-            removed = [item for item in removed if item["name"] not in kept]
-            added = [item for item in added if item["name"] not in kept]
+            removed, added = without_kept_names(removed, added)
             used = set()
             for old in removed:
                 candidates = [
@@ -414,6 +434,7 @@ def find_api_renames(files):
                     for index, new in enumerate(added)
                     if index not in used
                     and new["kind"] == old["kind"]
+                    and new["name"] != old["name"]
                 ]
                 if not candidates:
                     continue
