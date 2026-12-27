@@ -8,7 +8,7 @@ An AI data analysis Agent built using the Agno Agent framework and OpenAI's GPT-
 ## Features
 
 - 📤 **File Upload Support**: 
-  - Upload CSV and Excel files
+  - Upload CSV and Excel files with column names in the first row. Year labels such as `2024` and `2025` stay column names in previews, charts and queries.
   - Automatic data type detection and schema inference
   - Support for multiple file formats
 
