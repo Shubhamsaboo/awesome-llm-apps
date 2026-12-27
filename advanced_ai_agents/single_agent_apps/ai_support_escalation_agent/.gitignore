@@ -1,0 +1,5 @@
+# Local runtime databases and artifacts
+*.db
+*.sqlite
+*.sqlite3
+.data/

@@ -1,0 +1,26 @@
+[project]
+name = "ai-support-escalation-agent"
+version = "0.1.0"
+description = "Multi-turn LangGraph customer support and auto-refund escalation agent with local policy RAG and human-in-the-loop approval."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0",
+    "langchain-core>=0.3.28",
+    "langchain-google-genai>=2.0.0",
+    "langchain-openai>=0.2.14",
+    "langgraph>=0.2.53",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.1",
+    "streamlit>=1.39.0",
+    "uvicorn>=0.30.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.27.0",
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

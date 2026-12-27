@@ -111,6 +111,7 @@ npm start
 *   [💹 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Analyzes stocks with Grok, market data, and web search
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Researches a topic with several agents and writes a cited report
 *   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Allows, blocks, or asks a human to approve each agent action
+*   [🛟 AI Support & Auto-Refund Escalation Agent](advanced_ai_agents/single_agent_apps/ai_support_escalation_agent/) - Multi-turn LangGraph support agent with local policy RAG and human-in-the-loop refund approval
 *   [🏚️ AI Home Renovation Agent](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/) - Turns room photos into a plan and Nano Banana Pro renders
 *   [🧠 DevPulse AI](advanced_ai_agents/multi_agent_apps/devpulse_ai/) - Scores signals from GitHub, arXiv, and Hacker News into one digest
 *   [💼 AI VC Due Diligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_vc_due_diligence_agent_team/) - Researches a startup and writes an investment analysis
