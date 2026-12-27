@@ -370,6 +370,15 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
+          - name: ai-system-architect-r1
+            working_dir: advanced_ai_agents/single_agent_apps/ai_system_architect_r1
+            python_version: "3.11"
+            installer: pip
+            cache_file: advanced_ai_agents/single_agent_apps/ai_system_architect_r1/requirements.txt
+            extra_deps: pytest
+            pythonpath: "."
+            command: python -m pytest -v
+
           - name: ai-competitor-intelligence-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team
             python_version: "3.11"
