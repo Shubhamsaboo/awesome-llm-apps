@@ -68,8 +68,10 @@ The offline tests run the real agent team against a fake OpenAI endpoint and che
 
 ```bash
 pip install -r requirements.txt pytest
-pytest -v test_openai_model.py
+pytest -v test_openai_model.py test_credential_changes.py
 ```
+
+`test_credential_changes.py` drives the app through reruns: clearing a credential field disconnects the app, and changing the Qdrant URL or key empties the upload widget so a contract chosen for one cluster is not indexed into another.
 
 ### Document storage
 

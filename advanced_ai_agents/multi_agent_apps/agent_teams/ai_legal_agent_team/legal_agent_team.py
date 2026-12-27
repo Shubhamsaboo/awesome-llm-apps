@@ -109,6 +109,46 @@ def init_session_state():
         st.session_state.knowledge_base = None
 
 
+def connection_fingerprint(*values) -> str:
+    """Identify connection settings for change detection without copying the secrets."""
+    digest = hashlib.sha256()
+    for value in values:
+        encoded = (value or "").encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big") + encoded)
+    return digest.hexdigest()
+
+
+def apply_credentials(openai_key, qdrant_key, qdrant_url) -> None:
+    """Store what the sidebar inputs hold now, including inputs that were cleared.
+
+    The vector database, knowledge base and team are built with these values, so
+    they are dropped whenever one of them changes. A contract chosen for one
+    Qdrant destination is not carried over to another: the upload widget is
+    replaced when the Qdrant URL or key changes.
+    """
+    st.session_state.openai_api_key = (openai_key or "").strip()
+    st.session_state.qdrant_api_key = (qdrant_key or "").strip()
+    st.session_state.qdrant_url = (qdrant_url or "").strip()
+
+    connection = connection_fingerprint(
+        st.session_state.qdrant_url, st.session_state.qdrant_api_key,
+        st.session_state.openai_api_key,
+    )
+    if st.session_state.get("connection_identity") != connection:
+        st.session_state.connection_identity = connection
+        st.session_state.vector_db = None
+        st.session_state.knowledge_base = None
+        st.session_state.legal_team = None
+        st.session_state.active_contract = None
+
+    destination = connection_fingerprint(
+        st.session_state.qdrant_url, st.session_state.qdrant_api_key
+    )
+    if st.session_state.get("qdrant_destination") != destination:
+        st.session_state.qdrant_destination = destination
+        st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
+
+
 def init_qdrant():
     """Initialize Qdrant client with configured settings."""
     if not all([st.session_state.qdrant_api_key, st.session_state.qdrant_url]):
@@ -201,27 +241,23 @@ def main():
             value=st.session_state.openai_api_key if st.session_state.openai_api_key else "",
             help="Enter your OpenAI API key"
         )
-        if openai_key:
-            st.session_state.openai_api_key = openai_key
-
         qdrant_key = st.text_input(
             "Qdrant API Key",
             type="password",
             value=st.session_state.qdrant_api_key if st.session_state.qdrant_api_key else "",
             help="Enter your Qdrant API key"
         )
-        if qdrant_key:
-            st.session_state.qdrant_api_key = qdrant_key
-
         qdrant_url = st.text_input(
             "Qdrant URL",
             value=st.session_state.qdrant_url if st.session_state.qdrant_url else "",
             help="Enter your Qdrant instance URL"
         )
-        if qdrant_url:
-            st.session_state.qdrant_url = qdrant_url
+        # A cleared input clears the stored credential too.
+        apply_credentials(openai_key, qdrant_key, qdrant_url)
 
-        if all([st.session_state.qdrant_api_key, st.session_state.qdrant_url]):
+        # The vector database embeds with the OpenAI key, so it needs all three values.
+        if all([st.session_state.openai_api_key, st.session_state.qdrant_api_key,
+                st.session_state.qdrant_url]):
             try:
                 if not st.session_state.vector_db:
                     # Make sure we're initializing a QdrantClient here
@@ -235,12 +271,16 @@ def main():
 
         if all([st.session_state.openai_api_key, st.session_state.vector_db]):
             st.header("📄 Document Upload")
-            uploaded_file = st.file_uploader("Upload Legal Document", type=['pdf'])
+            uploaded_file = st.file_uploader(
+                "Upload Legal Document", type=['pdf'],
+                key=f"contract_{st.session_state.upload_generation}",
+            )
             
             digest = None
             if uploaded_file:
-                identity = (qdrant_url, st.session_state.qdrant_api_key, st.session_state.openai_api_key)
-                digest = hashlib.sha256(repr(identity).encode() + uploaded_file.getvalue()).hexdigest()
+                digest = hashlib.sha256(
+                    st.session_state.connection_identity.encode() + uploaded_file.getvalue()
+                ).hexdigest()
             if st.session_state.get("active_contract") != digest:
                 st.session_state.active_contract = None
                 st.session_state.legal_team = None
