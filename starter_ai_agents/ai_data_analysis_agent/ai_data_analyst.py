@@ -17,6 +17,8 @@ def preprocess_and_save(file):
             df = pd.read_csv(file, encoding='utf-8', na_values=['NA', 'N/A', 'missing'])
         elif file.name.endswith('.xlsx'):
             df = pd.read_excel(file, na_values=['NA', 'N/A', 'missing'])
+            # Excel can store year headers as numbers. Streamlit charts need column names as text.
+            df.columns = df.columns.map(str)
         else:
             st.error("Unsupported file format. Please upload a CSV or Excel file.")
             return None, None, None
@@ -86,11 +88,8 @@ if uploaded_file is not None and "openai_key" in st.session_state:
         # Initialize DuckDbTools
         duckdb_tools = DuckDbTools()
         
-        # Load the CSV file into DuckDB as a table
-        duckdb_tools.load_local_csv_to_table(
-            path=temp_path,
-            table="uploaded_data",
-        )
+        # The exported CSV always has a header, even when its labels look like data.
+        duckdb_tools.connection.read_csv(temp_path, header=True).create("uploaded_data")
         
         # Initialize the Agent with DuckDB and Pandas tools
         openai_model = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6-luna"
