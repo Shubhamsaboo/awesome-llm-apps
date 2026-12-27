@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import copy
 import importlib.util
 import io
 import os
@@ -54,7 +55,8 @@ class RecordingProcessor(TracingProcessor):
     def on_span_end(self, span):
         exported = span.export()["span_data"]
         if exported["type"] == "custom":
-            self.span_data[exported["name"]] = exported["data"]
+            # Copy, so data written after the span ends is not counted.
+            self.span_data[exported["name"]] = copy.deepcopy(exported["data"])
 
     def shutdown(self):
         pass

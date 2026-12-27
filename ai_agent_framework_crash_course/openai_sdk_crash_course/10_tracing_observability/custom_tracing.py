@@ -66,7 +66,7 @@ async def custom_spans_demo():
             print("Preparing data...")
             # Simulate data processing
             await asyncio.sleep(0.1)
-            # Anything stored in a span's data is exported with the span
+            # JSON-serializable values in a span's data are exported with it
             prep_span.span_data.data["Data loaded"] = {"records": 100}
             prep_span.span_data.data["Data validated"] = {"errors": 0}
             
