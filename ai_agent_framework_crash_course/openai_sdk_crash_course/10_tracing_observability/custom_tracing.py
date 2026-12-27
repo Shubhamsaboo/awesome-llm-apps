@@ -66,8 +66,9 @@ async def custom_spans_demo():
             print("Preparing data...")
             # Simulate data processing
             await asyncio.sleep(0.1)
-            prep_span.add_event("Data loaded", {"records": 100})
-            prep_span.add_event("Data validated", {"errors": 0})
+            # JSON-serializable values in a span's data are exported with it
+            prep_span.span_data.data["Data loaded"] = {"records": 100}
+            prep_span.span_data.data["Data validated"] = {"errors": 0}
             
         # Custom span for agent processing
         with custom_span("AI Processing") as ai_span:
@@ -76,17 +77,17 @@ async def custom_spans_demo():
                 research_agent,
                 "Summarize the importance of data quality in AI systems."
             )
-            ai_span.add_event("Processing complete", {
+            ai_span.span_data.data["Processing complete"] = {
                 "output_length": len(result.final_output),
                 "model_used": OPENAI_MODEL
-            })
+            }
             
         # Custom span for post-processing
         with custom_span("Post Processing") as post_span:
             print("Post-processing results...")
             await asyncio.sleep(0.1)
-            post_span.add_event("Results formatted", {"format": "text"})
-            post_span.add_event("Quality check passed", {"score": 0.95})
+            post_span.span_data.data["Results formatted"] = {"format": "text"}
+            post_span.span_data.data["Quality check passed"] = {"score": 0.95}
     
     print(f"Document processing trace: {doc_trace.trace_id}")
     print("Custom spans provide detailed workflow visibility!")
@@ -107,14 +108,14 @@ async def hierarchical_spans():
             # Nested span for inventory check
             with custom_span("Inventory Check") as inventory_span:
                 await asyncio.sleep(0.05)
-                inventory_span.add_event("Stock verified", {"available": True})
+                inventory_span.span_data.data["Stock verified"] = {"available": True}
             
             # Nested span for payment validation
             with custom_span("Payment Validation") as payment_span:
                 await asyncio.sleep(0.05)
-                payment_span.add_event("Payment authorized", {"amount": 99.99})
+                payment_span.span_data.data["Payment authorized"] = {"amount": 99.99}
             
-            validation_span.add_event("Order validated", {"order_id": "ORD-12345"})
+            validation_span.span_data.data["Order validated"] = {"order_id": "ORD-12345"}
         
         with custom_span("AI Recommendation Generation") as rec_span:
             print("Generating recommendations...")
@@ -122,15 +123,15 @@ async def hierarchical_spans():
                 research_agent,
                 "What are good complementary products for a wireless headset purchase?"
             )
-            rec_span.add_event("Recommendations generated", {
+            rec_span.span_data.data["Recommendations generated"] = {
                 "count": 3,
                 "confidence": 0.89
-            })
+            }
         
         with custom_span("Order Completion") as completion_span:
             print("Completing order...")
-            completion_span.add_event("Shipping scheduled", {"tracking": "TRK-789"})
-            completion_span.add_event("Email sent", {"type": "confirmation"})
+            completion_span.span_data.data["Shipping scheduled"] = {"tracking": "TRK-789"}
+            completion_span.span_data.data["Email sent"] = {"type": "confirmation"}
     
     print(f"E-commerce order trace: {order_trace.trace_id}")
     print("Hierarchical spans show detailed operation breakdown!")
@@ -150,13 +151,12 @@ async def trace_metadata_demo():
     with trace(
         "Customer Support - Initial Inquiry",
         group_id=conversation_id,
-        metadata={"customer_id": "cust_789", "priority": "high"}
+        metadata={"customer_id": "cust_789", "priority": "high", "category": "password_reset"}
     ) as trace1:
         result1 = await Runner.run(
             research_agent,
             "How do I reset my password?"
         )
-        trace1.add_event("Initial inquiry processed", {"category": "password_reset"})
     
     # Follow-up interaction in same conversation
     with trace(
@@ -168,7 +168,6 @@ async def trace_metadata_demo():
             analysis_agent,
             f"Based on this password reset request, what additional security measures should we recommend? Context: {result1.final_output}"
         )
-        trace2.add_event("Follow-up completed", {"recommendations_provided": True})
     
     print(f"Conversation traces: {trace1.trace_id}, {trace2.trace_id}")
     print(f"Grouped under conversation: {conversation_id}")
