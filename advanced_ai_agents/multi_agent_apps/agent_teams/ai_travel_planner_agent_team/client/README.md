@@ -12,7 +12,14 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
    cp .env.example .env.local
    ```
    
-   Update `.env.local` with your database credentials if needed.
+   Update `.env.local` with your database credentials if needed, then set the two
+   server-only secrets, each generated separately with `openssl rand -base64 32`:
+
+   - `BETTER_AUTH_SECRET` signs session cookies. In production the client refuses
+     to serve auth routes when it is missing, shorter than 32 characters, left at
+     Better Auth's published default or equal to `BACKEND_API_SECRET`.
+     (`AUTH_SECRET` is accepted as a fallback name.)
+   - `BACKEND_API_SECRET` must match the value in `backend/.env`.
 
 3. **Setup database:**
    ```bash
@@ -55,4 +62,4 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-The client needs NEXT_PUBLIC_BASE_URL, BACKEND_API_URL and BACKEND_API_SECRET. Keep the latter two server-side. Set the same secret in the backend. Users must sign in to create, view, retry or delete their own plans.
+The client needs NEXT_PUBLIC_BASE_URL, BACKEND_API_URL, BACKEND_API_SECRET and BETTER_AUTH_SECRET. Keep the latter three server-side. Set the same BACKEND_API_SECRET in the backend; BETTER_AUTH_SECRET belongs to the client only and must be a different value. Users must sign in to create, view, retry or delete their own plans.
