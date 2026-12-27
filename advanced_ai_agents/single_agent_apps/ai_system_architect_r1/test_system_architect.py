@@ -32,7 +32,7 @@ def _load_app_module():
     fake_agno_agent.Agent = Mock()
     fake_agno_run = ModuleType("agno.run")
     fake_agno_run_agent = ModuleType("agno.run.agent")
-    fake_agno_run_agent.RunOutput = object
+    fake_agno_run_agent.RunStatus = Mock()
     fake_agno_models = ModuleType("agno.models")
     fake_agno_anthropic = ModuleType("agno.models.anthropic")
     fake_agno_anthropic.Claude = Mock()
@@ -88,6 +88,7 @@ class SystemArchitectModelTests(unittest.TestCase):
             return_value=SimpleNamespace(
                 choices=[
                     SimpleNamespace(
+                        finish_reason='stop',
                         message=SimpleNamespace(
                             reasoning_content="step-by-step reasoning",
                             content='{"architecture_decision": {}}',
@@ -119,7 +120,7 @@ class SystemArchitectModelTests(unittest.TestCase):
         mod, fake_st, fake_openai, _ = _load_app_module()
         fake_create = Mock(
             return_value=SimpleNamespace(
-                choices=[SimpleNamespace(message=SimpleNamespace(content='{"ok": true}'))]
+                choices=[SimpleNamespace(finish_reason='stop', message=SimpleNamespace(content='{"ok": true}'))]
             )
         )
         fake_openai.OpenAI.return_value = SimpleNamespace(

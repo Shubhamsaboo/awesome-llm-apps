@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from enum import Enum
 import json
 from agno.agent import Agent
-from agno.run.agent import RunOutput
+from agno.run.agent import RunStatus
 from agno.models.anthropic import Claude
 
 load_dotenv()
@@ -89,22 +89,14 @@ class ModelChain:
             base_url="https://api.deepseek.com"
         )
 
-        # Create Claude model with system prompt
-        claude_model = Claude(
-            id=self.claude_model_id,
-            api_key=anthropic_api_key,
-            system_prompt="""Given the user's query and the DeepSeek reasoning:
-            1. Provide a detailed analysis of the architecture decisions
-            2. Generate a project implementation roadmap
-            3. Create a comprehensive technical specification document
-            4. Format the output in clean markdown with proper sections
-            5. Include diagrams descriptions in mermaid.js format"""
-        )
-
-        # Initialize agent with configured model
         self.agent = Agent(
-            model=claude_model,
-            markdown=True
+            model=Claude(id=self.claude_model_id, api_key=anthropic_api_key),
+            instructions=[
+                "Explain the architecture decisions using the supplied technical analysis.",
+                "Provide an implementation roadmap and a technical specification.",
+                "Include diagrams in Mermaid format.",
+            ],
+            markdown=True,
         )
 
         self.deepseek_messages: List[Dict[str, str]] = []
@@ -210,9 +202,14 @@ class ModelChain:
 
             if not deepseek_response.choices or deepseek_response.choices[0].message is None:
                 raise ValueError("DeepSeek returned an empty or filtered response")
-            message = deepseek_response.choices[0].message
+            choice = deepseek_response.choices[0]
+            if choice.finish_reason == "length":
+                raise ValueError("DeepSeek truncated the analysis. Try a narrower request.")
+            message = choice.message
             reasoning_content = getattr(message, "reasoning_content", None) or ""
-            normal_content = message.content or ""
+            normal_content = (message.content or "").strip()
+            if not normal_content:
+                raise ValueError("DeepSeek returned no technical analysis.")
 
             # Display the reasoning separately
             if reasoning_content:
@@ -232,34 +229,27 @@ class ModelChain:
             st.error(f"Error in DeepSeek analysis: {str(e)}")
             return "", ""
         
-    def get_claude_response(self, user_input: str, deepseek_output: tuple[str, str]) -> str:
+    def get_claude_response(self, user_input: str, deepseek_output: tuple[str, str]) -> Optional[str]:
+        reasoning, analysis = deepseek_output
+        message = (
+            f"User query: {user_input}\n\n"
+            f"DeepSeek reasoning: {reasoning}\n\n"
+            f"DeepSeek technical analysis: {analysis}"
+        )
         try:
-            reasoning_content, normal_content = deepseek_output
-            
-            # Create expander for Claude's response
-            with st.expander("🤖 Claude's Response", expanded=True):
-                response_placeholder = st.empty()
-                
-                # Prepare the message with user input, reasoning and normal output
-                message = f"""User Query: {user_input}
+            response = self.agent.run(input=message)
+        except Exception as exc:
+            st.error(f"Error in Claude response: {exc}")
+            return None
 
-                DeepSeek Reasoning: {reasoning_content}
+        if response.status != RunStatus.completed:
+            st.error("Claude did not complete the response. Please try again.")
+            return None
+        if not isinstance(response.content, str) or not response.content.strip():
+            st.error("Claude returned an empty response. Please try again.")
+            return None
+        return response.content
 
-                DeepSeek Technical Analysis: {normal_content}
-                Give detailed explanation for each key value pair in brief in the JSON object, and why we chose it clearly. Dont use your own opinions, use the reasoning and the structured output to explain the choices."""
-                
-                # Use Claude Agent to get response
-                response: RunOutput = self.agent.run(
-                    message=message
-                )
-                
-                dub = response.content
-                st.markdown(dub)
-                return dub
-
-        except Exception as e:
-            st.error(f"Error in Claude response: {str(e)}")
-            return "Error occurred while getting response"
 
 def main() -> None:
     """Main function to run the Streamlit app."""
@@ -332,11 +322,14 @@ def main() -> None:
             with st.spinner("🤔 Thinking..."):
                 deepseek_output = chain.get_deepseek_reasoning(prompt)
 
-            if not any(deepseek_output):
+            if not deepseek_output[1]:
                 return
 
             with st.spinner("✍️ Responding..."):
                 response = chain.get_claude_response(prompt, deepseek_output)
+            if response:
+                with st.expander("🤖 Claude's Response", expanded=True):
+                    st.markdown(response)
                 st.session_state.messages.append({"role": "assistant", "content": response})
 
 if __name__ == "__main__":
