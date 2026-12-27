@@ -1,6 +1,6 @@
 ## ModelsLab Music Generator
 
-This is a Streamlit-based application that allows users to generate music using the ModelsLab API and OpenAI's GPT-4 model. Users can input a prompt describing the type of music they want to generate, and the application will generate a music track in MP3 format based on the given prompt.
+This is a Streamlit-based application that allows users to generate music using the ModelsLab API and OpenAI's `gpt-6-luna` model (override with `OPENAI_MODEL`) via the Responses API. Users can input a prompt describing the type of music they want to generate, and the application will generate a music track in MP3 format based on the given prompt.
 
 ## Features
 
@@ -38,6 +38,14 @@ This is a Streamlit-based application that allows users to generate music using 
    ```
 
 2. In the app interface:
+   - Enter your OpenAI and ModelsLab API keys in the sidebar (optionally set `OPENAI_MODEL` in your environment before launching Streamlit; defaults to `gpt-6-luna`).
    - Enter a music generation prompt
    - Click "Generate Music"
    - Play the music & Download it.
+
+### Offline Tests
+
+```bash
+python -m unittest -v test_model_config
+```
+

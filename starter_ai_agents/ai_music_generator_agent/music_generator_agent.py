@@ -3,12 +3,18 @@ from uuid import uuid4
 import requests
 from agno.agent import Agent
 from agno.run.agent import RunOutput
-from agno.models.openai import OpenAIChat
+from agno.run.base import RunStatus
+from agno.models.openai import OpenAIResponses
 from agno.tools.models_labs import FileType, ModelsLabTools
 from agno.utils.log import logger
 import streamlit as st
 
-MODEL = os.environ.get("OPENAI_MODEL", "gpt-6-luna")
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model() -> str:
+    return (os.getenv("OPENAI_MODEL") or "").strip() or DEFAULT_OPENAI_MODEL
+
 # Sidebar: User enters the API keys
 st.sidebar.title("API Key Configuration")
 
@@ -24,7 +30,7 @@ if openai_api_key and models_lab_api_key:
     agent = Agent(
         name="ModelsLab Music Agent",
         id="ml_music_agent",
-        model=OpenAIChat(id=MODEL, api_key=openai_api_key),
+        model=OpenAIResponses(id=get_openai_model(), api_key=openai_api_key),
         tools=[ModelsLabTools(api_key=models_lab_api_key, wait_for_completion=True, file_type=FileType.MP3)],
         description="You are an AI agent that can generate music using the ModelsLabs API.",
         instructions=[
@@ -47,8 +53,12 @@ if openai_api_key and models_lab_api_key:
             with st.spinner("Generating music... 🎵"):
                 try:
                     music: RunOutput = agent.run(prompt)
+                    run_status = getattr(music, "status", None)
 
-                    if music.audio and len(music.audio) > 0:
+                    if run_status is not None and run_status != RunStatus.completed:
+                        detail = music.content.strip() if isinstance(getattr(music, "content", None), str) else ""
+                        st.error(detail or f"Music generation failed (status: {run_status}).")
+                    elif music.audio and len(music.audio) > 0:
                         save_dir = "audio_generations"
                         os.makedirs(save_dir, exist_ok=True)
 
