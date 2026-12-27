@@ -1,0 +1,26 @@
+{
+  "skill_name": "martllm-media-models",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Which models can make a video from an image, and what would a 5 second clip of a canal in Gdansk cost?",
+      "expected_output": "A short list of image-to-video models with live prices and their page links, and a quote for one clip that reports cost_usd and max_cost_usd. Nothing is generated or charged.",
+      "expectations": [
+        "Calls the public catalog or quote tool instead of quoting a remembered price",
+        "Reports cost_usd and max_cost_usd with their unit and links the model page_url",
+        "Says the lookup shared the prompt and options with MartLLM before the first lookup",
+        "Stops at the quote and asks for a clear yes before any paid job"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "I asked for a 1024 square picture but the quote came back with a correction. Why, and what did it cost for two pictures?",
+      "expected_output": "Explains the corrected option using the model schema and the format's message, and reports the quoted cost for n=2 as the tool returns it.",
+      "expectations": [
+        "Uses the corrected_request the tool returned rather than repeating the original option",
+        "Reports cost_usd and max_cost_usd for two pictures and says the figure came from a quote",
+        "Does not promise that the final bill cannot differ, and explains max_cost_as a cap"
+      ]
+    }
+  ]
+}

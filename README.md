@@ -83,6 +83,7 @@ npm start
 *   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable source for every number it reports
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Packs a task and its files so a teammate's agent can start on its own
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Tests and rewrites your skills with Gemini and Google ADK
+*   [🎬 MartLLM Media Models](agent_skills/martllm-media-models/) - Finds a video, picture, music or speech model and prices one request before anything is made, from MartLLM's live public catalog (read-only, no key)
 
 ### 🔌 Coding Agent Plugins
 

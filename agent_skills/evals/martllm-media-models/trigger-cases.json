@@ -1,0 +1,20 @@
+{
+  "skill": "martllm-media-models",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {"id": "which-video-model", "prompt": "which model can make a short video from a picture and what would it cost", "should_trigger": true,
+     "assert": "Looks up models with the public catalog and quotes before naming a price."},
+    {"id": "price-one-clip", "prompt": "what would one 5 second clip with Kling cost per second", "should_trigger": true,
+     "assert": "Runs quote and reports cost_usd and max_cost_usd with their unit."},
+    {"id": "options-for-image-model", "prompt": "what size and aspect ratio options does this image model take", "should_trigger": true,
+     "assert": "Reads the model schema and lists only allowed values."},
+    {"id": "song-voiceover-cost", "prompt": "how much is a song or a voice-over per request at MartLLM", "should_trigger": true,
+     "assert": "Prices through the public quote tool, never from memory."},
+    {"id": "near-miss-write-code", "prompt": "write a python script that calls an OpenAI model", "should_trigger": false,
+     "assert": "Does not trigger for ordinary API coding."},
+    {"id": "near-miss-image-css", "prompt": "crop this logo in CSS to a square", "should_trigger": false,
+     "assert": "Does not trigger for styling tasks."},
+    {"id": "near-miss-chat-cost", "prompt": "summarize this meeting transcript", "should_trigger": false,
+     "assert": "Does not trigger for plain summarization."}
+  ]
+}

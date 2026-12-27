@@ -54,6 +54,19 @@
       "evals_dir": "agent_skills/evals/first-reader"
     },
     {
+      "name": "martllm-media-models",
+      "path": "agent_skills/martllm-media-models",
+      "description": "Finds a picture, video, music or speech model, reads the options it accepts, and prices one request before anything is made, from MartLLM's live public catalog and never from memory. Use when the user asks which model can make a video, picture, song or voice-over, what one clip, picture or song would cost, what options a model takes (length, resolution, aspect ratio, number of pictures, a first frame), or wants a paid media request checked and quoted before running it.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "MartLLM, Inc.",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/martllm-media-models",
+      "evals_dir": "agent_skills/evals/martllm-media-models"
+    },
+    {
       "name": "notary",
       "path": "agent_skills/notary",
       "description": "Makes every number in a report traceable. Before stating results, metrics, counts, timings or any other figure, the agent writes a receipt for each one (the file and exact quote, the logged command output, the calculation, or the user's words) and a checker verifies them against the real files and tool output. Unmeasured values are written N/A, never 0. Use when reporting experiment results, benchmarks, metrics, data analysis, test counts, costs or any summary full of numbers, and when the user says \"notary\", \"receipts\", \"show your sources\", \"where does this number come from\", \"don't make up numbers\".",
