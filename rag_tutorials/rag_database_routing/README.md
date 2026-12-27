@@ -47,6 +47,18 @@ A Streamlit application that demonstrates an advanced implementation of RAG Agen
 
 6. **Ask Questions**: Enter your questions in the query section. The application will route your question to the appropriate database and provide an answer.
 
+## Session-Scoped Documents
+
+Several browser sessions can share one Qdrant cluster. Each session stores its uploads in its own collections (`products_collection_<session id>`, `support_collection_<session id>`, `finance_collection_<session id>`), so questions are only answered from documents uploaded in the same session. A collection is created on the first upload to its tab.
+
+Use **Delete this session's documents** in the sidebar to remove the session's collections from the cluster. Collections of sessions that were closed without deleting stay in the cluster until you remove them in Qdrant.
+
+Offline regression tests (no API keys, in-memory Qdrant):
+
+```bash
+python -m unittest test_retrieval_consistency test_session_isolation
+```
+
 ## Technologies Used
 
 - **Langchain**: For RAG orchestration, ensuring efficient retrieval and generation of information.

@@ -1,5 +1,6 @@
 import os
 import hashlib
+import uuid
 from typing import List, Dict, Any, Literal, Optional
 from dataclasses import dataclass
 import streamlit as st
@@ -36,6 +37,9 @@ def init_session_state():
         st.session_state.llm = None
     if 'databases' not in st.session_state:
         st.session_state.databases = {}
+    if 'collection_namespace' not in st.session_state:
+        # Unguessable per-session suffix for this session's Qdrant collections.
+        st.session_state.collection_namespace = uuid.uuid4().hex
 
 init_session_state()
 
@@ -46,7 +50,7 @@ PERSIST_DIRECTORY = "db_storage"
 class CollectionConfig:
     name: str
     description: str
-    collection_name: str  # This will be used as Qdrant collection name
+    collection_name: str  # Prefix of each session's own Qdrant collection name
 
 # Collection configurations
 COLLECTIONS: Dict[DatabaseType, CollectionConfig] = {
@@ -67,6 +71,27 @@ COLLECTIONS: Dict[DatabaseType, CollectionConfig] = {
     )
 }
 
+VECTOR_SIZE = 1536
+
+
+def session_collection_name(db_type: DatabaseType) -> str:
+    """Qdrant collection that holds this browser session's documents for one database.
+
+    Sessions often share one Qdrant cluster. Each session reads and writes only
+    collections carrying its own random namespace, so one session's uploads are
+    never retrieved for another session's questions.
+    """
+    return f"{COLLECTIONS[db_type].collection_name}_{st.session_state.collection_namespace}"
+
+
+def _open_database(client: QdrantClient, db_type: DatabaseType) -> Qdrant:
+    return Qdrant(
+        client=client,
+        collection_name=session_collection_name(db_type),
+        embeddings=st.session_state.embeddings,
+    )
+
+
 def initialize_models():
     """Initialize OpenAI models and Qdrant client"""
     if (st.session_state.openai_api_key and 
@@ -83,31 +108,50 @@ def initialize_models():
                 api_key=st.session_state.qdrant_api_key
             )
             
-            # Test connection
-            client.get_collections()
-            vector_size = 1536  
-            st.session_state.databases = {}
-            for db_type, config in COLLECTIONS.items():
-                try:
-                    client.get_collection(config.collection_name)
-                except Exception:
-                    # Create collection if it doesn't exist
-                    client.create_collection(
-                        collection_name=config.collection_name,
-                        vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE)
-                    )
-                
-                st.session_state.databases[db_type] = Qdrant(
-                    client=client,
-                    collection_name=config.collection_name,
-                    embeddings=st.session_state.embeddings
-                )
+            # Test connection, and reopen the collections this session already filled.
+            existing = {collection.name for collection in client.get_collections().collections}
+            st.session_state.qdrant_client = client
+            st.session_state.databases = {
+                db_type: _open_database(client, db_type)
+                for db_type in COLLECTIONS
+                if session_collection_name(db_type) in existing
+            }
             
             return True
         except Exception as e:
             st.error(f"Failed to connect to Qdrant: {str(e)}")
             return False
     return False
+
+
+def get_or_create_database(db_type: DatabaseType) -> Qdrant:
+    """Return this session's database, creating its collection on first upload."""
+    db = st.session_state.databases.get(db_type)
+    if db is None:
+        client = st.session_state.qdrant_client
+        name = session_collection_name(db_type)
+        if not client.collection_exists(name):
+            client.create_collection(
+                collection_name=name,
+                vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+            )
+        db = _open_database(client, db_type)
+        st.session_state.databases[db_type] = db
+    return db
+
+
+def delete_session_documents() -> None:
+    """Delete this session's collections and start a fresh, empty namespace."""
+    client = st.session_state.qdrant_client
+    for db_type in COLLECTIONS:
+        name = session_collection_name(db_type)
+        if client.collection_exists(name):
+            client.delete_collection(name)
+    st.session_state.databases = {}
+    st.session_state.pop("stored_uploads", None)
+    # A new namespace also resets the upload widgets, so nothing is re-added.
+    st.session_state.collection_namespace = uuid.uuid4().hex
+
 
 def process_document(file) -> List[Document]:
     """Process uploaded PDF document"""
@@ -193,7 +237,8 @@ def route_query(question: str) -> Optional[DatabaseType]:
                   .lower()
                   .translate(str.maketrans('', '', '`\'"')))
         
-        if db_type in COLLECTIONS:
+        # Only route to a database this session has uploaded documents to.
+        if db_type in COLLECTIONS and db_type in st.session_state.databases:
             st.success(f"Using LLM routing decision: {db_type}")
             return db_type
             
@@ -337,6 +382,13 @@ def main():
             st.stop()
 
         st.markdown("---")
+        st.caption("Uploaded documents are stored in Qdrant collections that belong to this browser session only.")
+        if st.button("Delete this session's documents"):
+            try:
+                delete_session_documents()
+                st.success("This session's documents were deleted.")
+            except Exception as e:
+                st.error(f"Could not delete this session's documents: {str(e)}")
 
     st.header("Document Upload")
     st.info("Upload documents to populate the databases. Each tab corresponds to a different database.")
@@ -348,7 +400,7 @@ def main():
             uploaded_files = st.file_uploader(
                 f"Upload PDF documents to {collection_config.name}",
                 type="pdf",
-                key=f"upload_{collection_type}",
+                key=f"upload_{collection_type}_{st.session_state.collection_namespace}",
                 accept_multiple_files=True  
             )
             
@@ -358,7 +410,7 @@ def main():
                     all_texts = []
                     for uploaded_file in uploaded_files:
                         seen = st.session_state.setdefault("stored_uploads", set())
-                        key = (st.session_state.qdrant_url, collection_type,
+                        key = (st.session_state.qdrant_url, session_collection_name(collection_type),
                                hashlib.sha256(uploaded_file.getvalue()).digest())
                         if key in seen or key in batch:
                             continue
@@ -368,7 +420,7 @@ def main():
                             all_texts.extend(texts)
                     
                     if all_texts:
-                        db = st.session_state.databases[collection_type]
+                        db = get_or_create_database(collection_type)
                         db.add_documents(all_texts)
                         seen.update(batch)
                         st.success("Documents processed and added to the database!")
