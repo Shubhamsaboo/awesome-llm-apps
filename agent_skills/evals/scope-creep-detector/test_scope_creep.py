@@ -310,6 +310,14 @@ def check_manifest_changes():
     deps = found({"package.json.tmpl": package[False]}, {"package.json.tmpl": None, "package.json": package[False]})
     check("renaming a file to a manifest adds no dependencies", deps == [], deps)
 
+    for mode in ("staged", "base"):
+        deps = found(
+            {"package.json.tmpl": package[False]},
+            {"package.json.tmpl": None, "package.json": package[True]},
+            mode,
+        )
+        check("renaming a file to a manifest while adding a dependency detects it, %s" % mode, deps == [kleur], deps)
+
     deps = found(
         {"package.json": '{\n  "scripts": {\n    "a": "1"\n  },\n  "dependencies": {\n    "a": "1"\n  }\n}\n'},
         {
@@ -318,6 +326,22 @@ def check_manifest_changes():
         },
     )
     check("a script with the same name is not the evidence", deps == [("package.json", "k", '"k": "^2"')], deps)
+
+    deps = found(
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1"\n  },\n'
+            '  "dependencies": {\n    "scope-creep-probe": "1"\n  }\n}\n'
+        },
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1",\n    "k": "run"\n  },\n'
+            '  "dependencies": {\n    "scope-creep-probe": "1",\n    "k": "^2"\n  }\n}\n'
+        },
+    )
+    check(
+        "probe name collision does not pick a script as evidence",
+        deps == [("package.json", "k", '"k": "^2"')],
+        deps,
+    )
 
     deps = found({"package.json": "{}\n"}, {"package.json": '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}\n'})
     expected = [("package.json", "e", '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}')]

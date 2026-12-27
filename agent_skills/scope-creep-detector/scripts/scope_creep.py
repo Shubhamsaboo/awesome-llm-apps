@@ -317,7 +317,17 @@ def file_version(file_change, marker):
     ]
 
 
-def declaring_line(lines, written_name, declared):
+def unique_probe_name(existing):
+    """Pick a valid package name not already declared in the manifest."""
+    probe = PROBE_NAME
+    suffix = 1
+    while probe in existing:
+        probe = "%s-%d" % (PROBE_NAME, suffix)
+        suffix += 1
+    return probe
+
+
+def declaring_line(lines, written_name, declared, probe=PROBE_NAME):
     """Find the line that declares a dependency.
 
     The same name can be in other places, such as a script or a list of keywords.
@@ -327,9 +337,9 @@ def declaring_line(lines, written_name, declared):
     whole_name = re.compile(r"(?<![\w@/-])%s(?![\w@/-])" % re.escape(written_name))
     for index, line in enumerate(lines):
         for match in whole_name.finditer(line):
-            renamed = line[:match.start()] + PROBE_NAME + line[match.end():]
+            renamed = line[:match.start()] + probe + line[match.end():]
             try:
-                if PROBE_NAME in declared("\n".join([*lines[:index], renamed, *lines[index + 1:]])):
+                if probe in declared("\n".join([*lines[:index], renamed, *lines[index + 1:]])):
                     return line.strip()
             except (ValueError, RecursionError):
                 continue
@@ -344,8 +354,9 @@ def new_manifest_dependencies(manifest):
         old, new = declared("\n".join(old_lines)), declared("\n".join(new_lines))
     except (ValueError, RecursionError):
         return None
+    probe = unique_probe_name(new)
     return [
-        (name, declaring_line(new_lines, written_name, declared))
+        (name, declaring_line(new_lines, written_name, declared, probe))
         for name, written_name in new.items()
         if name not in old
     ]
@@ -559,14 +570,24 @@ def read_diff(args):
     return run_git(args.repo, diff_command(args, context=3))
 
 
-def read_manifest_diff(args):
+def read_manifest_diff(args, files):
     """Read the manifests with all their lines, so both versions can be parsed.
 
-    A saved diff has only the lines it was saved with.
+    A saved diff has only the lines it was saved with. Include both old and new
+    paths from the parsed diff so git preserves rename detection.
     """
     if args.diff:
         return ""
-    pathspecs = [":(top,glob,icase)**/%s" % name for name in MANIFEST_READERS]
+    paths = sorted({
+        path
+        for item in files
+        if item["new_path"] and os.path.basename(item["new_path"]).lower() in MANIFEST_READERS
+        for path in (item["old_path"], item["new_path"])
+        if path
+    })
+    if not paths:
+        return ""
+    pathspecs = [":(top,literal)%s" % path for path in paths]
     return run_git(args.repo, diff_command(args, WHOLE_FILE_CONTEXT, pathspecs))
 
 
@@ -626,8 +647,9 @@ def main(argv=None):
     try:
         diff_text = read_diff(args)
         intent = args.intent.strip() if args.intent and args.intent.strip() else fallback_intent(args.repo)
-        manifests = parse_diff(read_manifest_diff(args))
-        report = classify(parse_diff(diff_text), intent, args.hunk_threshold, manifests)
+        files = parse_diff(diff_text)
+        manifests = parse_diff(read_manifest_diff(args, files))
+        report = classify(files, intent, args.hunk_threshold, manifests)
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as error:
         print("scope_creep.py: error: %s" % error, file=sys.stderr)
         return 2
