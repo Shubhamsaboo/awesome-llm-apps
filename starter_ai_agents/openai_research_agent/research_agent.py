@@ -19,6 +19,8 @@ from pydantic import BaseModel
 # Load environment variables
 load_dotenv()
 
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+
 # Set up page configuration
 st.set_page_config(
     page_title="OpenAI Researcher Agent",
@@ -85,7 +87,7 @@ research_agent = Agent(
     "grammar. This will be consumed by someone synthesizing a report, so it's vital you capture the "
     "essence and ignore any fluff. Do not include any additional commentary other than the summary "
     "itself.",
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     tools=[
         WebSearchTool(),
         save_important_fact
@@ -102,7 +104,7 @@ editor_agent = Agent(
     "flow of the report. Then, generate the report and return that as your final output.\n"
     "The final output should be in markdown format, and it should be lengthy and detailed. Aim "
     "for 5-10 pages of content, at least 1000 words.",
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     output_type=ResearchReport,
 )
 
@@ -123,7 +125,7 @@ triage_agent = Agent(
         handoff(research_agent),
         handoff(editor_agent)
     ],
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     output_type=ResearchPlan,
 )
 
