@@ -203,6 +203,7 @@ streamlit run travel_agent.py
 *   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Ask questions about charts, images, and PDF pages.
 *   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Automatically select the right database for each question.
 *   [🖥️ Local Hybrid Search RAG](rag_tutorials/local_hybrid_search_rag/) - Combine keyword search, vector search, and reranking locally.
+*   [Advanced Hybrid RAG with Page Citations](rag_tutorials/advanced_hybrid_rag_citations/): Combine BM25 and vector retrieval with reranking, page citations, evaluation and guardrails.
 *   [🔥 Agentic RAG with Embedding Gemma](rag_tutorials/agentic_rag_embedding_gemma/) - Run embeddings and generation locally with Ollama.
 *   [🐋 Qwen 3 Local RAG Reasoning Agent](rag_tutorials/qwen_local_rag/) - Chat with documents using Qwen, Gemma, or DeepSeek.
 *   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrite queries and search the web when documents fall short.
@@ -236,3 +237,4 @@ streamlit run travel_agent.py
 <sub>Apache-2.0 · See <a href="LICENSE">LICENSE</a> · Fork it, ship it, sell it.</sub>
 
 </div>
+
