@@ -4,6 +4,7 @@ import time
 import json
 from datetime import datetime
 from agents import Agent, Runner, RunConfig, SQLiteSession, ModelSettings
+from openai.types.responses import ResponseTextDeltaEvent
 from openai.types.shared import Reasoning
 from agents.exceptions import (
     AgentsException,
@@ -236,9 +237,10 @@ def render_execution_methods(agent, model_choice, temperature, max_turns):
                     
                     async def stream_response():
                         nonlocal full_response
-                        async for event in Runner.run_streamed(agent, streaming_input):
-                            if hasattr(event, 'content') and event.content:
-                                full_response += event.content
+                        result = Runner.run_streamed(agent, streaming_input)
+                        async for event in result.stream_events():
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                                full_response += event.data.delta
                                 response_container.write(f"**Response:**\n{full_response}")
                         
                         execution_time = time.time() - start_time
@@ -493,11 +495,12 @@ def render_streaming_events(agent, model_choice, temperature, max_turns):
                     async def process_streaming():
                         nonlocal full_response, events_count
                         
-                        async for event in Runner.run_streamed(agent, streaming_input):
+                        result = Runner.run_streamed(agent, streaming_input)
+                        async for event in result.stream_events():
                             events_count += 1
                             
-                            if hasattr(event, 'content') and event.content:
-                                full_response += event.content
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                                full_response += event.data.delta
                                 
                                 # Update display
                                 response_container.write(f"**Response:**\n{full_response}")
@@ -549,15 +552,16 @@ def render_streaming_events(agent, model_choice, temperature, max_turns):
                     start_time = time.time()
                     
                     async def process_analytics_streaming():
-                        async for event in Runner.run_streamed(agent, analytics_input):
+                        result = Runner.run_streamed(agent, analytics_input)
+                        async for event in result.stream_events():
                             current_time = time.time()
                             
-                            if hasattr(event, 'content') and event.content:
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
                                 # Collect analytics
-                                analytics["chunks"].append(event.content)
-                                analytics["chunk_sizes"].append(len(event.content))
+                                analytics["chunks"].append(event.data.delta)
+                                analytics["chunk_sizes"].append(len(event.data.delta))
                                 analytics["timestamps"].append(current_time - start_time)
-                                analytics["content"] += event.content
+                                analytics["content"] += event.data.delta
                                 
                                 # Update display
                                 response_container.write(f"**Response:**\n{analytics['content']}")
