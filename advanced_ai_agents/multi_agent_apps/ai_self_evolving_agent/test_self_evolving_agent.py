@@ -114,10 +114,10 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         verification_llm = captured["llm"]
 
         self.assertIsInstance(verification_llm, LiteLLM)
-        self.assertEqual(captured["openai_model"], "gpt-4o-mini")
+        self.assertEqual(captured["openai_model"], "gpt-6-luna")
         self.assertEqual(
             verification_llm.config.model,
-            "anthropic/claude-sonnet-5-5",
+            "anthropic/claude-sonnet-5-6",
         )
         self.assertIsNone(verification_llm.config.temperature)
         self.assertIsNone(verification_llm.config.top_p)
@@ -143,7 +143,7 @@ class SelfEvolvingAgentTests(unittest.TestCase):
                     messages=[{"role": "user", "content": "verify"}]
                 )
 
-        self.assertEqual(captured_kwargs["model"], "anthropic/claude-sonnet-5-5")
+        self.assertEqual(captured_kwargs["model"], "anthropic/claude-sonnet-5-6")
         self.assertEqual(captured_kwargs["max_tokens"], 64000)
         self.assertNotIn("temperature", captured_kwargs)
         self.assertNotIn("top_p", captured_kwargs)
@@ -160,11 +160,11 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         )
 
     def test_empty_anthropic_model_uses_default(self):
-        verification_llm = self._run_main(anthropic_model="")["llm"]
+        verification_llm = self._run_main(anthropic_model="   ")["llm"]
 
         self.assertEqual(
             verification_llm.config.model,
-            "anthropic/claude-sonnet-5-5",
+            "anthropic/claude-sonnet-5-6",
         )
 
     def test_bare_anthropic_model_gets_provider_prefix(self):
@@ -183,9 +183,9 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         self.assertEqual(captured["openai_model"], "gpt-test-model")
 
     def test_empty_openai_model_uses_default(self):
-        captured = self._run_main(openai_model="")
+        captured = self._run_main(openai_model="   ")
 
-        self.assertEqual(captured["openai_model"], "gpt-4o-mini")
+        self.assertEqual(captured["openai_model"], "gpt-6-luna")
 
 
 if __name__ == "__main__":

@@ -1,18 +1,26 @@
-"""Exercise routing and fallback with provider calls mocked at the boundary."""
+"""Exercise routing, model configuration, and fallback with provider calls mocked."""
 
+import os
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
-import pytest
+from agno.models.openai import OpenAIResponses
+from agno.run.base import RunStatus
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+import pytest
 
 import rag_database_routing as app
 
 
 @pytest.mark.parametrize(
     "score, reply, expected",
-    [(0.9, None, "products"), (0.2, " Support ", "support"), (0.1, "unknown", None), (0.0, "", None)],
+    [
+        (0.9, None, "products"),
+        (0.2, " Support ", "support"),
+        (0.1, "unknown", None),
+        (0.0, "", None),
+    ],
 )
 def test_route_query(score, reply, expected):
     db = Mock()
@@ -21,7 +29,11 @@ def test_route_query(score, reply, expected):
     with (
         patch.object(app.st, "session_state", state),
         patch.object(app.st, "error") as error,
-        patch.object(app.Agent, "run", return_value=SimpleNamespace(content=reply)) as run,
+        patch.object(
+            app.Agent,
+            "run",
+            return_value=SimpleNamespace(status=RunStatus.completed, content=reply),
+        ) as run,
     ):
         assert app.route_query("Can you help?") == expected
     error.assert_not_called()
@@ -31,7 +43,7 @@ def test_route_query(score, reply, expected):
         run.assert_called_once_with("Can you help?")
 
 
-def test_router_failure_does_not_request_web_fallback():
+def test_router_exception_does_not_request_web_fallback():
     state = SimpleNamespace(openai_api_key="offline", databases={})
     with (
         patch.object(app.st, "session_state", state),
@@ -41,8 +53,20 @@ def test_router_failure_does_not_request_web_fallback():
         app.route_query("Internal question")
 
 
+def test_router_error_status_raises_instead_of_web_fallback():
+    state = SimpleNamespace(openai_api_key="offline", databases={})
+    failed_run = SimpleNamespace(status=RunStatus.error, content="provider offline")
+    with (
+        patch.object(app.st, "session_state", state),
+        patch.object(app.Agent, "run", return_value=failed_run),
+        pytest.raises(RuntimeError, match="provider offline"),
+    ):
+        app.route_query("Internal question")
+
+
 def test_web_fallback_uses_installed_search_package():
-    model = app.ChatOpenAI(api_key="offline")
+    model = app.build_chat_model(app.DEFAULT_OPENAI_MODEL, "offline")
+    assert model.reasoning_effort == "none"
     agent = app.create_fallback_agent(model)
     query = "Example topic"
     call = {"id": "call_1", "name": "web_research", "args": {"query": query}}
@@ -52,7 +76,6 @@ def test_web_fallback_uses_installed_search_package():
         patch.object(app, "DDGS") as search,
     ):
         search.return_value.text.return_value = [result]
-
         generate.side_effect = [
             ChatResult(generations=[ChatGeneration(message=message)])
             for message in (AIMessage(content="", tool_calls=[call]), AIMessage(content="Done"))
@@ -60,3 +83,43 @@ def test_web_fallback_uses_installed_search_package():
         response = agent.invoke({"messages": [HumanMessage(content=query)]})
     search.return_value.text.assert_called_once_with(query, backend="duckduckgo", max_results=5)
     assert "Source text" in response["messages"][-2].content
+
+
+def test_initialize_models_uses_per_session_key_and_openai_model():
+    state = SimpleNamespace(
+        openai_api_key="session-key",
+        qdrant_url="https://example.qdrant.tech",
+        qdrant_api_key="qdrant-key",
+        embeddings=None,
+        llm=None,
+        databases={},
+    )
+    with (
+        patch.dict(os.environ, {}, clear=True),
+        patch.object(app.st, "session_state", state),
+        patch.object(app, "OpenAIEmbeddings") as mock_embeddings,
+        patch.object(app, "QdrantClient", return_value=MagicMock()),
+        patch.object(app, "Qdrant"),
+    ):
+        assert app.initialize_models() is True
+        assert os.environ.get("OPENAI_API_KEY") is None
+
+    mock_embeddings.assert_called_once_with(model="text-embedding-3-small", api_key="session-key")
+    assert state.llm.model_name == "gpt-6-luna"
+    assert state.llm.reasoning_effort == "none"
+    assert state.llm.openai_api_key.get_secret_value() == "session-key"
+
+
+def test_non_gpt6_override_omits_reasoning_effort_and_router_uses_responses():
+    state = SimpleNamespace(openai_api_key="session-key")
+    with (
+        patch.dict(os.environ, {"OPENAI_MODEL": " gpt-4.1-mini "}, clear=True),
+        patch.object(app.st, "session_state", state),
+    ):
+        llm = app.build_chat_model(app.get_openai_model_id(), "session-key")
+        router = app.create_routing_agent()
+
+    assert llm.model_name == "gpt-4.1-mini"
+    assert llm.reasoning_effort is None
+    assert isinstance(router.model, OpenAIResponses)
+    assert router.model.id == "gpt-4.1-mini"
