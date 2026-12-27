@@ -1,0 +1,11 @@
+[project]
+name = "battle-training-mcp-agent"
+version = "0.1.0"
+description = "Read-only MCP client example for the battle.training tank-battle arena ladder"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[tool.uv]
+package = false
