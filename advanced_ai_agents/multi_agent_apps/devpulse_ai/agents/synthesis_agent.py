@@ -6,7 +6,7 @@ comprehensive, actionable intelligence summary. It's the most reasoning-
 intensive agent in the pipeline and uses the strongest available model.
 
 Model Selection:
-    Uses gpt-4.1 by default — the strongest reasoning model — because
+    Uses gpt-6.2-sol by default — a strong reasoning model — because
     synthesis requires cross-referencing multiple signals, identifying
     patterns, generating executive summaries, and producing actionable
     recommendations. This is the one stage where model quality directly
@@ -18,11 +18,11 @@ Model Selection:
 from typing import Dict, Any, List
 from datetime import datetime, timezone
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 
 # Central model config — override via MODEL_SYNTHESIS env var
 import os
-DEFAULT_MODEL = os.environ.get("MODEL_SYNTHESIS", "gpt-4.1")
+DEFAULT_MODEL = os.environ.get("MODEL_SYNTHESIS", "").strip() or "gpt-6.2-sol"
 
 
 class SynthesisAgent:
@@ -47,12 +47,12 @@ class SynthesisAgent:
         Initialize the Synthesis Agent.
 
         Args:
-            model_id: OpenAI model to use. Defaults to gpt-4.1 (strongest reasoning).
+            model_id: OpenAI model to use. Defaults to gpt-6.2-sol (strongest reasoning).
         """
         self.model_id = model_id or DEFAULT_MODEL
         self.agent = Agent(
             name="Intelligence Synthesizer",
-            model=OpenAIChat(id=self.model_id),
+            model=OpenAIResponses(id=self.model_id),
             role="Synthesizes technical signals into actionable intelligence digests",
             instructions=[
                 "Combine relevance scores and risk assessments.",

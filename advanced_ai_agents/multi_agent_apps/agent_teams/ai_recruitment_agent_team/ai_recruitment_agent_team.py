@@ -13,12 +13,19 @@ import pytz
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.tools.email import EmailTools
 from agno.tools.zoom import ZoomTools
 from agno.utils.log import logger
 from streamlit_pdf_viewer import pdf_viewer
 
+
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model_id() -> str:
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
 
 
 class CustomZoomTool(ZoomTools):
@@ -105,8 +112,8 @@ def init_session_state() -> None:
 def create_resume_analyzer() -> Agent:
     """Creates and returns a resume analysis agent."""
     return Agent(
-        model=OpenAIChat(
-            id="gpt-4o",
+        model=OpenAIResponses(
+            id=get_openai_model_id(),
             api_key=st.session_state.openai_api_key
         ),
         description="You are an expert technical recruiter who analyzes resumes.",
@@ -132,8 +139,8 @@ def candidate_mailbox() -> EmailTools:
 
 def create_email_agent() -> Agent:
     return Agent(
-        model=OpenAIChat(
-            id="gpt-4o",
+        model=OpenAIResponses(
+            id=get_openai_model_id(),
             api_key=st.session_state.openai_api_key
         ),
         tools=[candidate_mailbox()],
@@ -159,8 +166,8 @@ def create_scheduler_agent() -> Agent:
 
     return Agent(
         name="Interview Scheduler",
-        model=OpenAIChat(
-            id="gpt-4o",
+        model=OpenAIResponses(
+            id=get_openai_model_id(),
             api_key=st.session_state.openai_api_key
         ),
         tools=[zoom_tools],

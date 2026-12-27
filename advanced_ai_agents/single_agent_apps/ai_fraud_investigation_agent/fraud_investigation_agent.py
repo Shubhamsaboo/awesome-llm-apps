@@ -757,7 +757,7 @@ with st.sidebar:
             "anthropic/claude-opus-4.6",
             "google/gemini-3.1-flash-lite-preview",
             "openai/gpt-5.4",
-            "openai/gpt-4o",
+            "openai/gpt-6-luna",
         ],
         index=0,
         help="Claude Sonnet is a good balance of speed and quality",

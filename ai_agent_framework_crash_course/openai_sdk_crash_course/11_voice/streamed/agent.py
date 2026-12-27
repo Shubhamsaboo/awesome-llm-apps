@@ -1,7 +1,10 @@
 import asyncio
+import os
 import random
 import threading
 import time
+
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 
 import numpy as np
 
@@ -87,7 +90,7 @@ spanish_agent = Agent(
         "You're speaking to a human in real-time, so be polite and concise. Speak in Spanish only. "
         "Help with weather, time, reminders, and news as needed. Keep responses brief for voice interaction."
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     tools=[get_weather, get_time, set_reminder, get_news_summary]
 )
 
@@ -98,7 +101,7 @@ french_agent = Agent(
         "You're speaking to a human in real-time, so be polite and concise. Speak in French only. "
         "Help with weather, time, reminders, and news as needed. Keep responses brief for voice interaction."
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     tools=[get_weather, get_time, set_reminder, get_news_summary]
 )
 
@@ -122,7 +125,7 @@ agent = Agent(
         Keep responses brief and conversational since this is a voice interface.
         Acknowledge when users switch topics or ask follow-up questions."""
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     handoffs=[spanish_agent, french_agent],
     tools=[get_weather, get_time, set_reminder, get_news_summary],
 )

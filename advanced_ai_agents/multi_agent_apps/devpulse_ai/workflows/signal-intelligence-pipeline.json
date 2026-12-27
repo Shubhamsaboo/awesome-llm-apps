@@ -96,29 +96,20 @@
         },
         {
             "parameters": {
-                "resource": "chat",
-                "model": "gpt-4o-mini",
-                "prompt": {
-                    "messages": [
+                "promptType": "define",
+                "text": "=Title: {{ $json.title }}\nDescription: {{ $json.description }}",
+                "messages": {
+                    "messageValues": [
                         {
-                            "role": "system",
-                            "content": "You are a Relevance Scoring Agent. Score the following content from 0-100 based on its relevance to AI/ML developers. Return ONLY a JSON object: {\"score\": <number>, \"reason\": \"<1 sentence>\"}"
-                        },
-                        {
-                            "role": "user",
-                            "content": "Title: {{ $json.title }}\nDescription: {{ $json.description }}"
+                            "message": "You are a Relevance Scoring Agent. Score the following content from 0-100 based on its relevance to AI/ML developers. Return ONLY a JSON object: {\"score\": <number>, \"reason\": \"<1 sentence>\"}"
                         }
                     ]
-                },
-                "options": {
-                    "temperature": 0.1,
-                    "maxOutputTokens": 100
                 }
             },
             "id": "relevance-agent",
             "name": "Relevance Agent",
-            "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
-            "typeVersion": 1,
+            "type": "@n8n/n8n-nodes-langchain.chainLlm",
+            "typeVersion": 1.4,
             "position": [
                 1100,
                 400
@@ -127,34 +118,63 @@
         },
         {
             "parameters": {
-                "resource": "chat",
-                "model": "gpt-4o-mini",
-                "prompt": {
-                    "messages": [
+                "model": {
+                    "__rl": true,
+                    "mode": "id",
+                    "value": "gpt-6-luna"
+                },
+                "options": {}
+            },
+            "id": "relevance-model",
+            "name": "OpenAI Relevance Model",
+            "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+            "typeVersion": 1.2,
+            "position": [
+                1100,
+                560
+            ],
+            "notes": "OpenAI chat model sub-node for Relevance Agent (reasoning-aware token budget)"
+        },
+        {
+            "parameters": {
+                "promptType": "define",
+                "text": "=Title: {{ $json.title }}\nDescription: {{ $json.description }}",
+                "messages": {
+                    "messageValues": [
                         {
-                            "role": "system",
-                            "content": "You are a Risk Assessment Agent. Analyze for: breaking changes, security vulnerabilities, or deprecations. Return ONLY a JSON object: {\"risk_level\": \"HIGH|MEDIUM|LOW\", \"concerns\": [\"<list>\"]}"
-                        },
-                        {
-                            "role": "user",
-                            "content": "Title: {{ $json.title }}\nDescription: {{ $json.description }}"
+                            "message": "You are a Risk Assessment Agent. Analyze for: breaking changes, security vulnerabilities, or deprecations. Return ONLY a JSON object: {\"risk_level\": \"HIGH|MEDIUM|LOW\", \"concerns\": [\"<list>\"]}"
                         }
                     ]
-                },
-                "options": {
-                    "temperature": 0.1,
-                    "maxOutputTokens": 150
                 }
             },
             "id": "risk-agent",
             "name": "Risk Agent",
-            "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
-            "typeVersion": 1,
+            "type": "@n8n/n8n-nodes-langchain.chainLlm",
+            "typeVersion": 1.4,
             "position": [
                 1100,
-                600
+                740
             ],
             "notes": "Flags breaking changes and security vulnerabilities"
+        },
+        {
+            "parameters": {
+                "model": {
+                    "__rl": true,
+                    "mode": "id",
+                    "value": "gpt-6-luna"
+                },
+                "options": {}
+            },
+            "id": "risk-model",
+            "name": "OpenAI Risk Model",
+            "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+            "typeVersion": 1.2,
+            "position": [
+                1100,
+                900
+            ],
+            "notes": "OpenAI chat model sub-node for Risk Agent (reasoning-aware token budget)"
         }
     ],
     "connections": {
@@ -224,6 +244,28 @@
                     {
                         "node": "Risk Agent",
                         "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "OpenAI Relevance Model": {
+            "ai_languageModel": [
+                [
+                    {
+                        "node": "Relevance Agent",
+                        "type": "ai_languageModel",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "OpenAI Risk Model": {
+            "ai_languageModel": [
+                [
+                    {
+                        "node": "Risk Agent",
+                        "type": "ai_languageModel",
                         "index": 0
                     }
                 ]

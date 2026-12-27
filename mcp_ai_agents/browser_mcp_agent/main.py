@@ -5,7 +5,7 @@ from textwrap import dedent
 
 from mcp_agent.app import MCPApp
 from mcp_agent.agents.agent import Agent
-from mcp_agent.workflows.llm.augmented_llm_openai import OpenAIAugmentedLLM
+from openai_llm import BrowserOpenAIAugmentedLLM
 from mcp_agent.workflows.llm.augmented_llm import RequestParams
 
 # Page config
@@ -73,7 +73,7 @@ async def setup_agent():
             
             # Initialize agent and attach LLM
             await st.session_state.browser_agent.initialize()
-            st.session_state.llm = await st.session_state.browser_agent.attach_llm(OpenAIAugmentedLLM)
+            st.session_state.llm = await st.session_state.browser_agent.attach_llm(BrowserOpenAIAugmentedLLM)
             
             # List tools once
             logger = st.session_state.mcp_agent_app.logger

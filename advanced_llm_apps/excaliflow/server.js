@@ -28,7 +28,7 @@ const VALID_NODE_TYPES = new Set(['rectangle', 'ellipse', 'diamond', 'sticky']);
 const VALID_COLORS = new Set(['#171717', '#0070f3', '#7928ca', '#10b981', '#f59e0b', '#ef4444', '#06b6d4']);
 const DEFAULT_AI_MODELS = {
   gemini: 'gemini-helium',
-  openai: 'gpt-4o-mini',
+  openai: 'gpt-6-luna',
   anthropic: 'claude-haiku-5-5',
   ollama: 'llama3.2'
 };
@@ -176,8 +176,9 @@ async function fetchSuggestionsFromProvider(cfg, payload) {
       },
       signal,
       body: JSON.stringify({
+        // No sampling parameters: GPT-6 models reason by default and reject
+        // `temperature` while reasoning is enabled.
         model: cfg.model,
-        temperature: 0.4,
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt }

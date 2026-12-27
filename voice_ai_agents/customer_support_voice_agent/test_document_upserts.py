@@ -250,8 +250,17 @@ class SessionKeyTests(unittest.TestCase):
             await asyncio.sleep(0)
             return SimpleNamespace(final_output="answer")
 
-        speech = MagicMock()
-        speech.audio.speech.create = AsyncMock(return_value=SimpleNamespace(content=b"mp3"))
+        speech_keys = []
+
+        def speech_client(*, api_key):
+            # Used as "async with AsyncOpenAI(api_key=...) as client".
+            connection = MagicMock()
+            connection.__aenter__.return_value = api_key
+            return connection
+
+        async def synthesize(client_key, *, text, voice, instructions):
+            speech_keys.append(client_key)
+            return b"wav"
         client = MagicMock()
         client.query_points.return_value.points = [SimpleNamespace(payload={"url": "u", "content": "c"})]
 
@@ -268,11 +277,13 @@ class SessionKeyTests(unittest.TestCase):
              patch.dict(os.environ, OPENAI_API_KEY="server"), \
              patch.object(app.tempfile, "gettempdir", return_value=directory), \
              patch.object(app, "Runner", SimpleNamespace(run=run)), \
-             patch.object(app, "AsyncOpenAI", return_value=speech):
+             patch.object(app, "synthesize_speech_realtime", synthesize), \
+             patch.object(app, "AsyncOpenAI", speech_client):
             results = asyncio.run(both())
             self.assertEqual(os.environ["OPENAI_API_KEY"], "server")
         self.assertEqual([r["status"] for r in results], ["success"] * 2, results)
         self.assertEqual(sorted(seen), [("key-a", "key-a")] * 2 + [("key-b", "key-b")] * 2)
+        self.assertEqual(sorted(speech_keys), ["key-a", "key-b"])
 
 
 if __name__ == "__main__":

@@ -1566,7 +1566,7 @@
     </div>
     <div class="ai-field" id="aiModelField" style="display:none">
       <label for="aiModelInput">Model (optional override)</label>
-      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-helium, gpt-4o-mini, llama3.2" />
+      <input id="aiModelInput" type="text" class="ai-input" placeholder="e.g. gemini-helium, gpt-6-luna, llama3.2" />
     </div>
     <div style="font-size:11px;color:var(--text-muted);line-height:1.4">
       Select a node and press <strong>Tab</strong> to accept a predicted next component, <strong>⇧Tab</strong> to cycle alternatives, or <strong>Esc</strong> to dismiss. Offline mode falls back smoothly to normal Tab chaining.
@@ -4420,7 +4420,7 @@
       }
 
       if (p === 'openai') {
-        const model = state.ai.byokModel.trim() || 'gpt-4o-mini';
+        const model = state.ai.byokModel.trim() || 'gpt-6-luna';
         const res = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
@@ -4429,8 +4429,9 @@
           },
           signal,
           body: JSON.stringify({
+            // No sampling parameters: GPT-6 models reason by default and reject
+            // `temperature` while reasoning is enabled.
             model,
-            temperature: 0.4,
             messages: [
               { role: 'system', content: systemPrompt },
               { role: 'user', content: userPrompt }

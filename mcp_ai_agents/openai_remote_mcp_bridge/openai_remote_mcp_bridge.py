@@ -15,13 +15,26 @@ from openai import AsyncOpenAI
 
 
 DEFAULT_MCP_SERVER_URL = "https://search.parallel.ai/mcp"
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_MAX_TOOL_CALLS = 6
 READ_TIMEOUT_SECONDS = 120
 MAX_TOOL_RESULT_CHARS = 12_000
 MAX_TRACE_CHARS = 500
 MAX_TOOL_DISCOVERY_PAGES = 100
 OPENAI_FUNCTION_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def chat_reasoning_options(model: str) -> dict[str, str]:
+    """Return the reasoning override a model needs to call tools on Chat Completions.
+
+    GPT-6 Luna reasons at ``medium`` by default and only accepts function calling
+    on Chat Completions with reasoning disabled. Other models are left untouched:
+    some (for example ``gpt-6.2-sol``) reject ``none`` and older ones reject the
+    parameter entirely.
+    """
+    if model.strip().lower().startswith("gpt-6-luna"):
+        return {"reasoning_effort": "none"}
+    return {}
 
 
 def limit_text(text: str, max_chars: int = MAX_TOOL_RESULT_CHARS) -> str:
@@ -321,7 +334,11 @@ async def run_bridge(
                 api_key=api_key, timeout=READ_TIMEOUT_SECONDS
             ) as client:
                 while True:
-                    request: dict[str, Any] = {"model": model, "messages": messages}
+                    request: dict[str, Any] = {
+                        "model": model,
+                        "messages": messages,
+                        **chat_reasoning_options(model),
+                    }
                     if requested_calls < max_tool_calls:
                         request.update(
                             tools=openai_tools,
@@ -417,7 +434,10 @@ def main() -> None:
     parser.add_argument("task", nargs="?", help="Task for the model; omit with --list-tools")
     parser.add_argument("--list-tools", action="store_true", help="Discover tools without OpenAI")
     parser.add_argument("--server-url", default=os.getenv("MCP_SERVER_URL", DEFAULT_MCP_SERVER_URL))
-    parser.add_argument("--model", default=os.getenv("OPENAI_MODEL", DEFAULT_MODEL))
+    parser.add_argument(
+        "--model",
+        default=os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_MODEL,
+    )
     parser.add_argument("--tools", help="Optional comma-separated discovered tool names")
     parser.add_argument("--max-tool-calls", type=int, default=DEFAULT_MAX_TOOL_CALLS)
     args = parser.parse_args()
