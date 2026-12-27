@@ -8,6 +8,7 @@ Zero transcription. Pure visual matching.
 
 import hashlib
 import io
+import logging
 import os
 import shutil
 import subprocess
@@ -27,6 +28,12 @@ GEMINI_API_KEY = os.environ.get("GOOGLE_API_KEY", "")
 EMBED_MODEL = "gemini-embedding-2-preview"
 DESCRIBE_MODEL = "gemini-3-flash-preview"
 COLLECTION_NAME = "video_frames"
+
+logger = logging.getLogger(__name__)
+
+
+class VideoProcessingError(Exception):
+    """ffprobe or ffmpeg could not read the video, or stopped part-way through it."""
 
 
 class VideoStore:
@@ -105,17 +112,35 @@ class VideoStore:
         """Remove the frames and index rows of an ingestion that did not finish.
 
         The frames directory is served publicly, so a failed ingestion must not
-        leave images there. Cleanup problems never replace the original error.
+        leave images there. A cleanup problem is logged with the video id, so
+        the leftovers can be removed by hand, and never replaces the error that
+        made the ingestion fail.
         """
         try:
             self.collection.delete(where={"video_id": video_id})
         except Exception:
-            pass
+            logger.exception("Could not remove index rows of failed video ingestion %s", video_id)
         folder = self.frames_dir / video_id
-        if folder.is_symlink():
-            folder.unlink(missing_ok=True)
-        elif folder.is_dir():
-            shutil.rmtree(folder, ignore_errors=True)
+        try:
+            if folder.is_symlink():
+                folder.unlink()
+            elif folder.is_dir():
+                shutil.rmtree(folder)
+        except OSError:
+            logger.exception("Could not remove frames of failed video ingestion %s at %s",
+                             video_id, folder)
+
+    @staticmethod
+    def _run_tool(command: list[str]) -> str:
+        """Run ffprobe or ffmpeg and return its output; a non-zero exit is a failure."""
+        result = subprocess.run(command, capture_output=True, text=True, errors="replace")
+        if result.returncode != 0:
+            logger.warning("%s exited with status %s: %s", command[0], result.returncode,
+                           (result.stderr or "").strip()[-2000:])
+            raise VideoProcessingError(
+                f"{command[0]} could not process the video (exit status {result.returncode})"
+            )
+        return result.stdout
 
     def extract_frames(self, video_path: str, fps: float = 1.0) -> list[dict]:
         """Extract frames from video using ffmpeg."""
@@ -123,18 +148,20 @@ class VideoStore:
         video_id = output_dir.name
         try:
             # Get video duration
-            result = subprocess.run(
+            probed = self._run_tool(
                 ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-                 "-of", "csv=p=0", video_path],
-                capture_output=True, text=True,
-            )
-            duration = float(result.stdout.strip()) if result.stdout.strip() else 0
+                 "-of", "csv=p=0", video_path]
+            ).strip()
+            try:
+                duration = float(probed) if probed else 0
+            except ValueError:
+                duration = 0  # some containers report "N/A"
 
-            # Extract frames
-            subprocess.run(
+            # Extract frames. A run that fails part-way may already have written
+            # frames; they are discarded below rather than indexed.
+            self._run_tool(
                 ["ffmpeg", "-i", video_path, "-vf", f"fps={fps}",
-                 "-q:v", "2", str(output_dir / "frame_%04d.jpg"), "-y"],
-                capture_output=True,
+                 "-q:v", "2", str(output_dir / "frame_%04d.jpg"), "-y"]
             )
 
             # Collect frame info
@@ -165,7 +192,10 @@ class VideoStore:
 
         A failed ingestion leaves no frames and no index rows behind.
         """
-        frames, duration, video_id = self.extract_frames(video_path, fps)
+        try:
+            frames, duration, video_id = self.extract_frames(video_path, fps)
+        except VideoProcessingError as error:
+            return {"error": str(error)}
 
         if not frames:
             self._discard_ingestion(video_id)

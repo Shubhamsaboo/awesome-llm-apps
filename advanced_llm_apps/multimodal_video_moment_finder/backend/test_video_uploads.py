@@ -141,9 +141,48 @@ class VideoUploadTests(unittest.TestCase):
         self.assertEqual(list(Path("uploads").iterdir()), [])
         self.assertEqual(self.server.store.collection.count(), 0)
 
-    def test_unreadable_video_leaves_no_frame_directory(self):
-        failed = self.upload("clip.mp4", b"not a video")
+    def failing_ffmpeg(self):
+        """Put an ffmpeg on PATH that runs the real one and then reports failure."""
+        shim = Path("shims").resolve()
+        shim.mkdir()
+        script = shim / "ffmpeg"
+        script.write_text(f'#!/bin/sh\n"{shutil.which("ffmpeg")}" "$@"\nexit 1\n')
+        script.chmod(0o755)
+        return patch.dict(os.environ, PATH=f"{shim}{os.pathsep}{os.environ['PATH']}")
+
+    def test_ffmpeg_failure_after_writing_frames_is_not_indexed(self):
+        original = self.video("red")
+        response = self.upload("clip.mp4", original)
+        self.assertEqual(response.status_code, 200, response.text)
+        video_id = response.json()["video_id"]
+        frames, uploads = self.frame_files(), set(Path("uploads").iterdir())
+        written = []
+        discard = self.server.store._discard_ingestion
+
+        def record_then_discard(failed_id):
+            written.extend(Path("frames", failed_id).glob("frame_*.jpg"))
+            return discard(failed_id)
+
+        partial = self.video("blue")
+        with self.failing_ffmpeg(), self.assertLogs("video_store", "WARNING"), \
+                patch.object(self.server.store, "_discard_ingestion", record_then_discard):
+            failed = self.upload("clip.mp4", partial)
+
+        # The real ffmpeg did write a frame before the non-zero exit.
+        self.assertEqual(len(written), 1)
         self.assertEqual(failed.status_code, 500)
+        self.assertEqual(failed.json()["detail"], "ffmpeg could not process the video (exit status 1)")
+        self.assertEqual(self.frame_files(), frames)
+        self.assertEqual(set(Path("uploads").iterdir()), uploads)
+        self.assertEqual(self.server.store.collection.count(), 1)
+        self.assertEqual(list(self.listed()), [video_id])
+        self.assert_playback(self.listed()[video_id], original)
+
+    def test_unreadable_video_leaves_no_frame_directory(self):
+        with self.assertLogs("video_store", "WARNING"):
+            failed = self.upload("clip.mp4", b"not a video")
+        self.assertEqual(failed.status_code, 500)
+        self.assertEqual(failed.json()["detail"], "ffprobe could not process the video (exit status 1)")
         self.assertEqual(self.frame_files(), [])
         self.assertEqual(list(Path("uploads").iterdir()), [])
 

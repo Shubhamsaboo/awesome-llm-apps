@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -151,10 +152,78 @@ class VideoStoreTests(unittest.TestCase):
         self.empty_response = True
         with patch.object(self.store, "extract_frames", return_value=self.frames(2)), \
                 patch.object(self.store.collection, "delete",
-                             side_effect=RuntimeError("cleanup unavailable")):
+                             side_effect=RuntimeError("cleanup unavailable")), \
+                self.assertLogs("video_store", "ERROR") as logs:
             with self.assertRaisesRegex(ValueError, "one vector per frame"):
                 self.store.ingest_video("unused.mp4", "clip.mp4")
         self.assertEqual(list(self.store.frames_dir.iterdir()), [])
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("Could not remove index rows of failed video ingestion a123bcde", logs.output[0])
+        self.assertIn("cleanup unavailable", logs.output[0])
+
+    def test_frames_that_cannot_be_removed_are_reported_with_the_original_error(self):
+        self.empty_response = True
+        frames = self.frames(2)
+        with patch.object(self.store, "extract_frames", return_value=frames), \
+                patch("video_store.shutil.rmtree", side_effect=PermissionError("read-only volume")), \
+                self.assertLogs("video_store", "ERROR") as logs:
+            with self.assertRaisesRegex(ValueError, "one vector per frame"):
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assertEqual(len(logs.records), 1)
+        self.assertIn("Could not remove frames of failed video ingestion a123bcde", logs.output[0])
+        self.assertIn(str(self.store.frames_dir / "a123bcde"), logs.output[0])
+        self.assertIn("read-only volume", logs.output[0])
+        self.assertEqual(self.store.collection.count(), 0)
+
+    def tools(self, ffprobe=(0, "1.0\n"), ffmpeg_status=0, frames=1):
+        """Stand-ins for ffprobe and ffmpeg; ffmpeg writes real frames before it exits."""
+        commands = []
+
+        def run(command, **kwargs):
+            commands.append(command[0])
+            if command[0] == "ffprobe":
+                return subprocess.CompletedProcess(command, ffprobe[0], ffprobe[1], "")
+            pattern = next(part for part in command if part.endswith("frame_%04d.jpg"))
+            for index in range(frames):
+                Image.new("RGB", (1, 1), (index,) * 3).save(pattern % (index + 1))
+            return subprocess.CompletedProcess(command, ffmpeg_status, "", "Invalid data found\n")
+
+        return commands, patch("video_store.subprocess.run", side_effect=run)
+
+    def test_ffmpeg_that_writes_a_frame_and_then_fails_is_not_indexed(self):
+        other = self.other_video()
+        for status in (1, 187, -9):
+            with self.subTest(status=status):
+                commands, tools = self.tools(ffmpeg_status=status, frames=1)
+                with tools, self.assertLogs("video_store", "WARNING") as logs:
+                    result = self.store.ingest_video("partial.mp4", "clip.mp4")
+                self.assertEqual(commands, ["ffprobe", "ffmpeg"])
+                self.assertEqual(result, {
+                    "error": f"ffmpeg could not process the video (exit status {status})"})
+                self.assertIn("Invalid data found", logs.output[0])
+                self.assertEqual(self.batches, [])
+                self.assert_only_other_video_remains(other)
+
+    def test_failed_probe_stops_before_extraction(self):
+        other = self.other_video()
+        commands, tools = self.tools(ffprobe=(1, ""))
+        with tools, self.assertLogs("video_store", "WARNING"):
+            result = self.store.ingest_video("unreadable.mp4", "clip.mp4")
+        self.assertEqual(commands, ["ffprobe"])
+        self.assertEqual(result, {"error": "ffprobe could not process the video (exit status 1)"})
+        self.assert_only_other_video_remains(other)
+
+    def test_successful_tools_index_every_extracted_frame(self):
+        for probed, duration in (("2.5\n", 2.5), ("", 0), ("N/A\n", 0)):
+            with self.subTest(probed=probed):
+                commands, tools = self.tools(ffprobe=(0, probed), frames=2)
+                with tools:
+                    result = self.store.ingest_video("whole.mp4", "clip.mp4")
+                self.assertEqual((result["frames_extracted"], result["duration"]), (2, duration))
+                rows = self.store.collection.get(where={"video_id": result["video_id"]})
+                self.assertEqual(len(rows["ids"]), 2)
+                self.assertEqual(
+                    len(list((self.store.frames_dir / result["video_id"]).iterdir())), 2)
 
     def test_video_without_frames_leaves_no_directory(self):
         folder = self.store.frames_dir / "a123bcde"
