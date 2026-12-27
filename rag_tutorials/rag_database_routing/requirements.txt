@@ -8,4 +8,4 @@ pypdf>=4.0.0
 agno
 langchain-openai==0.2.14
 langgraph==0.2.53
-ddgs
+ddgs>=9.0.0

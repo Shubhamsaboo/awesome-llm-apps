@@ -13,7 +13,7 @@ A Streamlit application that demonstrates an advanced implementation of RAG Agen
 
 - **RAG Orchestration**: Utilizes Langchain for orchestrating the retrieval augmented generation process, ensuring that the most relevant information is retrieved and presented to the user.
 
-- **Fallback Mechanism**: If no relevant documents are found in the databases, a LangGraph agent with a DuckDuckGo search tool is used to perform web research and provide an answer.
+- **Fallback Mechanism**: If no relevant documents are found in the databases, a LangGraph agent with a web search tool (the `ddgs` package) performs web research and provides an answer. If the search cannot run or returns nothing, the answer is labelled as a general model response rather than a web search result.
 
 ## How to Run?
 
@@ -53,17 +53,19 @@ Several browser sessions can share one Qdrant cluster. Each session stores its u
 
 Use **Delete this session's documents** in the sidebar to remove the session's collections from the cluster. Collections of sessions that were closed without deleting stay in the cluster until you remove them in Qdrant.
 
+Clearing a credential field disconnects the app until it is filled in again. Changing the Qdrant URL or API key empties the upload widgets, so files chosen for one cluster are not indexed into another; switch back to the first cluster to query or delete what the session stored there. A database is used for routing only after an upload to it has been stored, and a collection created for an upload that fails is removed again.
+
 Offline regression tests (no API keys, in-memory Qdrant):
 
 ```bash
-python -m unittest test_retrieval_consistency test_session_isolation
+python -m unittest test_retrieval_consistency test_session_isolation test_web_search_fallback
 ```
 
 ## Technologies Used
 
 - **Langchain**: For RAG orchestration, ensuring efficient retrieval and generation of information.
 - **Agno Agent**: Used as the router agent to determine the most relevant database for a given query.
-- **LangGraph Agent**: Acts as a fallback mechanism, utilizing DuckDuckGo for web research when necessary.
+- **LangGraph Agent**: Acts as a fallback mechanism, utilizing web search (`ddgs`) for web research when necessary.
 - **Streamlit**: Provides a user-friendly interface for document upload and querying.
 - **Qdrant**: Used for managing the databases, storing and retrieving document embeddings efficiently.
 

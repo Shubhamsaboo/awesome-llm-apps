@@ -17,7 +17,7 @@ from langchain_core.messages import HumanMessage
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain import hub
 from langgraph.prebuilt import create_react_agent
-from langchain_community.tools import DuckDuckGoSearchRun
+from ddgs import DDGS
 from langchain_core.language_models import BaseLanguageModel
 from langchain_core.prompts import ChatPromptTemplate
 from qdrant_client import QdrantClient
@@ -37,9 +37,9 @@ def init_session_state():
         st.session_state.llm = None
     if 'databases' not in st.session_state:
         st.session_state.databases = {}
-    if 'collection_namespace' not in st.session_state:
-        # Unguessable per-session suffix for this session's Qdrant collections.
-        st.session_state.collection_namespace = uuid.uuid4().hex
+    if 'collection_namespaces' not in st.session_state:
+        # Unguessable per-session collection suffix, one for each Qdrant destination.
+        st.session_state.collection_namespaces = {}
 
 init_session_state()
 
@@ -74,6 +74,31 @@ COLLECTIONS: Dict[DatabaseType, CollectionConfig] = {
 VECTOR_SIZE = 1536
 
 
+def connection_fingerprint(*values: str) -> str:
+    """Identify connection settings for change detection without copying the secrets."""
+    digest = hashlib.sha256()
+    for value in values:
+        encoded = (value or "").encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big") + encoded)
+    return digest.hexdigest()
+
+
+def qdrant_destination() -> str:
+    """Fingerprint of the Qdrant cluster and key the session currently points at."""
+    return connection_fingerprint(st.session_state.qdrant_url, st.session_state.qdrant_api_key)
+
+
+def session_namespace() -> str:
+    """This session's random collection suffix on the current Qdrant destination.
+
+    Each destination keeps its own suffix, so after switching clusters and back
+    the session still finds, and can still delete, what it stored on the first.
+    """
+    return st.session_state.collection_namespaces.setdefault(
+        qdrant_destination(), uuid.uuid4().hex
+    )
+
+
 def session_collection_name(db_type: DatabaseType) -> str:
     """Qdrant collection that holds this browser session's documents for one database.
 
@@ -81,7 +106,29 @@ def session_collection_name(db_type: DatabaseType) -> str:
     collections carrying its own random namespace, so one session's uploads are
     never retrieved for another session's questions.
     """
-    return f"{COLLECTIONS[db_type].collection_name}_{st.session_state.collection_namespace}"
+    return f"{COLLECTIONS[db_type].collection_name}_{session_namespace()}"
+
+
+def forget_connection() -> None:
+    """Drop everything built with a previous or incomplete set of credentials."""
+    st.session_state.embeddings = None
+    st.session_state.llm = None
+    st.session_state.qdrant_client = None
+    st.session_state.databases = {}
+
+
+def apply_credentials(openai_api_key: str, qdrant_url: str, qdrant_api_key: str) -> None:
+    """Store what the sidebar inputs hold now, including inputs that were cleared."""
+    st.session_state.openai_api_key = (openai_api_key or "").strip()
+    st.session_state.qdrant_url = (qdrant_url or "").strip()
+    st.session_state.qdrant_api_key = (qdrant_api_key or "").strip()
+    destination = qdrant_destination()
+    if st.session_state.get("active_destination") != destination:
+        forget_connection()
+        st.session_state.active_destination = destination
+        # New upload widgets: files chosen for the previous destination must not
+        # be indexed into this one.
+        st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
 
 
 def _open_database(client: QdrantClient, db_type: DatabaseType) -> Qdrant:
@@ -94,6 +141,7 @@ def _open_database(client: QdrantClient, db_type: DatabaseType) -> Qdrant:
 
 def initialize_models():
     """Initialize OpenAI models and Qdrant client"""
+    forget_connection()
     if (st.session_state.openai_api_key and 
         st.session_state.qdrant_url and 
         st.session_state.qdrant_api_key):
@@ -109,48 +157,66 @@ def initialize_models():
             )
             
             # Test connection, and reopen the collections this session already filled.
+            # A collection left empty by a failed upload is not a database to route to.
             existing = {collection.name for collection in client.get_collections().collections}
+            databases = {}
+            for db_type in COLLECTIONS:
+                name = session_collection_name(db_type)
+                if name in existing and client.count(collection_name=name, exact=True).count > 0:
+                    databases[db_type] = _open_database(client, db_type)
             st.session_state.qdrant_client = client
-            st.session_state.databases = {
-                db_type: _open_database(client, db_type)
-                for db_type in COLLECTIONS
-                if session_collection_name(db_type) in existing
-            }
+            st.session_state.databases = databases
             
             return True
         except Exception as e:
+            forget_connection()
             st.error(f"Failed to connect to Qdrant: {str(e)}")
             return False
     return False
 
 
-def get_or_create_database(db_type: DatabaseType) -> Qdrant:
-    """Return this session's database, creating its collection on first upload."""
-    db = st.session_state.databases.get(db_type)
-    if db is None:
-        client = st.session_state.qdrant_client
-        name = session_collection_name(db_type)
-        if not client.collection_exists(name):
-            client.create_collection(
-                collection_name=name,
-                vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
-            )
-        db = _open_database(client, db_type)
-        st.session_state.databases[db_type] = db
-    return db
+def add_session_documents(db_type: DatabaseType, documents: List[Document], ids: List[str]) -> None:
+    """Store documents in this session's collection for one database.
+
+    The database becomes available for routing only after the documents are
+    stored. A collection created for an upload that then fails is removed again.
+    """
+    client = st.session_state.qdrant_client
+    name = session_collection_name(db_type)
+    created = not client.collection_exists(name)
+    if created:
+        client.create_collection(
+            collection_name=name,
+            vectors_config=VectorParams(size=VECTOR_SIZE, distance=Distance.COSINE),
+        )
+    db = _open_database(client, db_type)
+    try:
+        db.add_documents(documents, ids=ids)
+    except Exception:
+        if created:
+            try:
+                client.delete_collection(name)
+            except Exception as cleanup_error:
+                st.warning(f"Could not remove the empty collection {name}: {cleanup_error}")
+        raise
+    st.session_state.databases[db_type] = db
 
 
 def delete_session_documents() -> None:
-    """Delete this session's collections and start a fresh, empty namespace."""
+    """Delete this session's collections on the current Qdrant destination."""
     client = st.session_state.qdrant_client
     for db_type in COLLECTIONS:
         name = session_collection_name(db_type)
         if client.collection_exists(name):
             client.delete_collection(name)
     st.session_state.databases = {}
-    st.session_state.pop("stored_uploads", None)
-    # A new namespace also resets the upload widgets, so nothing is re-added.
-    st.session_state.collection_namespace = uuid.uuid4().hex
+    destination = qdrant_destination()
+    st.session_state.stored_uploads = {
+        key for key in st.session_state.get("stored_uploads", set()) if key[0] != destination
+    }
+    # A new namespace and new upload widgets, so nothing is re-added.
+    st.session_state.collection_namespaces[destination] = uuid.uuid4().hex
+    st.session_state.upload_generation = st.session_state.get("upload_generation", 0) + 1
 
 
 def process_document(file) -> List[Document]:
@@ -249,17 +315,41 @@ def route_query(question: str) -> Optional[DatabaseType]:
         st.error(f"Routing error: {str(e)}")
         return None
 
-def create_fallback_agent(chat_model: BaseLanguageModel):
-    """Create a LangGraph agent for web research."""
-    
+def search_web(query: str, max_results: int = 5) -> List[Dict[str, Any]]:
+    """Search the web with the ddgs package listed in requirements.txt.
+
+    Returns result dictionaries with "title", "href" and "body". Raises when the
+    search cannot run or finds nothing.
+    """
+    return DDGS().text(query, max_results=max_results)
+
+
+def format_search_results(results: List[Dict[str, Any]]) -> str:
+    entries = []
+    for result in results:
+        parts = [str(result.get(field) or "").strip() for field in ("title", "href", "body")]
+        if any(parts):
+            entries.append("\n".join(part for part in parts if part))
+    return "\n\n".join(entries)
+
+
+def create_fallback_agent(chat_model: BaseLanguageModel, searches: Optional[List[bool]] = None):
+    """Create a LangGraph agent for web research.
+
+    ``searches`` receives one entry per search the agent runs: True when it
+    returned web results, False when it failed or found nothing.
+    """
+    searches = searches if searches is not None else []
+
     def web_research(query: str) -> str:
-        """Web search with result formatting."""
+        """Search the web and return the top results."""
         try:
-            search = DuckDuckGoSearchRun(num_results=5)
-            results = search.run(query)
-            return results
+            results = format_search_results(search_web(query))
         except Exception as e:
-            return f"Search failed: {str(e)}. Providing answer based on general knowledge."
+            searches.append(False)
+            return f"Web search is unavailable ({str(e)}). No web results were retrieved."
+        searches.append(bool(results))
+        return results or "The web search returned no results."
 
     tools = [web_research]
     
@@ -304,9 +394,14 @@ def query_database(db: Qdrant, question: str) -> tuple[str, list]:
         st.error(f"Error: {str(e)}")
         return "I encountered an error. Please try rephrasing your question.", []
     
+WEB_ANSWER_LABEL = "Web Search Result:"
+GENERAL_ANSWER_LABEL = "Web search unavailable. General model response (not based on web results):"
+
+
 def _handle_web_fallback(question: str) -> tuple[str, list]:
     st.info("No relevant documents found. Searching web...")
-    fallback_agent = create_fallback_agent(st.session_state.llm)
+    searches: List[bool] = []
+    fallback_agent = create_fallback_agent(st.session_state.llm, searches)
     
     with st.spinner('Researching...'):
         agent_input = {
@@ -316,19 +411,22 @@ def _handle_web_fallback(question: str) -> tuple[str, list]:
             "is_last_step": False
         }
         
+        answer = None
         try:
             response = fallback_agent.invoke(agent_input, config={"recursion_limit": 100})
-            if not isinstance(response, dict) or not response.get("messages"):
-                raise ValueError("Empty web result")
-            answer = response["messages"][-1].content
-            if not answer:
-                raise ValueError("Empty web answer")
-            return f"Web Search Result:\n{answer}", []
-                
+            if isinstance(response, dict) and response.get("messages"):
+                answer = response["messages"][-1].content
         except Exception:
-            # Fallback to general LLM response
-            fallback_response = st.session_state.llm.invoke(question).content
-            return f"Web search unavailable. General response: {fallback_response}", []
+            answer = None
+
+        # Only an answer written after a search that returned results is web research.
+        if answer and any(searches):
+            return f"{WEB_ANSWER_LABEL}\n{answer}", []
+
+        st.warning("Web search was unavailable, so this answer is not based on web results.")
+        if not answer:
+            answer = st.session_state.llm.invoke(question).content
+        return f"{GENERAL_ANSWER_LABEL}\n{answer}", []
 
 def main():
     """Main application function."""
@@ -360,13 +458,8 @@ def main():
             value=st.session_state.qdrant_api_key
         )
         
-        # Update session state
-        if api_key:
-            st.session_state.openai_api_key = api_key
-        if qdrant_url:
-            st.session_state.qdrant_url = qdrant_url
-        if qdrant_api_key:
-            st.session_state.qdrant_api_key = qdrant_api_key
+        # Update session state. A cleared input clears the stored credential too.
+        apply_credentials(api_key, qdrant_url, qdrant_api_key)
             
         # Initialize models if all credentials are provided
         if (st.session_state.openai_api_key and 
@@ -378,11 +471,13 @@ def main():
                 st.error("Failed to initialize. Please check your credentials.")
                 st.stop()
         else:
+            forget_connection()
             st.warning("Please enter all required credentials to continue")
             st.stop()
 
         st.markdown("---")
-        st.caption("Uploaded documents are stored in Qdrant collections that belong to this browser session only.")
+        st.caption("Uploaded documents are stored in Qdrant collections that belong to this browser session only. "
+                   "After switching to another Qdrant cluster, switch back to delete what was stored on this one.")
         if st.button("Delete this session's documents"):
             try:
                 delete_session_documents()
@@ -400,30 +495,37 @@ def main():
             uploaded_files = st.file_uploader(
                 f"Upload PDF documents to {collection_config.name}",
                 type="pdf",
-                key=f"upload_{collection_type}_{st.session_state.collection_namespace}",
+                key=f"upload_{collection_type}_{session_namespace()}_{st.session_state.upload_generation}",
                 accept_multiple_files=True  
             )
             
             if uploaded_files:
                 with st.spinner('Processing documents...'):
+                    seen = st.session_state.setdefault("stored_uploads", set())
                     batch = set()
                     all_texts = []
+                    ids = []
                     for uploaded_file in uploaded_files:
-                        seen = st.session_state.setdefault("stored_uploads", set())
-                        key = (st.session_state.qdrant_url, session_collection_name(collection_type),
-                               hashlib.sha256(uploaded_file.getvalue()).digest())
+                        content_hash = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+                        key = (qdrant_destination(), session_collection_name(collection_type), content_hash)
                         if key in seen or key in batch:
                             continue
                         texts = process_document(uploaded_file)
                         if texts:
                             batch.add(key)
                             all_texts.extend(texts)
+                            # Stable ids: retrying a partly stored file overwrites its chunks.
+                            ids.extend(str(uuid.uuid5(uuid.NAMESPACE_OID, f"{content_hash}:{index}"))
+                                       for index in range(len(texts)))
                     
                     if all_texts:
-                        db = get_or_create_database(collection_type)
-                        db.add_documents(all_texts)
-                        seen.update(batch)
-                        st.success("Documents processed and added to the database!")
+                        try:
+                            add_session_documents(collection_type, all_texts, ids)
+                        except Exception as e:
+                            st.error(f"Could not store the documents: {str(e)}. Upload them again to retry.")
+                        else:
+                            seen.update(batch)
+                            st.success("Documents processed and added to the database!")
     
     # Query section
     st.header("Ask Questions")
@@ -438,7 +540,7 @@ def main():
             if collection_type is None:
                 # Use web search fallback directly
                 answer, relevant_docs = _handle_web_fallback(question)
-                st.write("### Answer (from web search)")
+                st.write("### Answer (no matching documents)")
                 st.write(answer)
             else:
                 # Display routing information and query the database
