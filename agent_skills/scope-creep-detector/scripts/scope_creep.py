@@ -403,6 +403,10 @@ def find_api_renames(files):
             added = [declaration(e) for e in hunk["lines"] if e["marker"] == "+"]
             removed = [item for item in removed if item]
             added = [item for item in added if item]
+            # A name on both sides kept its name and only its signature changed.
+            kept = {item["name"] for item in removed} & {item["name"] for item in added}
+            removed = [item for item in removed if item["name"] not in kept]
+            added = [item for item in added if item["name"] not in kept]
             used = set()
             for old in removed:
                 candidates = [
@@ -410,7 +414,6 @@ def find_api_renames(files):
                     for index, new in enumerate(added)
                     if index not in used
                     and new["kind"] == old["kind"]
-                    and new["name"] != old["name"]
                 ]
                 if not candidates:
                     continue

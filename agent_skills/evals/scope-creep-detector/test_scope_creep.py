@@ -411,6 +411,26 @@ def check_pyproject_changes(found):
     check("a name that is also in the key has its line", deps == expected, deps)
 
 
+def check_api_renames():
+    print("API renames:")
+
+    def found(before, after):
+        report = report_change({"src/api.py": before}, {"src/api.py": after}, "staged")
+        return [(item["kind"], item["from"], item["to"]) for item in report["api_renames"]]
+
+    renames = found(
+        "def parse(text):\n    return text\n",
+        "def parse(text, strict=False):\n    return text\n\ndef validate(text):\n    return bool(text)\n",
+    )
+    check("a changed signature next to a new function is not a rename", renames == [], renames)
+
+    renames = found(
+        "def parse(text):\n    return text\n\ndef load(path):\n    return path\n",
+        "def parse(text, strict=False):\n    return text\n\ndef read(path):\n    return path\n",
+    )
+    check("a rename next to a changed signature is detected", renames == [("function", "load", "read")], renames)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="scope-creep-eval-")
     try:
@@ -554,6 +574,9 @@ def main():
 
         print()
         check_manifest_changes()
+
+        print()
+        check_api_renames()
 
         print()
         if all(checks):
