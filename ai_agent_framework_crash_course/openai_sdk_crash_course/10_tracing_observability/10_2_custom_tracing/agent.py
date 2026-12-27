@@ -1,15 +1,20 @@
 from agents import Agent, Runner, trace, custom_span
 import asyncio
+import os
+
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 
 # Create agents for custom tracing demonstrations
 research_agent = Agent(
     name="Research Agent",
-    instructions="You are a research assistant. Provide concise, factual information."
+    instructions="You are a research assistant. Provide concise, factual information.",
+    model=OPENAI_MODEL,
 )
 
 analysis_agent = Agent(
     name="Analysis Agent", 
-    instructions="You analyze information and provide insights."
+    instructions="You analyze information and provide insights.",
+    model=OPENAI_MODEL,
 )
 
 # Example 1: Custom trace for multi-step workflow
@@ -73,7 +78,7 @@ async def custom_spans_demo():
             )
             ai_span.add_event("Processing complete", {
                 "output_length": len(result.final_output),
-                "model_used": "gpt-4o"
+                "model_used": OPENAI_MODEL
             })
             
         # Custom span for post-processing

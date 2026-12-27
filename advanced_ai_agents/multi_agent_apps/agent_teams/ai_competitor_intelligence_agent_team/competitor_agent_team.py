@@ -1,8 +1,9 @@
+import os
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.tools.exa import ExaTools
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 import pandas as pd
 import requests
 from firecrawl import V1FirecrawlApp
@@ -10,6 +11,13 @@ from company_profile import import_profile
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import json
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model_id() -> str:
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
 
 # Streamlit UI
 st.set_page_config(page_title="AI Competitor Intelligence Agent Team", layout="wide")
@@ -85,7 +93,7 @@ if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_st
                 num_results=3
             )
             competitor_finder_agent = Agent(
-                model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_api_key),
+                model=OpenAIResponses(id=get_openai_model_id(), api_key=st.session_state.openai_api_key),
                 tools=[exa_tools],
                 debug_mode=True,
                 markdown=True,
@@ -97,14 +105,14 @@ if "openai_api_key" in st.session_state and "firecrawl_api_key" in st.session_st
             )
 
         analysis_agent = Agent(
-            model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_api_key),
+            model=OpenAIResponses(id=get_openai_model_id(), api_key=st.session_state.openai_api_key),
             debug_mode=True,
             markdown=True
         )
 
         # New agent for comparing competitor data
         comparison_agent = Agent(
-            model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_api_key),
+            model=OpenAIResponses(id=get_openai_model_id(), api_key=st.session_state.openai_api_key),
             debug_mode=True,
             markdown=True
         )

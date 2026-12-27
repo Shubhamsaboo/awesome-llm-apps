@@ -32,7 +32,7 @@ def render_chat(reference_model):
         try:
             controller = Controller(
                 routers=["mf"],
-                strong_model=os.getenv("ROUTER_STRONG_MODEL", "gpt-4o-mini"),
+                strong_model=os.getenv("ROUTER_STRONG_MODEL", "").strip() or "gpt-6-luna",
                 weak_model=f"together_ai/{reference_model}",
             )
             response = controller.chat.completions.create(

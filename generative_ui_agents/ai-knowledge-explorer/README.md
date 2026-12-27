@@ -29,7 +29,7 @@ Click a node to see details. Double-click to expand it — the agent extracts su
 | LLM | OpenAI (configurable via env) |
 | Protocol | AG-UI (state streaming) |
 
-**On the default model (`gpt-4o`)**: extraction (`extract_knowledge`, `find_connections`, `expand_node`) works by prompting the model to return raw JSON and parsing it — there's no function-calling schema or structured-output mode tuned specifically to gpt-4o, so any model with solid instruction-following should work as a drop-in swap via `OPENAI_MODEL`. gpt-4o was picked as a well-understood, inexpensive baseline for reliably following the "return only JSON" instruction, not because it was benchmarked against newer models for this task. If you swap in a newer or reasoning-focused model, expect it to work, but re-verify the "ONLY valid JSON" instruction is still being honored (some models wrap output in explanation or markdown even when told not to).
+**On the default model (`gpt-6-luna`)**: extraction (`extract_knowledge`, `find_connections`, `expand_node`) works by prompting the model to return raw JSON and parsing it, so any model with solid instruction-following should work as a drop-in swap via `OPENAI_MODEL`. GPT-6 Luna runs with reasoning turned off (`reasoning_effort="none"`), which Chat Completions requires for its tool calls and for the extraction `temperature`; other models are sent no reasoning or temperature override. If you swap models, re-verify the "ONLY valid JSON" instruction is still being honored (some models wrap output in explanation or markdown even when told not to).
 
 ## Prerequisites
 
