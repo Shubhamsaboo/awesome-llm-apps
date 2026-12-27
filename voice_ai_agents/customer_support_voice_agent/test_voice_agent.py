@@ -34,7 +34,8 @@ dependencies = {
     "qdrant_client.http": _module("qdrant_client.http", models=models),
     "qdrant_client.http.models": models,
     "fastembed": _module("fastembed", TextEmbedding=MagicMock()),
-    "agents": _module("agents", Agent=_FakeAgent, Runner=MagicMock()),
+    "agents": _module("agents", Agent=_FakeAgent, Runner=MagicMock(),
+                      OpenAIProvider=MagicMock(), RunConfig=MagicMock()),
     "openai": _module("openai", AsyncOpenAI=MagicMock()),
     "streamlit": MagicMock(),
     "dotenv": _module("dotenv", load_dotenv=lambda: None),
@@ -101,9 +102,11 @@ class VoiceAgentModelTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(app.get_openai_model_id(), "gpt-6-luna")
             self.assertEqual(app.get_tts_model_id(), "gpt-realtime-2.1-mini")
-            processor, tts = app.setup_agents("sk-test")
+            processor, tts = app.setup_agents()
             self.assertEqual(processor.model, "gpt-6-luna")
             self.assertEqual(tts.model, "gpt-6-luna")
+            # Sessions share os.environ, so building agents must not put a key there.
+            self.assertNotIn("OPENAI_API_KEY", os.environ)
 
         with patch.dict(
             os.environ,
@@ -115,7 +118,7 @@ class VoiceAgentModelTests(unittest.TestCase):
         ):
             self.assertEqual(app.get_openai_model_id(), "gpt-6.2-sol")
             self.assertEqual(app.get_tts_model_id(), "gpt-realtime-2.1")
-            processor, tts = app.setup_agents("sk-test")
+            processor, tts = app.setup_agents()
             self.assertEqual(processor.model, "gpt-6.2-sol")
             self.assertEqual(tts.model, "gpt-6.2-sol")
 

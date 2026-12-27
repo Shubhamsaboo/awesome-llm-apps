@@ -1,6 +1,7 @@
 from typing import List, Dict, Optional
 from pathlib import Path
 import base64
+import hashlib
 import io
 import os
 import re
@@ -10,7 +11,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from qdrant_client.http.models import Distance, VectorParams
 from fastembed import TextEmbedding
-from agents import Agent, Runner
+from agents import Agent, OpenAIProvider, RunConfig, Runner
 from openai import AsyncOpenAI
 import tempfile
 import uuid
@@ -224,7 +225,18 @@ def sidebar_config():
             help="Choose the voice for the audio response"
         )
         
+        connection = connection_fingerprint(
+            st.session_state.qdrant_url, st.session_state.qdrant_api_key
+        )
+        if st.session_state.get("indexed_url") != st.session_state.doc_url:
+            st.session_state.setup_complete = False
+        if st.session_state.get("indexed_connection") not in (None, connection):
+            # The saved client is signed in with the previous Qdrant settings.
+            forget_indexed_documents()
         if st.button("Initialize System", type="primary"):
+            st.session_state.setup_complete = False
+            st.session_state.pop("saved_answer", None)
+            collection = "docs_" + uuid.uuid4().hex
             if all([
                 st.session_state.qdrant_url,
                 st.session_state.qdrant_api_key,
@@ -238,7 +250,7 @@ def sidebar_config():
                         st.markdown("🔄 Setting up Qdrant connection...")
                         client, embedding_model = setup_qdrant_collection(
                             st.session_state.qdrant_url,
-                            st.session_state.qdrant_api_key
+                            st.session_state.qdrant_api_key, collection
                         )
                         st.session_state.client = client
                         st.session_state.embedding_model = embedding_model
@@ -251,19 +263,22 @@ def sidebar_config():
                         )
                         st.markdown(f"✅ Crawled {len(pages)} documentation pages!")
                         
+                        if not any((page["content"] or "").strip() for page in pages):
+                            raise ValueError("No documentation pages to index")
                         store_embeddings(
                             client,
                             embedding_model,
                             pages,
-                            "docs_embeddings"
+                            collection
                         )
                         
-                        processor_agent, tts_agent = setup_agents(
-                            st.session_state.openai_api_key
-                        )
+                        processor_agent, tts_agent = setup_agents()
                         st.session_state.processor_agent = processor_agent
                         st.session_state.tts_agent = tts_agent
                         
+                        st.session_state.collection = collection
+                        st.session_state.indexed_url = st.session_state.doc_url
+                        st.session_state.indexed_connection = connection
                         st.session_state.setup_complete = True
                         st.success("✅ System initialized successfully!")
                         
@@ -271,6 +286,24 @@ def sidebar_config():
                         st.error(f"Error during setup: {str(e)}")
             else:
                 st.error("Please fill in all the required fields!")
+
+def connection_fingerprint(*values: str) -> str:
+    """Identify connection settings for change detection without copying the secrets."""
+    digest = hashlib.sha256()
+    for value in values:
+        encoded = (value or "").encode("utf-8")
+        digest.update(len(encoded).to_bytes(8, "big") + encoded)
+    return digest.hexdigest()
+
+
+def forget_indexed_documents():
+    """Drop everything that depends on the Qdrant client of a previous connection."""
+    st.session_state.setup_complete = False
+    st.session_state.client = None
+    st.session_state.embedding_model = None
+    for key in ("collection", "indexed_url", "indexed_connection", "saved_answer"):
+        st.session_state.pop(key, None)
+
 
 def setup_qdrant_collection(qdrant_url: str, qdrant_api_key: str, collection_name: str = "docs_embeddings"):
     client = QdrantClient(url=qdrant_url, api_key=qdrant_api_key)
@@ -362,8 +395,9 @@ def store_embeddings(client: QdrantClient, embedding_model: TextEmbedding, pages
             ]
         )
 
-def setup_agents(openai_api_key: str):
-    os.environ["OPENAI_API_KEY"] = openai_api_key
+def setup_agents():
+    # The agents carry no API key. Every session shares os.environ, so each run
+    # gets its session's key through RunConfig in process_query instead.
     model_id = get_openai_model_id()
 
     processor_agent = Agent(
@@ -427,10 +461,15 @@ async def process_query(
         context += f"\nUser Question: {query}\n\n"
         context += "Please provide a clear, concise answer that can be easily spoken out loud."
         
-        processor_result = await Runner.run(processor_agent, context)
+        # Every session shares os.environ, so give each run its own key, traces included.
+        run_config = RunConfig(
+            model_provider=OpenAIProvider(api_key=openai_api_key),
+            tracing={"api_key": openai_api_key},
+        )
+        processor_result = await Runner.run(processor_agent, context, run_config=run_config)
         processor_response = processor_result.final_output
         
-        tts_result = await Runner.run(tts_agent, processor_response)
+        tts_result = await Runner.run(tts_agent, processor_response, run_config=run_config)
         tts_response = tts_result.final_output
         
         async with AsyncOpenAI(api_key=openai_api_key) as async_openai:
@@ -495,16 +534,23 @@ def run_streamlit():
         with st.status("Processing your query...", expanded=True) as status:
             try:
                 st.markdown("🔄 Searching documentation and generating response...")
-                result = asyncio.run(process_query(
-                    query,
-                    st.session_state.client,
-                    st.session_state.embedding_model,
-                    st.session_state.processor_agent,
-                    st.session_state.tts_agent,
-                    "docs_embeddings",
-                    st.session_state.openai_api_key
-                ))
+                key = (query, st.session_state.selected_voice, st.session_state.collection)
+                saved = st.session_state.get("saved_answer")
+                if saved and saved[0] == key:
+                    result = saved[1]
+                else:
+                    result = asyncio.run(process_query(
+                        query,
+                        st.session_state.client,
+                        st.session_state.embedding_model,
+                        st.session_state.processor_agent,
+                        st.session_state.tts_agent,
+                        st.session_state.collection,
+                        st.session_state.openai_api_key
+                    ))
                 
+                    if result["status"] == "success":
+                        st.session_state.saved_answer = (key, result)
                 if result["status"] == "success":
                     status.update(label="✅ Query processed!", state="complete")
                     

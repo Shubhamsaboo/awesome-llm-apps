@@ -85,5 +85,34 @@ temporary SQLite database. Research and model responses are fixed offline inputs
 They check that serialization errors or a rejected replacement insert preserve a
 previously saved itinerary, while a successful replacement leaves one new output
 and does not change other trips. The previous itinerary is replaced in the same
-transaction that inserts the new one; this does not serialize concurrent requests
-for the same trip.
+transaction that inserts the new one.
+
+`test_plan_attempts` covers concurrent triggers and retries for one trip. A new
+trigger cancels the running job for that trip and waits for it to stop before it
+starts, so one trip has at most one active job per backend process.
+
+Accepting a trigger inserts its plan task and resets the trip's status (clearing
+the previous error and completion time) in one transaction that holds a per-trip
+lock: the trip row and its status row. Every status and itinerary write carries
+its plan task id, takes the same lock and is refused once a newer task exists,
+so a stale run (another worker, or a job that ignored cancellation) cannot
+overwrite a newer itinerary or mark a successful retry as failed. The client
+never sets a trip to processing itself. When the backend does not accept a
+submit or retry, the client takes the same lock and records the failed start
+only if no newer attempt was accepted meanwhile, the newest attempt is not still
+queued or running, and the trip has no completed plan
+(`client/test/plan-attempts.test.mjs`). A retry from a second tab that is
+rejected therefore leaves the plan the first tab is generating alone.
+
+The tests use SQLite, which has no row locks; their engine starts every
+transaction with `BEGIN IMMEDIATE` so concurrent writers queue as they do behind
+the row locks on PostgreSQL, and the tests check the `FOR UPDATE` statements the
+repository sends to PostgreSQL.
+
+```bash
+uv run --frozen --python 3.12 --with pytest --with aiosqlite python -m pytest -v test_plan_attempts.py
+```
+
+## Private plans
+
+Set the same random BACKEND_API_SECRET in backend/.env and client/.env.local. Use a fresh value from `openssl rand -hex 32`. Also set BETTER_AUTH_SECRET in client/.env.local only, to a separately generated value from `openssl rand -base64 32`: it signs sign-in sessions, and without it the pinned Better Auth release would sign them with a default published in its source. In production the client rejects a missing, short (under 32 characters), default or reused value, so sign-in fails until one is set. Set BACKEND_API_URL to the private backend origin (local port 8000). The client uses a signed-in session. Previously unowned plans remain inaccessible until an administrator verifies ownership and assigns their userId. The Docker helper builds locally only. Bind published ports to loopback.

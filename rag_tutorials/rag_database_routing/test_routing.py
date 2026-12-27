@@ -25,7 +25,8 @@ import rag_database_routing as app
 def test_route_query(score, reply, expected):
     db = Mock()
     db.similarity_search_with_score.return_value = [(object(), score)]
-    state = SimpleNamespace(openai_api_key="offline", databases={"products": db})
+    # The session has stored documents in both databases the cases route to.
+    state = SimpleNamespace(openai_api_key="offline", databases={"products": db, "support": db})
     with (
         patch.object(app.st, "session_state", state),
         patch.object(app.st, "error") as error,
@@ -41,6 +42,39 @@ def test_route_query(score, reply, expected):
         run.assert_not_called()
     else:
         run.assert_called_once_with("Can you help?")
+
+
+@pytest.mark.parametrize("reply", ["finance", " Support ", "'finance'"])
+def test_router_choice_without_session_documents_stops_instead_of_web_fallback(reply):
+    """A valid database without documents in this session is not a no-match."""
+    db = Mock()
+    db.similarity_search_with_score.return_value = [(object(), 0.2)]
+    state = SimpleNamespace(openai_api_key="offline", databases={"products": db})
+    with (
+        patch.object(app.st, "session_state", state),
+        patch.object(app.st, "success") as success,
+        patch.object(
+            app.Agent,
+            "run",
+            return_value=SimpleNamespace(status=RunStatus.completed, content=reply),
+        ),
+        pytest.raises(app.NoDocumentsError, match="has no documents in this session") as raised,
+    ):
+        app.route_query("What was revenue?")
+    assert raised.value.db_type == reply.strip(" '").lower()
+    assert isinstance(raised.value, RuntimeError)
+    success.assert_not_called()
+
+
+def test_router_choice_with_no_databases_at_all_stops_instead_of_web_fallback():
+    state = SimpleNamespace(openai_api_key="offline", databases={})
+    chosen = SimpleNamespace(status=RunStatus.completed, content="products")
+    with (
+        patch.object(app.st, "session_state", state),
+        patch.object(app.Agent, "run", return_value=chosen),
+        pytest.raises(app.NoDocumentsError, match="Product Information"),
+    ):
+        app.route_query("What does the widget weigh?")
 
 
 def test_router_exception_does_not_request_web_fallback():
@@ -144,6 +178,7 @@ def test_initialize_models_uses_per_session_key_and_openai_model():
         embeddings=None,
         llm=None,
         databases={},
+        collection_namespaces={},
     )
     with (
         patch.dict(os.environ, {}, clear=True),

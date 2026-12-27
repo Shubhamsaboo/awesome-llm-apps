@@ -25,7 +25,7 @@ class WebFallbackTests(unittest.TestCase):
         self.retriever = MagicMock()
         self.retriever.get_relevant_documents.return_value = []
         st = MagicMock()
-        st.session_state.get.return_value = self.retriever
+        st.session_state.get.side_effect = {"retriever": self.retriever}.get
         st.session_state.retriever = self.retriever
         st.radio.return_value = "URL"
         st.text_input.side_effect = lambda label, **kw: "offline" if "Key" in label else ""

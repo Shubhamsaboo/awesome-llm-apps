@@ -1,3 +1,5 @@
+import hashlib
+import uuid
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
@@ -6,7 +8,9 @@ from agno.knowledge.knowledge import Knowledge
 from agno.vectordb.qdrant import Qdrant
 from agno.models.ollama import Ollama
 from agno.knowledge.embedder.ollama import OllamaEmbedder
+from pypdf import PdfReader
 import tempfile
+import time
 import os
 
 def init_session_state():
@@ -20,7 +24,7 @@ def init_session_state():
 def init_qdrant():
     """Initialize local Qdrant vector database"""
     return Qdrant(
-        collection="legal_knowledge",
+        collection="local_legal_" + uuid.uuid4().hex,
         url="http://localhost:6333", 
         embedder=OllamaEmbedder(model="openhermes")
     )
@@ -28,19 +32,29 @@ def init_qdrant():
 def process_document(uploaded_file, vector_db: Qdrant):
     """Process document using local resources"""
     with tempfile.TemporaryDirectory() as temp_dir:
-        temp_file_path = os.path.join(temp_dir, uploaded_file.name)
+        temp_file_path = os.path.join(temp_dir, "contract.pdf")
         with open(temp_file_path, "wb") as f:
             f.write(uploaded_file.getbuffer())
 
         try:
             st.write("Processing document...")
+            # A blank or scanned PDF still gets one empty row in Qdrant, so check for text first.
+            if not any(page.extract_text().strip() for page in PdfReader(temp_file_path).pages):
+                raise ValueError("This PDF has no readable text. Run OCR on scanned contracts first.")
             # Create knowledge base with local embedder
             knowledge_base = Knowledge(
                 vector_db=vector_db
             )
             
             st.write("Loading knowledge base...")
-            knowledge_base.add_content(path=temp_file_path)
+            (getattr(knowledge_base, "insert", None) or knowledge_base.add_content)(path=temp_file_path)
+            # agno does not wait for Qdrant to apply the insert, so allow it a moment.
+            for delay in (0, 0.1, 0.25, 0.5, 1):
+                time.sleep(delay)
+                if vector_db.exists() and vector_db.get_count():
+                    break
+            else:
+                raise ValueError("No document pages were indexed")
             
             st.write("Knowledge base ready!")
             return knowledge_base
@@ -67,75 +81,85 @@ def main():
     st.header("📄 Document Upload")
     uploaded_file = st.file_uploader("Upload Legal Document", type=['pdf'])
     
+    if not uploaded_file:
+        st.session_state.legal_team = None
+        st.session_state.active_contract = None
     if uploaded_file:
-        with st.spinner("Processing document..."):
-            try:
-                knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
-                st.session_state.knowledge_base = knowledge_base
+        digest = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+        if digest != st.session_state.get("active_contract"):
+            st.session_state.active_contract = None
+            st.session_state.legal_team = None
+            st.session_state.knowledge_base = None
+            with st.spinner("Processing document..."):
+                try:
+                    st.session_state.vector_db = init_qdrant()
+                    knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
+                    st.session_state.knowledge_base = knowledge_base
                 
-                # Initialize agents with Llama model
-                legal_researcher = Agent(
-                    name="Legal Researcher",
-                    role="Legal research specialist",
-                    model=Ollama(id="llama3.1:8b"),  
-                    knowledge=st.session_state.knowledge_base,
-                    search_knowledge=True,
-                    instructions=[
-                        "Find and cite relevant legal cases and precedents",
-                        "Provide detailed research summaries with sources",
-                        "Reference specific sections from the uploaded document"
-                    ],
-                    markdown=True
-                )
+                    # Initialize agents with Llama model
+                    legal_researcher = Agent(
+                        name="Legal Researcher",
+                        role="Legal research specialist",
+                        model=Ollama(id="llama3.1:8b"),
+                        knowledge=st.session_state.knowledge_base,
+                        search_knowledge=True,
+                        instructions=[
+                            "Find and cite relevant legal cases and precedents",
+                            "Provide detailed research summaries with sources",
+                            "Reference specific sections from the uploaded document"
+                        ],
+                        markdown=True
+                    )
 
-                contract_analyst = Agent(
-                    name="Contract Analyst",
-                    role="Contract analysis specialist",
-                    model=Ollama(id="llama3.1:8b"),
-                    knowledge=knowledge_base,
-                    search_knowledge=True,
-                    instructions=[
-                        "Review contracts thoroughly",
-                        "Identify key terms and potential issues",
-                        "Reference specific clauses from the document"
-                    ],
-                    markdown=True
-                )
+                    contract_analyst = Agent(
+                        name="Contract Analyst",
+                        role="Contract analysis specialist",
+                        model=Ollama(id="llama3.1:8b"),
+                        knowledge=knowledge_base,
+                        search_knowledge=True,
+                        instructions=[
+                            "Review contracts thoroughly",
+                            "Identify key terms and potential issues",
+                            "Reference specific clauses from the document"
+                        ],
+                        markdown=True
+                    )
 
-                legal_strategist = Agent(
-                    name="Legal Strategist", 
-                    role="Legal strategy specialist",
-                    model=Ollama(id="llama3.1:8b"),
-                    knowledge=knowledge_base,
-                    search_knowledge=True,
-                    instructions=[
-                        "Develop comprehensive legal strategies",
-                        "Provide actionable recommendations",
-                        "Consider both risks and opportunities"
-                    ],
-                    markdown=True
-                )
+                    legal_strategist = Agent(
+                        name="Legal Strategist",
+                        role="Legal strategy specialist",
+                        model=Ollama(id="llama3.1:8b"),
+                        knowledge=knowledge_base,
+                        search_knowledge=True,
+                        instructions=[
+                            "Develop comprehensive legal strategies",
+                            "Provide actionable recommendations",
+                            "Consider both risks and opportunities"
+                        ],
+                        markdown=True
+                    )
 
-                # Legal Agent Team
-                st.session_state.legal_team = Team(
-                    name="Legal Team Lead",
-                    model=Ollama(id="llama3.1:8b"),
-                    members=[legal_researcher, contract_analyst, legal_strategist],
-                    knowledge=st.session_state.knowledge_base,
-                    search_knowledge=True,
-                    instructions=[
-                        "Coordinate analysis between team members",
-                        "Provide comprehensive responses",
-                        "Ensure all recommendations are properly sourced",
-                        "Reference specific parts of the uploaded document"
-                    ],
-                    markdown=True
-                )
+                    # Legal Agent Team
+                    st.session_state.legal_team = Team(
+                        name="Legal Team Lead",
+                        model=Ollama(id="llama3.1:8b"),
+                        members=[legal_researcher, contract_analyst, legal_strategist],
+                        knowledge=st.session_state.knowledge_base,
+                        search_knowledge=True,
+                        instructions=[
+                            "Coordinate analysis between team members",
+                            "Provide comprehensive responses",
+                            "Ensure all recommendations are properly sourced",
+                            "Reference specific parts of the uploaded document"
+                        ],
+                        markdown=True
+                    )
                 
-                st.success("✅ Document processed and team initialized!")
+                    st.session_state.active_contract = digest
+                    st.success("✅ Document processed and team initialized!")
                     
-            except Exception as e:
-                st.error(f"Error processing document: {str(e)}")
+                except Exception as e:
+                    st.error(f"Error processing document: {str(e)}")
 
         st.divider()
         st.header("🔍 Analysis Options")

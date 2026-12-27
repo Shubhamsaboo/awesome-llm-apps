@@ -1,3 +1,4 @@
+import { registerWorkspace } from "../mcp-defaults.ts";
 import { Sandbox } from "e2b";
 import type {
   WorkspaceProvider,
@@ -119,7 +120,7 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
         `Search string not found in "${path}". Make sure the search string matches exactly.`,
       );
     }
-    await sandbox.files.write(full, content.replace(search, replace));
+    await sandbox.files.write(full, content.replace(search, () => replace));
   }
 
   async exec(
@@ -178,7 +179,9 @@ export class E2BWorkspaceProvider implements WorkspaceProvider {
       // betaGetMcpUrl not available in this SDK version — fall through
     }
     // Fallback: map the default mcp-use port
-    return `https://${sandbox.getHost(3109)}/mcp`;
+    const url = `https://${sandbox.getHost(3109)}/mcp`;
+    registerWorkspace(url);
+    return url;
   }
 
   private _fullPath(relativePath: string): string {

@@ -76,10 +76,11 @@ Set the project manifest in the service environment, then start the backend from
 ```bash
 export RELEASE_RADAR_MANIFEST="/workspace/requirements.txt"
 export RELEASE_RADAR_LIVE_GITHUB=true
+export RELEASE_RADAR_TRIGGER_SECRET="your_long_random_value"
 uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
 ```
 
-Preview the deterministic sample brief without delivery:
+In another terminal, set the same `RELEASE_RADAR_TRIGGER_SECRET` value, then preview the deterministic sample brief without delivery:
 
 ```bash
 curl "http://127.0.0.1:8000/release-radar/dry-run?top_n=5&live=false"
@@ -90,6 +91,7 @@ Scan a manifest through the scheduler path while keeping delivery off:
 ```bash
 curl -X POST "http://127.0.0.1:8000/release-radar/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Key: $RELEASE_RADAR_TRIGGER_SECRET" \
   -d '{"dry_run": true, "live": true, "top_n": 10}'
 ```
 
@@ -127,6 +129,7 @@ After configuring a provider, trigger a live delivery:
 ```bash
 curl -X POST "http://127.0.0.1:8000/release-radar/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Key: $RELEASE_RADAR_TRIGGER_SECRET" \
   -d '{"dry_run": false, "live": true, "top_n": 10}'
 ```
 
@@ -138,11 +141,15 @@ Deploy the FastAPI service behind Cloud Run or another HTTP service. Cloud Sched
 https://YOUR_SERVICE_URL/release-radar/trigger
 ```
 
+Set `RELEASE_RADAR_TRIGGER_SECRET` in the service environment and send the same value in the `X-Trigger-Key` header. Without it, live reads and deliveries return 403.
+
 It can also publish base64-encoded JSON to the Pub/Sub push endpoint:
 
 ```text
 https://YOUR_SERVICE_URL/release-radar/pubsub
 ```
+
+A push subscription cannot add `X-Trigger-Key` itself, so live reads and deliveries need the gateway described under Scheduler authorization.
 
 A weekday morning schedule is:
 
@@ -161,3 +168,7 @@ python3 -m pytest always_on_agents/release_radar_agent/tests/unit -q
 The tests use deterministic sample releases and patch network access when checking delivery safety.
 
 This app is licensed under Apache-2.0 through the repository's root license.
+
+## Scheduler authorization
+
+Only offline previews are public. Set `RELEASE_RADAR_TRIGGER_SECRET` and send its value in `X-Trigger-Key` over HTTPS for live reads or deliveries. For push subscriptions use an authenticated gateway that injects the header after validating the caller. Do not put the key in the request body or URL.

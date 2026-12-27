@@ -10,7 +10,7 @@ Ask a question in plain English. Claude decides which paid API answers it and ca
 
 - **Agent-driven tool use** — Claude picks the right paid endpoint for the question and quotes the returned data
 - **Automatic 402 payment** — the `x402` SDK signs a USDC payment when an API challenges; the demo endpoints cost $0.001–0.002 in testnet USDC
-- **Hard budget cap** — a per-call price ceiling (`MAX_PRICE_USDC`, default $0.05) so a misconfigured agent can never overspend
+- **Payment limits** apply to each quote and the entire run.
 - **No-LLM mode** — `--direct <URL>` pays and fetches any x402 URL with just a wallet, so you can see the payment flow in isolation
 - **Your own seller** — `seller.py` is a complete pay-per-call API in ~60 lines of FastAPI; reprice it, add endpoints, or point the agent at any other x402 seller
 
@@ -89,5 +89,6 @@ The whole payment negotiation is 3 HTTP requests and settles on-chain in seconds
 
 ### Beyond the demo
 
-- **Point it at the real economy** — swap the URL for any live x402-enabled API on a mainnet network; the agent code is identical. Directories of live x402 endpoints are linked from [x402.org](https://www.x402.org/).
 - **Going to production: managed wallets** — this demo keeps the wallet as a raw private key so you can see every moving part. For a production agent, Coinbase's [CDP x402 SDK](https://docs.cdp.coinbase.com/x402/core-concepts/cdp-sdk) wraps the same open standard with managed wallets (no private key to store), client-side spend controls (per-payment caps, rolling daily limits, payee allowlists), and hosted settlement. The `MAX_PRICE_USDC` guard in this tutorial is a minimal version of the same idea — cap what an autonomous spender can spend before it spends it.
+
+Only exact Base Sepolia USDC offers are accepted. MAX_PRICE_USDC defaults to 0.05 per request and MAX_TOTAL_USDC to 0.25 per invocation. Reservations include unsuccessful attempts. Redirects are disabled. Use a test wallet.

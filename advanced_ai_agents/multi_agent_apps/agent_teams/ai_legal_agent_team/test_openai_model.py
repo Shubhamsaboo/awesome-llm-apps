@@ -6,6 +6,7 @@ HTTP transport and check every request: endpoint, model id and tools.
 No network access and no API key are needed.
 """
 
+import io
 import json
 import socket
 import threading
@@ -14,6 +15,8 @@ import httpx
 import pytest
 from agno.knowledge.knowledge import Knowledge
 from agno.models.openai import OpenAIChat, OpenAIResponses
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 import legal_agent_team as app
 
@@ -105,11 +108,35 @@ class SessionState(dict):
     __getattr__ = dict.__getitem__
 
 
+def pdf(*pages, encrypt=False):
+    """A real PDF with one page per string. An empty string makes a blank page."""
+    writer = PdfWriter()
+    for text in pages:
+        page = writer.add_blank_page(200, 200)
+        if text:
+            font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                                     NameObject("/Subtype"): NameObject("/Type1"),
+                                     NameObject("/BaseFont"): NameObject("/Helvetica")})
+            page[NameObject("/Resources")] = DictionaryObject(
+                {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})})
+            stream = DecodedStreamObject()
+            stream.set_data(f"BT /F1 12 Tf 20 100 Td ({text}) Tj ET".encode())
+            page[NameObject("/Contents")] = writer._add_object(stream)
+    if encrypt:
+        writer.encrypt("", owner_password="owner", algorithm="RC4-128")
+    output = io.BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
 class FakeUpload:
     name = "contract.pdf"
 
+    def __init__(self, content=None):
+        self.content = pdf("Agreement") if content is None else content
+
     def getvalue(self):
-        return b"%PDF-1.4 test"
+        return self.content
 
 
 def test_process_document_inserts_the_pdf_with_the_agno3_api(monkeypatch):
@@ -124,14 +151,37 @@ def test_process_document_inserts_the_pdf_with_the_agno3_api(monkeypatch):
     monkeypatch.setattr(Knowledge, "insert", fake_insert)
     monkeypatch.setenv("OPENAI_API_KEY", "sk-old")
     monkeypatch.setattr(app.st, "session_state", SessionState(openai_api_key="sk-test"))
-    knowledge = app.process_document(FakeUpload(), vector_db=None)
+    upload = FakeUpload()
+    knowledge = app.process_document(upload, vector_db=None)
 
     assert isinstance(knowledge, Knowledge)
     assert len(calls) == 1
     kwargs, content = calls[0]
     assert set(kwargs) == {"path"}
     assert kwargs["path"].endswith(".pdf")
-    assert content == b"%PDF-1.4 test"
+    assert content == upload.getvalue()
+
+
+@pytest.mark.parametrize("content, accepted", [
+    (pdf("Agreement"), True),
+    (pdf("", "Agreement"), True),
+    (pdf("Agreement", encrypt=True), True),
+    (pdf(""), False),
+    (pdf("   ", ""), False),
+    (pdf(), False),
+    (b"", False),
+    (b"not a pdf", False),
+])
+def test_only_pdfs_with_text_are_indexed(monkeypatch, content, accepted):
+    inserted = []
+    monkeypatch.setattr(Knowledge, "insert", lambda self, path: inserted.append(path))
+    monkeypatch.setattr(app.st, "session_state", SessionState(openai_api_key="sk-test"))
+    if accepted:
+        app.process_document(FakeUpload(content), vector_db=None)
+    else:
+        with pytest.raises(Exception, match="Error processing document"):
+            app.process_document(FakeUpload(content), vector_db=None)
+    assert len(inserted) == accepted
 
 
 def test_process_document_without_a_key_raises(monkeypatch):
