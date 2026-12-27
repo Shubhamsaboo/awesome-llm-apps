@@ -45,16 +45,32 @@ DEPLOY_MARKERS = ("app.yaml", ".github/workflows")
 DEPLOY_FILES = {"vercel.json", "netlify.toml", "fly.toml", "render.yaml", "Procfile",
                 "wrangler.toml", "wrangler.json", "wrangler.jsonc", "railway.toml",
                 "railway.json"}  # in any folder: web/vercel.json is one, too
+DEPLOY_IGNORE_DIRS = {
+    "fixture", "fixtures", "__fixtures__", "test_fixtures", "test-fixtures",
+    "vendor", "node_modules",
+    "testdata", "test_data", "test-data",
+    "example", "examples",
+}
 
 # These are searched in the output of path_words(), so that a hint inside another
 # word is no evidence: AuthorCard.tsx, BlogIndex.tsx, latest.json, Testimonials.tsx.
-AUTH_HINTS = re.compile(r"auth(?!or(?!i[sz]))|\b(?:login|sign ?up|session|clerk|passport|jwt)")
-PAYMENT_HINTS = re.compile(r"\b(?:stripe\b|billing|payment|checkout|subscription"
-                           r"|lemon ?squeezy|pay ?wall)")
+AUTH_HINTS = re.compile(
+    r"auth(?!or(?!i[sz]))|\b(?:login|log in\b|signup|sign up\b|session|clerk|passport|jwt)"
+)
+PAYMENT_HINTS = re.compile(
+    r"\b(?:stripe(?!(?:d|s|y)\b)|billing|payment|checkout|check out\b|subscription"
+    r"|lemon ?squeezy|pay ?wall)"
+)
+PADDLE_HINT = re.compile(r"\bpaddle(?!ocr|paddle|(?:d|s|r|er)\b)")
+PADDLE_CONTEXT = re.compile(r"\b(?:webhook|billing|payment|checkout|subscription|invoice)|paddlewebhook")
+PADDLE_EXCLUDE = re.compile(r"\b(?:ocr|pong)\b|paddleocr|paddlepaddle")
 TEST_HINTS = re.compile(r"\b(?:unit)?tests?\b|\bspec (?!md|txt|ya?ml|json|html|pdf)\w+$")
 # "port to" and "switch to" also occur in "set the port to 8080" and "add a switch to the navbar".
-REWRITE = re.compile(r"\brewrite\b(?! rules?\b)|\bmigrate to\b"
-                     r"|(?:^|[:;,&(\]]\s*|\band )(?:port|switch) to\b", re.I)
+REWRITE = re.compile(
+    r"\brewrite\b(?! rules?\b)|\bmigrate to\b"
+    r"|(?:(?:^|[:;,&(\]])(?:(?:[^\w\s]|\s|wip\b)*\s+|\s*)|\band )(?:port|switch) to\b",
+    re.I,
+)
 
 
 def sh(args, cwd=None):
@@ -74,6 +90,26 @@ def path_words(path):
     """'src/AuthorCard.tsx' -> 'src author card tsx'"""
     path = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", path)
     return re.sub(r"[^a-z]+", " ", path.lower())
+
+
+def is_deploy_file(path):
+    parts = Path(path).parts
+    if any(p.lower() in DEPLOY_IGNORE_DIRS for p in parts[:-1]):
+        return False
+    return (path == "app.yaml"
+            or path.startswith(".github/workflows/")
+            or parts[-1] in DEPLOY_FILES)
+
+
+def has_paddle_payment(last_touched):
+    """Recognize Paddle in billing/webhook context while avoiding Pong and PaddleOCR."""
+    if any(PADDLE_HINT.search(f) and PADDLE_CONTEXT.search(f) and not PADDLE_EXCLUDE.search(f)
+           for f in last_touched):
+        return True
+    if any(PADDLE_EXCLUDE.search(f) for f in last_touched):
+        return False
+    return (any(PADDLE_HINT.search(f) for f in last_touched)
+            and any(PADDLE_CONTEXT.search(f) for f in last_touched))
 
 
 def find_repos(roots):
@@ -170,7 +206,7 @@ def read_repo(path, my_emails):
     last_touched = [path_words(f) for f in
                     sh(["git", "log", "-3", "--name-only", "--format="], cwd=path).splitlines()]
 
-    has_deploy = any(f.startswith(DEPLOY_MARKERS) or Path(f).name in DEPLOY_FILES for f in files)
+    has_deploy = any(is_deploy_file(f) for f in files)
     has_tests = any(TEST_HINTS.search(path_words(f)) for f in files)
     has_tags = bool(sh(["git", "tag", "--list"], cwd=path))
     has_readme = any(n.lower().startswith("readme") for n in file_names)
@@ -237,7 +273,7 @@ def autopsy(repo, all_repos):
         ))
 
     last = repo["last_touched"]
-    if any(PAYMENT_HINTS.search(f) for f in last):
+    if any(PAYMENT_HINTS.search(f) for f in last) or has_paddle_payment(last):
         findings.append(("payments_wall", "the final commits touch payment code — died at the checkout"))
     elif any(AUTH_HINTS.search(f) for f in last):
         findings.append(("auth_wall", "the final commits touch auth code — died at the login screen"))
@@ -357,7 +393,8 @@ def main(argv=None):
             print("error: --mark-resurrected needs --state FILE to write into", file=sys.stderr)
             return 2
         target = str(Path(os.path.expanduser(args.mark_resurrected)).resolve())
-        state["resurrections"] = [r for r in state["resurrections"] if r["path"] != target]
+        state["resurrections"] = [r for r in state["resurrections"]
+                                  if isinstance(r, dict) and r.get("path") != target]
         state["resurrections"].append({"path": target, "name": Path(target).name,
                                        "date": datetime.now().strftime("%Y-%m-%d")})
         with open(args.state, "w") as f:
@@ -507,32 +544,52 @@ def main(argv=None):
             print("- %d finished project(s) never shipped. Building was never the problem." % len(fear))
 
     # ---- relapse watch: hold past resurrections to their promise ----
-    if state["resurrections"]:
+    if isinstance(state.get("resurrections"), list) and state["resurrections"]:
         by_path = {r.get("real_path", r["path"]): r for r in repos}
         lines = []
+        now = datetime.now()
+        now_ts = now.timestamp()
         for res in state["resurrections"]:
+            if not isinstance(res, dict) or not res.get("path"):
+                continue
             r = by_path.get(res["path"])
+            date_str = res.get("date")
+            shown_date = date_str if isinstance(date_str, str) and date_str else "(unknown date)"
             if r is None:
                 lines.append("- %s: resurrected %s, no longer found on disk. Buried for good, or moved."
-                             % ("a resurrected project" if args.redact else res["name"], res["date"]))
+                             % ("a resurrected project" if args.redact else res.get("name", Path(res["path"]).name),
+                                shown_date))
                 continue
-            name = r["name"] if args.redact else res["name"]
+            name = r["name"] if args.redact else res.get("name", r["name"])
             # the silence before the resurrection is why there was one; it is no relapse
-            back = datetime.strptime(res["date"], "%Y-%m-%d").timestamp()
-            silent_days = int((datetime.now().timestamp() - max(r["last"], back)) / 86400)
+            try:
+                back_dt = datetime.strptime(date_str, "%Y-%m-%d") if isinstance(date_str, str) else None
+            except ValueError:
+                back_dt = None
+            if back_dt is None:
+                silent_days = max(0, int((now_ts - r["last"]) / 86400))
+                lines.append("- %s: resurrection date %r is invalid; last commit %dd ago."
+                             % (name, date_str, silent_days))
+                continue
+            back = back_dt.timestamp()
+            if r["last"] < back:
+                silent_days = max(0, (now.date() - back_dt.date()).days)
+            else:
+                silent_days = max(0, int((now_ts - r["last"]) / 86400))
             if silent_days > 14:
                 lines.append("- %s: resurrected %s, silent for %d days since. It's dying again — "
-                             "decide: recommit or bury it honestly." % (name, res["date"], silent_days))
+                             "decide: recommit or bury it honestly." % (name, date_str, silent_days))
             elif r["last"] < back:
                 lines.append("- %s: resurrected %s, no commit since. The first one is due."
-                             % (name, res["date"]))
+                             % (name, date_str))
             else:
                 lines.append("- %s: resurrected %s, last commit %dd ago. Holding."
-                             % (name, res["date"], silent_days))
-        print("\nRELAPSE WATCH")
-        print("-" * 60)
-        for l in lines:
-            print(l)
+                             % (name, date_str, silent_days))
+        if lines:
+            print("\nRELAPSE WATCH")
+            print("-" * 60)
+            for l in lines:
+                print(l)
 
     if dead:
         # ---- pulse ----
