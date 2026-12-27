@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -185,8 +186,9 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         )
 
         # Destination Research
-        destionation_research_response = await destination_agent.arun(
-            f"""
+        async with asyncio.TaskGroup() as group:
+            destination_task = group.create_task(destination_agent.arun(
+                f"""
             Please research about the destination {request.travel_plan.destination}
 
             Below are user's travel request:
@@ -196,7 +198,44 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
 
             Give 10 attractions/activities that user might be interested in.
             """
-        )
+            ))
+            flight_task = group.create_task(flight_search_agent.arun(
+                f"""
+            Please find flights according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact flight date, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the flights, its price, duration, and other relevant information that user might be interested in.
+
+            Give top 5 flights.
+            """
+            ))
+            hotel_task = group.create_task(hotel_search_agent.arun(
+                f"""
+            Please find hotels according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact hotel dates, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the hotels, its price, amenities, and other relevant information that user might be interested in.
+
+            Give top 5 hotels.
+            """
+            ))
+            dining_task = group.create_task(dining_agent.arun(
+                f"""
+            Please find restaurants according to the user's travel request:
+            {travel_request_md}
+
+            If user has not specified the exact restaurant dates, please consider it by yourself based on the user's travel request.
+
+            Provide a very detailed research about the restaurants, its price, menu, and other relevant information that user might be interested in.
+
+            Give top 5 restaurants.
+            """
+            ))
+        destionation_research_response = destination_task.result()
 
         logger.info(
             f"Destination research response: {destionation_research_response.messages[-1].content}"
@@ -209,25 +248,8 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         ---
 """
 
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best flights",
-        )
         # Flight Search
-        flight_search_response = await flight_search_agent.arun(
-            f"""
-            Please find flights according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact flight date, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the flights, its price, duration, and other relevant information that user might be interested in.
-
-            Give top 5 flights.
-            """
-        )
+        flight_search_response = flight_task.result()
 
         logger.info(
             f"Flight search response: {flight_search_response.messages[-1].content}"
@@ -240,25 +262,8 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         ---
         """
 
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best hotels",
-        )
         # Hotel Search
-        hotel_search_response = await hotel_search_agent.arun(
-            f"""
-            Please find hotels according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact hotel dates, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the hotels, its price, amenities, and other relevant information that user might be interested in.
-
-            Give top 5 hotels.
-            """
-        )
+        hotel_search_response = hotel_task.result()
 
         last_response_content += f"""
         ## Hotel recommendations:
@@ -271,25 +276,8 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
             f"Hotel search response: {hotel_search_response.messages[-1].content}"
         )
 
-        # Update status for AI team generation
-        await update_trip_plan_status(
-            trip_plan_id=trip_plan_id,
-            status="processing",
-            current_step="Searching for the best restaurants",
-        )
         # Restaurant Search
-        restaurant_search_response = await dining_agent.arun(
-            f"""
-            Please find restaurants according to the user's travel request:
-            {travel_request_md}
-
-            If user has not specified the exact restaurant dates, please consider it by yourself based on the user's travel request.
-
-            Provide a very detailed research about the restaurants, its price, menu, and other relevant information that user might be interested in.
-
-            Give top 5 restaurants.
-            """
-        )
+        restaurant_search_response = dining_task.result()
 
         last_response_content += f"""
         ## Restaurant recommendations:

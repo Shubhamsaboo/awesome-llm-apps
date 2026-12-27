@@ -13,6 +13,7 @@ dependencies = [
     "fast-flights>=2.2",
     "fastapi>=0.115.12",
     "firecrawl-py>=2.7.1",
+    "greenlet>=3.1",
     "google-genai>=1.18.0",
     "loguru>=0.7.3",
     "mem0ai>=0.1.102",

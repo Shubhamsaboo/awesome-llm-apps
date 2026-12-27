@@ -1,17 +1,28 @@
 import asyncio
+import os
+import secrets
+from fastapi import Header, Depends
 from fastapi import APIRouter, HTTPException, status
 from loguru import logger
 from models.travel_plan import TravelPlanAgentRequest, TravelPlanResponse
 from models.plan_task import TaskStatus
 from services.plan_service import generate_travel_plan
 from repository.plan_task_repository import create_plan_task, update_task_status
-from typing import List
+
+_active_plans: set[asyncio.Task] = set()
 
 router = APIRouter(prefix="/api/plan", tags=["Travel Plan"])
 
 
+def require_plan_key(x_plan_key: str = Header(default="")):
+    expected = os.getenv("BACKEND_API_SECRET", "").strip()
+    if not expected or not secrets.compare_digest(expected.encode(), x_plan_key.encode()):
+        raise HTTPException(status_code=403, detail="Plan service access denied")
+
+
 @router.post(
     "/trigger",
+    dependencies=[Depends(require_plan_key)],
     response_model=TravelPlanResponse,
     summary="Trigger Trip Craft Agent",
     description="Triggers the travel plan agent with the provided travel details",
@@ -62,9 +73,11 @@ async def trigger_trip_craft_agent(
                     task.id, TaskStatus.error, error_message=str(e)
                 )
                 logger.info(f"Task updated to error: {task.id}")
-                raise
+                return
 
-        asyncio.create_task(generate_plan_with_tracking())
+        job = asyncio.create_task(generate_plan_with_tracking())
+        _active_plans.add(job)
+        job.add_done_callback(_active_plans.discard)
 
         logger.info(
             f"Travel plan agent triggered successfully for trip ID: {request.trip_plan_id}"

@@ -87,3 +87,7 @@ previously saved itinerary, while a successful replacement leaves one new output
 and does not change other trips. The previous itinerary is replaced in the same
 transaction that inserts the new one; this does not serialize concurrent requests
 for the same trip.
+
+## Private plans
+
+Set the same random BACKEND_API_SECRET in backend/.env and client/.env.local. Use a fresh value from `openssl rand -hex 32`. Set BACKEND_API_URL to the private backend origin (local port 8000). The client uses a signed-in session. Previously unowned plans remain inaccessible until an administrator verifies ownership and assigns their userId. The Docker helper builds locally only. Bind published ports to loopback.

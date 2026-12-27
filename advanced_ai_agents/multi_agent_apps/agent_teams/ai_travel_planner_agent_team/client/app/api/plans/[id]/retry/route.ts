@@ -1,16 +1,25 @@
+import { auth } from '@/lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  let pending: string | undefined;
   try {
-    const { id } = params;
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id;
+    if (!userId) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+    const secret = process.env.BACKEND_API_SECRET?.trim();
+    if (!secret || !process.env.BACKEND_API_URL) {
+      return NextResponse.json({ error: 'Plan service unavailable' }, { status: 503 });
+    }
+    const { id } = await params;
 
     // First check if the plan exists
     const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+      where: { id, userId },
       include: {
         status: true,
         output: true,
@@ -42,6 +51,7 @@ export async function POST(
     });
 
     // Prepare the request body for the backend API
+    pending = id;
     const requestBody = {
       trip_plan_id: id,
       travel_plan: {
@@ -76,34 +86,17 @@ export async function POST(
     // Call backend API to trigger trip planning again
     const backendResponse = await fetch(`${process.env.BACKEND_API_URL}/api/plan/trigger`, {
       method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30000),
       headers: {
         'Content-Type': 'application/json',
+        'X-Plan-Key': secret,
       },
       body: JSON.stringify(requestBody)
     });
 
-    if (!backendResponse.ok) {
-      // If backend call fails, update status back to failed
-      await prisma.tripPlanStatus.update({
-        where: { tripPlanId: id },
-        data: {
-          status: 'failed',
-          currentStep: 'Failed to restart trip plan generation',
-        },
-      });
-
-      console.error('Backend API error:', await backendResponse.text());
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Failed to retry trip planning'
-        },
-        { status: 500 }
-      );
-    }
-
+    if (!backendResponse.ok) throw new Error('Plan service rejected the request');
     const responseData = await backendResponse.json();
-    console.log('Backend retry response:', JSON.stringify(responseData, null, 2));
 
     return NextResponse.json(
       {
@@ -113,20 +106,14 @@ export async function POST(
       },
       { status: 200 }
     );
-  } catch (error) {
-    console.error('Error processing trip retry:', error);
-
-    // Ensure we update the status to failed if there's an error
-    try {
-      await prisma.tripPlanStatus.update({
-        where: { tripPlanId: params.id },
-        data: {
-          status: 'failed',
-          currentStep: 'Error occurred while retrying',
-        },
-      });
-    } catch (statusError) {
-      console.error('Failed to update status after error:', statusError);
+  } catch {
+    if (pending) {
+      const failure = { status: 'failed', currentStep: 'Could not start planning' };
+      await prisma.tripPlanStatus.upsert({
+        where: { tripPlanId: pending },
+        create: { tripPlanId: pending, ...failure },
+        update: failure,
+      }).catch(() => console.error('Could not record failed plan submission'));
     }
 
     return NextResponse.json(
