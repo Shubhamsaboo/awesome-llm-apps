@@ -18,7 +18,7 @@ import rag_database_routing as app
     [
         (0.9, None, "products"),
         (0.2, " Support ", "support"),
-        (0.1, "unknown", None),
+        (0.1, "none", None),
         (0.0, "", None),
     ],
 )
@@ -62,6 +62,56 @@ def test_router_error_status_raises_instead_of_web_fallback():
         pytest.raises(RuntimeError, match="provider offline"),
     ):
         app.route_query("Internal question")
+
+
+def test_router_unexpected_output_raises_instead_of_web_fallback():
+    state = SimpleNamespace(openai_api_key="offline", databases={})
+    bad_run = SimpleNamespace(status=RunStatus.completed, content="unexpected text")
+    with (
+        patch.object(app.st, "session_state", state),
+        patch.object(app.Agent, "run", return_value=bad_run),
+        pytest.raises(RuntimeError, match="unexpected routing decision"),
+    ):
+        app.route_query("Internal question")
+
+
+def test_fallback_agent_http_payload_sets_reasoning_effort_none():
+    import json
+    import httpx
+
+    captured = []
+
+    def handler(request):
+        captured.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(
+            200,
+            json={
+                "id": "chatcmpl-offline",
+                "object": "chat.completion",
+                "created": 1,
+                "model": app.DEFAULT_OPENAI_MODEL,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": "Fallback answer"},
+                        "finish_reason": "stop",
+                    }
+                ],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            },
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        llm = app.build_chat_model(app.DEFAULT_OPENAI_MODEL, "offline", http_client=http_client)
+        agent = app.create_fallback_agent(llm)
+        response = agent.invoke({"messages": [HumanMessage(content="Latest news")]})
+
+    assert response["messages"][-1].content == "Fallback answer"
+    path, body = captured[0]
+    assert path == "/v1/chat/completions"
+    assert body["model"] == "gpt-6-luna"
+    assert body["reasoning_effort"] == "none"
+    assert "web_research" in {t["function"]["name"] for t in body["tools"]}
 
 
 def test_web_fallback_uses_installed_search_package():

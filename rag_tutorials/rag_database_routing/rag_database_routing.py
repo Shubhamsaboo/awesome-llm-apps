@@ -161,7 +161,7 @@ def create_routing_agent() -> Agent:
         description=(
             "You are a query routing expert. Analyze the user's question and choose "
             "exactly one database: 'products', 'support', or 'finance'. "
-            "If none fits, return an empty response."
+            "If none fits, return 'none' or an empty response."
         ),
         instructions=[
             "Follow these rules strictly:",
@@ -169,7 +169,7 @@ def create_routing_agent() -> Agent:
             "2. For help, troubleshooting, customer service, FAQs, or guides -> return 'support'",
             "3. For costs, revenue, pricing, financial data, or reports -> return 'finance'",
             "4. Return ONLY the database name, with no extra text or explanation",
-            "5. If you are not confident about the routing, return an empty response",
+            "5. If you are not confident about the routing, return 'none' or an empty response",
         ],
         markdown=False,
     )
@@ -224,9 +224,11 @@ def route_query(question: str) -> Optional[DatabaseType]:
         if db_type in COLLECTIONS:
             st.success(f"Using LLM routing decision: {db_type}")
             return db_type
+        if db_type in ("", "none"):
+            st.warning("No suitable database found, will use web search fallback")
+            return None
 
-        st.warning("No suitable database found, will use web search fallback")
-        return None
+        raise RuntimeError(f"Routing failed: unexpected routing decision {db_type!r}")
     except RuntimeError:
         raise
     except Exception as e:
@@ -323,12 +325,9 @@ def main():
             value=st.session_state.qdrant_api_key,
         )
 
-        if api_key:
-            st.session_state.openai_api_key = api_key
-        if qdrant_url:
-            st.session_state.qdrant_url = qdrant_url
-        if qdrant_api_key:
-            st.session_state.qdrant_api_key = qdrant_api_key
+        st.session_state.openai_api_key = api_key.strip()
+        st.session_state.qdrant_url = qdrant_url.strip()
+        st.session_state.qdrant_api_key = qdrant_api_key.strip()
 
         if (
             st.session_state.openai_api_key

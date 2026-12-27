@@ -9,6 +9,12 @@ import xai_finance_agent as finance
 
 
 def test_xai_finance_agent_startup():
+    yfinance_tools = finance.agent.tools[1]
+    assert {
+        "get_current_stock_price",
+        "get_key_financial_ratios",
+        "get_analyst_recommendations",
+    }.issubset(yfinance_tools.functions)
     with patch("agno.api.os.log_os_telemetry"), TestClient(finance.app) as client:
         assert client.get("/health").json()["status"] == "ok"
         assert finance.agent.id in {item["id"] for item in client.get("/agents").json()}

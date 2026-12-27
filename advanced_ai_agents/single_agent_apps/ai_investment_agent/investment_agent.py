@@ -15,7 +15,7 @@ def get_openai_model() -> str:
 agent = Agent(
     name="AI Investment Agent",
     model=OpenAIResponses(id=get_openai_model()),
-    tools=[YFinanceTools()],
+    tools=[YFinanceTools(all=True)],
     description="You are an investment analyst that researches stock prices, analyst recommendations, and stock fundamentals.",
     instructions=[
         "Format your response using markdown and use tables to display data where possible.",

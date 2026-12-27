@@ -54,7 +54,7 @@ def test_property_analysis(app, expected_model):
                 SimpleNamespace(status=RunStatus.completed, content="Market summary"),
                 SimpleNamespace(status=RunStatus.completed, content="Valuation"),
             ],
-        ),
+        ) as run_mock,
     ):
         report = app.run_sequential_analysis(
             city="Austin",
@@ -69,6 +69,24 @@ def test_property_analysis(app, expected_model):
     assert report["properties"] == [listing]
     assert report["market_analysis"] == "Market summary"
     assert report["property_valuations"] == "Valuation"
+    assert "1 Example Lane" in run_mock.call_args_list[0].args[0]
+
+
+def test_average_price_parses_abbreviated_and_formatted_currencies():
+    assert core._average_price([{"price": "$1.2M"}]) == "$1,200,000"
+    assert core._average_price([{"price": "$750K"}]) == "$750,000"
+    assert core._average_price([{"price": "$1,200,000"}, {"price": "$800K"}]) == "$1,000,000"
+    assert core._average_price([{"price": "Price not available"}]) == "N/A"
+
+
+def test_search_urls_stay_well_formed_without_state():
+    urls = core._build_search_urls("Austin", "", list(core.WEBSITES))
+    assert urls == [
+        "https://www.zillow.com/homes/for_sale/austin/",
+        "https://www.realtor.com/realestateandhomes-search/austin/pg-1",
+        "https://www.trulia.com/for_sale/Austin/",
+        "https://www.homes.com/homes-for-sale/austin/",
+    ]
 
 
 def test_failed_agent_run_raises_clear_error():

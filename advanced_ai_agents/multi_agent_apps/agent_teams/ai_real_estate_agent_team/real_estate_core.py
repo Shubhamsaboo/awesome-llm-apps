@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from typing import Any, Callable, List, Optional
 
@@ -45,11 +46,15 @@ def _build_search_urls(city: str, state: str, selected_websites: list[str]) -> l
     city_trulia = city.strip().replace(" ", "_")
     state_upper = state.strip().upper()
     state_lower = state.strip().lower()
+    zillow_loc = f"{city_slug}-{state_upper}" if state_upper else city_slug
+    realtor_loc = f"{city_slug}_{state_upper}" if state_upper else city_slug
+    trulia_path = f"{state_upper}/{city_trulia}/" if state_upper else f"for_sale/{city_trulia}/"
+    homes_loc = f"{city_slug}-{state_lower}" if state_lower else city_slug
     urls = {
-        "Zillow": f"https://www.zillow.com/homes/for_sale/{city_slug}-{state_upper}/",
-        "Realtor.com": f"https://www.realtor.com/realestateandhomes-search/{city_slug}_{state_upper}/pg-1",
-        "Trulia": f"https://www.trulia.com/{state_upper}/{city_trulia}/",
-        "Homes.com": f"https://www.homes.com/homes-for-sale/{city_slug}-{state_lower}/",
+        "Zillow": f"https://www.zillow.com/homes/for_sale/{zillow_loc}/",
+        "Realtor.com": f"https://www.realtor.com/realestateandhomes-search/{realtor_loc}/pg-1",
+        "Trulia": f"https://www.trulia.com/{trulia_path}",
+        "Homes.com": f"https://www.homes.com/homes-for-sale/{homes_loc}/",
     }
     return [urls[site] for site in selected_websites if site in urls]
 
@@ -119,6 +124,19 @@ def run_property_analysis(
     firecrawl = firecrawl_factory(api_key=firecrawl_api_key)
     properties = _extract_properties(firecrawl, city, state, user_criteria, selected_websites)
 
+    summary_rows = [
+        {
+            "number": idx,
+            "address": _prop_value(prop, "address", "Address not available"),
+            "price": _prop_value(prop, "price", "Price not available"),
+            "property_type": _prop_value(prop, "property_type", "Unknown"),
+            "bedrooms": _prop_value(prop, "bedrooms"),
+            "bathrooms": _prop_value(prop, "bathrooms"),
+            "square_feet": _prop_value(prop, "square_feet"),
+        }
+        for idx, prop in enumerate(properties, 1)
+    ]
+
     on_progress(0.5, f"Found {len(properties)} listings. Running market analysis...")
     market_agent = Agent(
         name="Market Analysis Agent",
@@ -129,9 +147,11 @@ def run_property_analysis(
             "and investment outlook. Keep each section under 100 words.",
         ],
     )
+    location_label = f"{city}, {state}" if state else city
     market_prompt = (
-        f"Provide concise market analysis for {len(properties)} properties in {city}, {state}.\n"
+        f"Provide concise market analysis for {len(properties)} properties in {location_label}.\n"
         f"User budget: {user_criteria.get('budget_range', 'Any')}.\n"
+        f"Extracted listings:\n{json.dumps(summary_rows, indent=2)}\n\n"
         "Cover market condition, key neighborhoods, and investment outlook."
     )
     market_analysis = _run_agent(market_agent, market_prompt, "Market analysis")
@@ -146,18 +166,6 @@ def run_property_analysis(
             "with bullet points for Value, Investment Potential, and Recommendation (under 50 words each).",
         ],
     )
-    summary_rows = [
-        {
-            "number": idx,
-            "address": _prop_value(prop, "address", "Address not available"),
-            "price": _prop_value(prop, "price", "Price not available"),
-            "property_type": _prop_value(prop, "property_type", "Unknown"),
-            "bedrooms": _prop_value(prop, "bedrooms"),
-            "bathrooms": _prop_value(prop, "bathrooms"),
-            "square_feet": _prop_value(prop, "square_feet"),
-        }
-        for idx, prop in enumerate(properties, 1)
-    ]
     valuation_prompt = (
         f"User budget: {user_criteria.get('budget_range', 'Any')}\n\n"
         f"Properties:\n{json.dumps(summary_rows, indent=2)}"
@@ -173,14 +181,28 @@ def run_property_analysis(
     }
 
 
+PRICE_RE = re.compile(
+    r"\$?\s*([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*([kKmMbB])?\b"
+)
+PRICE_MULTIPLIERS = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
+
+
+def _parse_price(raw: str) -> Optional[int]:
+    match = PRICE_RE.search(raw or "")
+    if not match:
+        return None
+    amount = float(match.group(1).replace(",", ""))
+    suffix = (match.group(2) or "").lower()
+    return round(amount * PRICE_MULTIPLIERS.get(suffix, 1))
+
+
 def _average_price(properties: list[Any]) -> str:
     numbers = []
     for prop in properties:
-        raw = _prop_value(prop, "price", "")
-        digits = "".join(ch for ch in raw if ch.isdigit())
-        if digits:
-            numbers.append(int(digits))
-    return f"${sum(numbers) // len(numbers):,}" if numbers else "N/A"
+        parsed = _parse_price(_prop_value(prop, "price", ""))
+        if parsed and parsed > 0:
+            numbers.append(parsed)
+    return f"${round(sum(numbers) / len(numbers)):,}" if numbers else "N/A"
 
 
 def _render_results(result: dict[str, Any]) -> None:

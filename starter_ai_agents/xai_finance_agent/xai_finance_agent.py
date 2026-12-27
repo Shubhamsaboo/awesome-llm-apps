@@ -16,7 +16,7 @@ def get_xai_model() -> str:
 agent = Agent(
     name="xAI Finance Agent",
     model=xAI(id=get_xai_model()),
-    tools=[DuckDuckGoTools(), YFinanceTools()],
+    tools=[DuckDuckGoTools(), YFinanceTools(all=True)],
     instructions=[
         "Always use tables to display financial/numerical data. For text data use bullet points and small paragraphs."
     ],

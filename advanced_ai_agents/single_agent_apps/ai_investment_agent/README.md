@@ -46,5 +46,6 @@ python investment_agent.py
 ### Offline Tests
 
 ```bash
+pip install pytest
 python -m pytest -v
 ```

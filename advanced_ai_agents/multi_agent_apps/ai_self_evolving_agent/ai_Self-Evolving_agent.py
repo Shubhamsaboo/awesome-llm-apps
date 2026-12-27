@@ -27,7 +27,7 @@ def main():
         openai_key=OPENAI_API_KEY,
         stream=True,
         output_response=True,
-        max_tokens=16000,
+        max_completion_tokens=16000,
     )
     llm = OpenAILLM(config=openai_config)
 

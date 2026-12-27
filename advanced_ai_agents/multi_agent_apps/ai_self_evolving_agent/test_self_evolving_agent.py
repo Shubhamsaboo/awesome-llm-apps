@@ -53,6 +53,7 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         class FakeOpenAILLM:
             def __init__(self, config):
                 self.config = config
+                captured["openai_config"] = config
 
         class FakeWorkFlowGenerator:
             def __init__(self, llm):
@@ -115,6 +116,8 @@ class SelfEvolvingAgentTests(unittest.TestCase):
 
         self.assertIsInstance(verification_llm, LiteLLM)
         self.assertEqual(captured["openai_model"], "gpt-6-luna")
+        self.assertEqual(captured["openai_config"].max_completion_tokens, 16000)
+        self.assertIsNone(captured["openai_config"].max_tokens)
         self.assertEqual(
             verification_llm.config.model,
             "anthropic/claude-sonnet-5-6",
@@ -186,6 +189,44 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         captured = self._run_main(openai_model="   ")
 
         self.assertEqual(captured["openai_model"], "gpt-6-luna")
+
+    def test_openai_llm_request_uses_max_completion_tokens(self):
+        import json
+        import httpx
+        from evoagentx.models import OpenAILLM
+
+        captured_body = {}
+
+        def handler(request):
+            captured_body.update(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-offline",
+                    "object": "chat.completion",
+                    "created": 1,
+                    "model": "gpt-6-luna",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "ok"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                },
+            )
+
+        openai_config = self._run_main()["openai_config"]
+        openai_config.stream = False
+        openai_llm = OpenAILLM(config=openai_config)
+        with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+            openai_llm.ensure_client()._client = http_client
+            openai_llm.single_generate(messages=[{"role": "user", "content": "hi"}])
+
+        self.assertEqual(captured_body["model"], "gpt-6-luna")
+        self.assertEqual(captured_body["max_completion_tokens"], 16000)
+        self.assertNotIn("max_tokens", captured_body)
 
 
 if __name__ == "__main__":

@@ -40,5 +40,6 @@ streamlit run rag_database_routing.py
 ## Offline Tests
 
 ```bash
+pip install pytest
 python -m pytest -v
 ```

@@ -43,5 +43,6 @@ python xai_finance_agent.py
 ### Offline Tests
 
 ```bash
+pip install pytest
 python -m pytest -v
 ```

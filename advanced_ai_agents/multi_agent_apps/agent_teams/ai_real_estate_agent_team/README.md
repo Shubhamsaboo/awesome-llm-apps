@@ -47,5 +47,6 @@ Enter your Firecrawl API key in the sidebar (or set `FIRECRAWL_API_KEY` in `.env
 ## Offline Tests
 
 ```bash
+pip install pytest
 python -m pytest -v
 ```
