@@ -34,10 +34,12 @@ STRIP = [
     re.compile(r"\bv?\d+\.\d+\.\d+[\w.-]*\b"),       # versions x.y.z
     re.compile(r"\bv\d+(?:\.\d+)?\b", re.I),         # v2, v0.1
 ]
-STRIP_PROSE = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there
+STRIP_PROSE_BEFORE = [  # code blocks, inline code, and Markdown link targets before URLs/file:line
     re.compile(r"```.*?```", re.S),                 # code blocks
     re.compile(r"`[^`\n]*`"),                        # inline code
     re.compile(r"\]\([^)]*\)"),                      # markdown link targets
+]
+STRIP_PROSE_AFTER = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there; runs after URLs/file:line
     re.compile(r"^\s*(?:#+\s*)?\d+[.)]\s", re.M),    # list markers, numbered headings
     re.compile(r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+\b", re.I),
 ]
@@ -50,7 +52,7 @@ def numbers(text, strong_only=False, quote=False):
     """Claim-like numbers in prose, or the numbers in a quote: [(raw, value, is_pct, decimals)]."""
     if not quote:
         text = "\n".join(l for l in text.splitlines() if not FOOTER.match(l))
-    for rx in STRIP if quote else STRIP_PROSE + STRIP:
+    for rx in STRIP if quote else STRIP_PROSE_BEFORE + STRIP + STRIP_PROSE_AFTER:
         text = rx.sub(" ", text)
     out = []
     for m in NUM.finditer(text):
@@ -153,11 +155,30 @@ def user_text(transcript):
 
 
 def whole_quotes(quote, text):
-    """The quote as it stands in text, with the rest of a number it cuts: "errors: 12" is part of "errors: 120"."""
+    """The quote as it stands in text, with the rest of a number/date/fraction it cuts."""
     q, found = norm(quote), set()
-    tail = r"\d*(?:\.\d+)?(?:[eE][-+]?\d+)?(?:\s?%)?" if re.search(r"\d\.?$", q) else ""
-    for m in re.finditer(re.escape(q) + tail, text) if q else ():
-        head = re.search(r"\d+\.?\d*$", text[max(0, m.start() - 30):m.start()]) if re.match(r"\.?\d", q) else None
+    if not q:
+        return found
+    if re.search(r"\d(?:\.\d+)?[eE][-+]?$", q):
+        tail = r"[-+]?\d+(?:\s?%)?"
+    elif re.search(r"\d\s*/\s*$", q):
+        tail = r"\d+"
+    elif re.search(r"\d[.,]?$", q):
+        tail = (
+            r"(?:\d*(?:,\d{3})*)(?:\.\d+)?(?:[eE][-+]?\d+)?"
+            r"(?:-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?|:\d{2}(?::\d{2})?|\s*/\s*\d+|\s?%)?"
+        )
+    else:
+        tail = ""
+    head_rx = (
+        r"(?:\d{4}-\d{2}-|\d{4}-"
+        r"|(?<![\w.])[-+−]?\d+\s*/\s*"
+        r"|(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[eE][-+]?"
+        r"|(?<![\w.])[-+−]?[\d,]+\.?[\d,]*"
+        r"|(?<![\w.])[-+−])$"
+    )
+    for m in re.finditer(re.escape(q) + tail, text):
+        head = re.search(head_rx, text[max(0, m.start() - 32):m.start()]) if re.match(r"[,.\d]", q) else None
         found.add((head.group() if head else "") + m.group())
     return found
 

@@ -255,7 +255,39 @@ def every_number_in_a_quote_counts():
     for v, q in (("2048", "hidden 2048"), ("2,048", "hidden 2048"), ("1200", "step 1200 loss"), ("0.829", "best `0.829`")):
         assert not in_file(v, q, log), (v, q)
     assert in_file("2026", "2026-10-27 done", log)
+    assert in_file("2026", "2026", log)  # slicing the year off an ISO date is rejected
+    assert in_file("27", "27 done", log)  # slicing the day off an ISO date is rejected
     assert [n[0] for n in R.numbers("2,048 rows in 2026", strong_only=True)] == ["2,048"]  # a separator is no year
+
+
+@case
+def sliced_separators_signs_fractions_and_exponents_are_rejected():
+    log = "rows: 1,200\ndelta -2.3 points\npassed 47/50\nloss 3.1e-05\n"
+    for v, q in (
+        ("1", "rows: 1"),
+        ("200", "200"),
+        ("2.3", "2.3 points"),
+        ("47", "passed 47"),
+        ("50", "50"),
+        ("3.1", "loss 3.1e-"),
+        ("5", "05"),
+    ):
+        assert in_file(v, q, log), (v, q)
+    for v, q in (
+        ("1,200", "rows: 1,200"),
+        ("-2.3", "delta -2.3 points"),
+        ("47/50", "passed 47/50"),
+        ("3.1e-05", "loss 3.1e-05"),
+    ):
+        assert not in_file(v, q, log), (v, q)
+
+
+@case
+def stop_hook_allows_urls_and_file_refs_containing_prose_keywords():
+    d = project([FILE_OK])
+    base = {"cwd": d, "stop_hook_active": False}
+    for msg in ("See src/step1.py:420", "See https://example.com/pr12/0.99"):
+        assert hook("hook-stop", dict(base, last_assistant_message=msg)) == "", msg
 
 
 @case
