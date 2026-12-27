@@ -189,6 +189,7 @@ npm start
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Routes each request to a specialist with its own MCP tools
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connects OpenAI function calling to remote MCP servers
 *   [🌐 Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Controls a real browser with plain-English commands
+* [IPtorch](https://iptorch.com) - Pay-per-run US and EP mechanical patent prior-art search and element-by-element claim charts, with a free MCP connector.
 
 ### 📚 RAG (Retrieval Augmented Generation)
 
