@@ -301,6 +301,23 @@ def main():
               len(got) >= 3 and "\n".join(got).split("\n") == punct_rows,
               str([c[:60] for c in got]))
 
+        # Single-char CJK paragraphs accumulate without rounding to zero
+        got = passages("猫\n\n" * 500)
+        check("single-character CJK paragraphs still respect passage limits",
+              len(got) >= 3
+              and "".join("".join(got).split()) == "猫" * 500
+              and all(c.count("猫") <= 400 for c in got),
+              str([c.count("猫") for c in got]))
+
+        # Four-space-indented literal backticks inside a fence do not close it early
+        indented_ticks_code = ["    ```"] + [f"line_{i} = run_example({i})" for i in range(1, 140)]
+        got = passages("```markdown\n" + "\n".join(indented_ticks_code) + "\n```")
+        check("4-space-indented backticks inside a fence do not prematurely close it",
+              len(got) >= 2
+              and all(c.startswith("```markdown\n") and c.endswith("\n```") for c in got)
+              and [ln for c in got for ln in c.split("\n")[1:-1]] == indented_ticks_code,
+              str([(c[:30], c[-15:]) for c in got]))
+
     # --- room.py: the Reading Room builds from raw sessions ----------------
     with tempfile.TemporaryDirectory() as td:
         run_dir = Path(td)
