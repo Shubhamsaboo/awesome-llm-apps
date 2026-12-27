@@ -77,7 +77,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 | Tool | What it does |
 | --- | --- |
 | `draw_diagram` | Creates a complete diagram from nodes, edges, and optional group zones with automatic layout, collision-free routing, and centered framing. |
-| `patch_diagram` | Incrementally adds, updates, or removes nodes, edges, and zones on an existing diagram without redrawing from scratch. |
+| `patch_diagram` | Incrementally adds, updates, or removes nodes, edges, and zones. Omit `direction` to keep manual elbow bends. Setting `direction` to `LR` or `TB` rebuilds the layout and resets manual bends because their coordinates belong to the previous layout. |
 | `pulse_flow` | Fires a live causal data pulse starting from any node so you can watch how a request or event propagates through the system. |
 | `open_excaliflow` | Opens the interactive studio canvas (or reloads any saved diagram by ID). |
 

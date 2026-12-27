@@ -1011,7 +1011,43 @@ function runMockReq(method, url, body) {
     app.state.elements = [start, end, arrow, ...blocks];
     assertElbowRoute(arrow);
   }
-  console.log('[PASS] 13. Elbow routing: 18 checks for obstacles, segment handles, persistence, group movement, splitting, and SVG export verified');
+
+  // 13s. Drag a short shaft sideways and verify the rendered segment follows the pointer after release.
+  for (const fixed of [true, false]) {
+    const { start, end, arrow } = createElbowFixture({ fixed });
+    app.state.elements = [start, end, arrow];
+    for (const gap of [8, 12, 20, 40, 48, 60]) {
+      end.y = start.y + start.height + gap;
+      const straight = assertElbowRoute(arrow);
+      assert.strictEqual(straight.waypoints.length, 2);
+      const handle = app.getElbowSegmentHandles(straight)[0];
+      const targetX = handle.point.x + 50;
+      dragElbowSegment(arrow, 0, targetX, handle.point.y);
+      const adjusted = assertElbowRoute(arrow);
+      assert.deepStrictEqual(adjusted.p0, straight.p0);
+      assert.deepStrictEqual(adjusted.p1, straight.p1);
+      assert(app.getElbowSegmentHandles(adjusted).some(h => h.axis === 'x' && h.point.x === targetX),
+        `The dragged shaft must remain visible at x=${targetX} across a ${gap}px gap`);
+      app.resetElbowRoute();
+      assert.deepStrictEqual(assertElbowRoute(arrow).waypoints, straight.waypoints);
+    }
+  }
+
+  // 13t. Moving a locked attachment along a blocked edge must update the cached fallback endpoint.
+  for (const isStart of [true, false]) {
+    const { start, middle, end, arrow } = createElbowFixture();
+    middle.y = isStart ? start.y + start.height : end.y - middle.height;
+    const endpoint = isStart ? 'p0' : 'p1';
+    const binding = isStart ? arrow.startBinding : arrow.endBinding;
+    const before = app.getArrowGeometry(arrow);
+    assert.strictEqual(before.routingBlocked, true);
+    binding.focusAngle = isStart ? 1.2 : -1.2;
+    const after = app.getArrowGeometry(arrow);
+    assert.strictEqual(after.routingBlocked, true);
+    assert.notStrictEqual(after[endpoint].x, before[endpoint].x);
+    assert.deepStrictEqual(after[endpoint], app.getArrowGeometry({ ...arrow })[endpoint]);
+  }
+  console.log('[PASS] 13. Elbow routing: 20 checks for obstacles, segment handles, persistence, group movement, splitting, and SVG export verified');
 
   // 14. Optional arrow labels: drawn as a pill at the midpoint, editable, exported, and imported
   const lblA = app.createElement('rectangle', { id: 'lbl_a', x: 0, y: 0, width: 140, height: 70, text: 'Confident?' });

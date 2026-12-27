@@ -151,7 +151,7 @@ test('a renamed added node keeps existing bindings and resolves a new endpoint b
   assert.deepEqual(elements.find(element => element.id === 'archive-zone').memberIds, [archive.id]);
 });
 
-test('manual elbow adjustments survive MCP saves, patches, and the browser bridge', async () => {
+test('manual elbow adjustments survive saves, incremental patches, and browser sync until explicit relayout', async () => {
   const drawn = await call('draw_diagram', {
     nodes,
     edges: [{ id: 'elbow', from: 'a', to: 'c', curveType: 'elbow' }]
@@ -184,4 +184,10 @@ test('manual elbow adjustments survive MCP saves, patches, and the browser bridg
   assert.equal(response.status, 200);
   const synced = await call('app_load_diagram', { diagramId: drawn.diagramId });
   assert.deepEqual(synced.diagram.elements.find(element => element.id === 'elbow').elbowPoints, browserPoints);
+
+  // Explicit relayout rebuilds the edge without the previous layout's bend coordinates.
+  const relaid = await call('patch_diagram', { diagramId: drawn.diagramId, direction: 'TB' });
+  const rebuilt = relaid.diagram.elements.find(element => element.id === 'elbow');
+  assert.equal(rebuilt.curveType, 'elbow');
+  assert.deepEqual(rebuilt.elbowPoints ?? [], []);
 });

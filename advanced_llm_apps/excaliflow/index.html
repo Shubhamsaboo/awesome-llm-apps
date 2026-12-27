@@ -2491,22 +2491,33 @@
     }
 
     // Share a narrow gap between the two endpoint boxes. Keep full clearance around every other block.
-    function fitElbowEndpointClearance(boxes, startShape, endShape) {
+    function fitElbowEndpointClearance(boxes, startShape, endShape, hasManualBends) {
       if (!startShape || !endShape || startShape === endShape) return;
       const a = boxes.find(box => box.id === startShape.id);
       const b = boxes.find(box => box.id === endShape.id);
       if (!a || !b) return;
       const fit = (first, second, far, near) => {
-        const overlap = first[far] - second[near];
-        if (overlap > 0 && overlap < 2 * ELBOW_CLEARANCE) {
-          first[far] = second[near] = (first[far] + second[near]) / 2;
-        }
+        const from = first[far] - ELBOW_CLEARANCE;
+        const to = second[near] + ELBOW_CLEARANCE;
+        if (to <= from) return;
+        const halfGap = (to - from) / 2;
+        // Segment dragging places bends a third of the way in from each end.
+        // Leave the middle third open for the shifted shaft, even when the padding doesn't overlap.
+        const clearance = hasManualBends ? (to - from) / 3 : halfGap;
+        if (clearance >= ELBOW_CLEARANCE) return;
+        // Endpoint spacing depends on the physical gap and must stay fixed while dragging.
+        first.portSpace ??= {};
+        second.portSpace ??= {};
+        first.portSpace[far] = second.portSpace[near] = halfGap;
+        first[far] = from + clearance;
+        second[near] = hasManualBends ? to - clearance : first[far];
       };
-      if (a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom) return;
       const [left, right] = a.left < b.left ? [a, b] : [b, a];
       const [top, bottom] = a.top < b.top ? [a, b] : [b, a];
-      fit(left, right, 'right', 'left');
-      fit(top, bottom, 'bottom', 'top');
+      const overlapX = left.right > right.left;
+      const overlapY = top.bottom > bottom.top;
+      if (overlapY) fit(left, right, 'right', 'left');
+      if (overlapX) fit(top, bottom, 'bottom', 'top');
     }
 
     function getElbowPorts(shape, binding, rawPoint, otherCenter, boxes) {
@@ -2521,12 +2532,10 @@
         left: shape.x - ELBOW_CLEARANCE, right: shape.x + shape.width + ELBOW_CLEARANCE,
         top: shape.y - ELBOW_CLEARANCE, bottom: shape.y + shape.height + ELBOW_CLEARANCE
       };
-      const space = { left: shape.x - box.left, right: box.right - shape.x - shape.width,
-        top: shape.y - box.top, bottom: box.bottom - shape.y - shape.height };
       return sides.map(side => {
         // Leave room for a shaft even when the usual two 4-unit endpoint gaps would meet.
-        const gap = space[side] < ELBOW_CLEARANCE && space[side] <= (binding?.gap ?? 4)
-          ? space[side] / 2 : (binding?.gap ?? 4);
+        const space = box.portSpace?.[side] ?? ELBOW_CLEARANCE;
+        const gap = space < ELBOW_CLEARANCE && space <= (binding?.gap ?? 4) ? space / 2 : (binding?.gap ?? 4);
         const point = getBindingBoundaryPoint(shape,
           fixed ? { ...binding, gap, coreCenter: false, focusAngle: binding.focusAngle ?? angles[side] }
             : { focusAngle: angles[side], gap }, otherCenter, 4);
@@ -2536,7 +2545,7 @@
         if (side === 'top') stub.y = Math.min(point.y, box.top);
         if (side === 'bottom') stub.y = Math.max(point.y, box.bottom);
         return { point, stub, axis: side === 'left' || side === 'right' ? 1 : 2, side };
-      }).filter(port => elbowSegmentClear(port.point, port.stub, boxes.filter(item => item.id !== shape.id)));
+      });
     }
 
     // Project visible corners and ports up to the nearest obstacle. Only intersecting spans need a turn.
@@ -2683,16 +2692,24 @@
       const boxes = [...map.values()].filter(item => item.id !== splitNodeId && ['rectangle', 'ellipse', 'diamond', 'sticky'].includes(item.type))
         .map(item => ({ id: item.id, left: item.x - ELBOW_CLEARANCE, right: item.x + item.width + ELBOW_CLEARANCE,
           top: item.y - ELBOW_CLEARANCE, bottom: item.y + item.height + ELBOW_CLEARANCE }));
-      fitElbowEndpointClearance(boxes, startShape, endShape);
-      const center = (shape, fallback) => shape ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : fallback;
-      const starts = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), boxes);
-      const ends = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), boxes);
       const manual = sanitizeElbowPoints(el.elbowPoints);
-      const preference = JSON.stringify([starts, ends, manual, el.curveOffset]);
+      fitElbowEndpointClearance(boxes, startShape, endShape, manual.length > 0);
+      const center = (shape, fallback) => shape ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : fallback;
+      // Blocked ports still determine the fallback endpoints. Include them in the cache key.
+      const startPorts = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), boxes);
+      const endPorts = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), boxes);
+      const preference = JSON.stringify([startPorts, endPorts, manual, el.curveOffset]);
       const signature = JSON.stringify(boxes);
       const cached = elbowRouteCache.get(el);
       // A clear detour can still be obsolete after a block moves or disappears.
       if (cached?.preference === preference && cached.signature === signature) return cached;
+      const availablePorts = (ports, shape) => {
+        if (!shape) return ports;
+        const obstacles = boxes.filter(item => item.id !== shape.id);
+        return ports.filter(port => elbowSegmentClear(port.point, port.stub, obstacles));
+      };
+      const starts = availablePorts(startPorts, startShape);
+      const ends = availablePorts(endPorts, endShape);
       const preferred = manual.length ? manual : (el.curveOffset ? legacyPoints.slice(1, -1) : []);
       const pins = preferred.filter(p => !boxes.some(b => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom));
       let grid;
@@ -2723,8 +2740,8 @@
       points = simplifyElbowPath(points);
       const blocked = points.length < 2 || !elbowPathClear(points, boxes, startShape?.id, endShape?.id);
       if (blocked) {
-        const a = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), [])[0].point;
-        const b = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), [])[0].point;
+        const a = startPorts[0].point;
+        const b = endPorts[0].point;
         const y = (a.y + b.y) / 2;
         points = simplifyElbowPath([a, { x: a.x, y }, { x: b.x, y }, b]);
         if (points.length < 2) points = [a, b];
