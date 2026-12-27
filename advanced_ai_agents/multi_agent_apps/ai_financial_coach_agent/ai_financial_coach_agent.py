@@ -517,8 +517,8 @@ def display_debt_reduction(plan: Dict[str, Any]):
 def parse_csv_transactions(file_content) -> Dict[str, Any]:
     """Parse CSV file content into a list of transactions"""
     try:
-        # Read CSV content
-        df = pd.read_csv(StringIO(file_content.decode('utf-8')))
+        # Otherwise an all-digit date column reaches to_datetime as nanoseconds since 1970.
+        df = pd.read_csv(StringIO(file_content.decode('utf-8')), dtype={'Date': str})
         
         # Validate required columns
         required_columns = ['Date', 'Category', 'Amount']

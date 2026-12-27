@@ -5,6 +5,19 @@ from ai_financial_coach_agent import parse_csv_transactions, validate_csv_format
 
 
 class TransactionCsvTests(unittest.TestCase):
+    def test_compact_dates_are_calendar_dates_not_epoch_offsets(self):
+        content = b'Date,Category,Amount\n20240229,Food,10\n20240301,Food,20\n'
+        result = parse_csv_transactions(content)
+        self.assertEqual(
+            [row['Date'] for row in result['transactions']],
+            ['2024-02-29', '2024-03-01'],
+        )
+
+    def test_invalid_compact_date_fails_upload_validation(self):
+        file = BytesIO(b'Date,Category,Amount\n20230229,Food,10\n')
+        self.assertFalse(validate_csv_format(file)[0])
+        self.assertEqual(file.tell(), 0)
+
     def test_valid_currency_and_refunds_preserve_totals(self):
         content = b'Date,Category,Amount\n2026-01-01, Food ,"$1,200.50"\n2026-01-02,Food,-20.50\n'
         result = parse_csv_transactions(content)
