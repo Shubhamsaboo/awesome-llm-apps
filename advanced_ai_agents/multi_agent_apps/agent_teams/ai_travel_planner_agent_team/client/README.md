@@ -27,10 +27,14 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
    pnpm prisma db push
    ```
 
+## Travel dates
+
+The date picker saves the selected days as `YYYY-MM-DD`. Saved plans and daily itineraries show these calendar dates in every time zone. Older timestamps retain their original behavior, and flexible dates stay as text.
+
 ## Checks
 
 ```bash
-node --test test/*.mjs      # route and auth regressions, no install needed (Node 24+)
+node --test test/*.mjs      # date, route and auth regressions, no install needed (Node 24+)
 pnpm lint && pnpm exec tsc --noEmit
 pnpm build
 ```
