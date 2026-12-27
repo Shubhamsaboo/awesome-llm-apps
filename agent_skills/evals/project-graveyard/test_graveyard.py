@@ -20,6 +20,11 @@ What it proves (each caught a real bug during development, or guards one):
   - --redact renames projects but keeps the kill-chain intact
   - --redact keeps skipped repo names, relapse names and remote URLs out of the report
   - --state + --mark-resurrected + relapse detection
+  - the silence before a resurrection is not counted as a relapse
+  - malformed resurrection dates are handled gracefully without breaking day 14/15
+  - a hint inside another word (AuthorCard.tsx, "support to", sign_update) is no evidence
+  - LogIn, CheckOut, stripeclient/stripewebhook, Paddle billing/webhook, and emoji/WIP rewrites are caught
+  - deploy config in a subfolder counts, while fixture/vendor/node_modules/testdata/example copies do not
   - --json report structure
 """
 
@@ -118,9 +123,44 @@ def build_graveyard(root):
                     "https://example.com/x/shipped-tool.git"], cwd=d, check=True)
 
 
+def build_lookalikes(root):
+    """Names that only contain a hint, each next to a project that has the real thing."""
+    for name, history in {
+        "blog": [("init", ["index.html", "Testimonials.tsx", "latest.json", "SPEC.md", "blog.spec"]),
+                 ("Show the author", ["AuthorCard.tsx"]), ("List the posts", ["BlogIndex.tsx"]),
+                 ("Sign artifacts", ["sign_update.py", "sign-upload.ts"])],
+        "members": [("init", ["index.html"]), ("Test it", ["Member.spec.ts"]), ("Log in", ["OAuthButton.tsx"])],
+        "signin-ui": [("init", ["index.html"]), ("Add login page", ["LogIn.tsx"])],
+        "pong": [("init", ["main.py"]), ("Move", ["paddle.py", "striped_ball.py", "stripes.css"])],
+        "ocr-svc": [("init", ["main.py"]), ("OCR hook", ["PaddleOCR/webhook.py", "paddle_ocr.py"])],
+        "shop": [("init", ["main.py", "test1.py"]), ("Pay", ["StripeWebhook.ts"])],
+        "checkout-ui": [("init", ["main.py"]), ("Pay", ["CheckOut.tsx"])],
+        "stripe-flat": [("init", ["main.py"]), ("Pay", ["stripeclient.ts", "stripewebhook.ts"])],
+        "paddle-pay": [("init", ["main.py"]), ("Paddle hooks", ["paddle_webhook.ts", "session.ts"])],
+        "paddle-split": [("init", ["main.py"]), ("Paddle client", ["paddle.ts"]),
+                         ("Hooks and session", ["webhook.ts", "session.ts"])],
+        "paddle-billing": [("init", ["main.py"]), ("Billing", ["billing/paddle.ts"])],
+        "csv": [("init", ["main.py"]), ("Add export to CSV", ["a.py"]), ("Add support to read Excel", ["b.py"]),
+                ("Change the port to 8080", ["c.py"]), ("Add rewrite rules for nginx", ["d.py"]),
+                ("🔧 Change the port to 8080", ["e.py"]), ("WIP: set port to 8080", ["f.py"])],
+        "spiral": [("init", ["main.py"]), ("refactor: switch to Polars", ["a.py"]), ("[#7] port to Rust", ["b.py"])],
+        "emoji-spiral": [("init", ["main.py"]), ("♻️ switch to Polars", ["a.py"]),
+                         ("🚧 WIP port to Rust", ["b.py"])],
+        "web-and-api": [("init", ["README.md", "api/main.py"]), ("Deploy", ["web/vercel.json"])],
+        "sample-deploys": [("init", ["README.md", "app.py"]),
+                           ("Add fixtures", ["fixtures/vercel.json", "vendor/pkg/vercel.json",
+                                             "node_modules/pkg/fly.toml", "testdata/render.yaml",
+                                             "examples/netlify.toml"])],
+    }.items():
+        d = repo(root, name)
+        for day, (msg, files) in enumerate(history):
+            commit(d, days_ago(200 - day), msg, files)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="graveyard-eval-")
     foreign_root = tempfile.mkdtemp(prefix="graveyard-foreign-eval-")
+    lookalike_root = tempfile.mkdtemp(prefix="graveyard-lookalike-eval-")
     try:
         build_graveyard(root)
         d = repo(foreign_root, "payroll-internal-work", "boss@corp.example")
@@ -141,6 +181,41 @@ def main():
         check("unversioned folder counted, not autopsied",
               "never-born" in out and "no git" in out)
         plain_out = out
+
+        print("evidence:")
+        build_lookalikes(lookalike_root)
+        rpt = os.path.join(lookalike_root, "report.json")
+        run(lookalike_root, "--json", rpt)
+        with open(rpt) as f:
+            dead = {r["name"]: r for r in json.load(f)["dead"]}
+        causes = {name: [c[0] for c in r["causes"]] for name, r in dead.items()}
+        check("AuthorCard.tsx, BlogIndex.tsx and sign_update/sign-upload are not auth code",
+              causes["blog"] == ["unknown"], str(causes["blog"]))
+        check("OAuthButton.tsx is auth code", causes["members"] == ["auth_wall"], str(causes["members"]))
+        check("LogIn.tsx is auth code", causes["signin-ui"] == ["auth_wall"], str(causes["signin-ui"]))
+        check("the paddle and stripes of a Pong game are not payment code",
+              causes["pong"] == ["unknown"], str(causes["pong"]))
+        check("PaddleOCR is not payment code", causes["ocr-svc"] == ["unknown"], str(causes["ocr-svc"]))
+        check("StripeWebhook.ts is payment code", causes["shop"] == ["payments_wall"], str(causes["shop"]))
+        check("CheckOut.tsx is payment code", causes["checkout-ui"] == ["payments_wall"], str(causes["checkout-ui"]))
+        check("stripeclient.ts and stripewebhook.ts are payment code",
+              causes["stripe-flat"] == ["payments_wall"], str(causes["stripe-flat"]))
+        check("Paddle webhook + session gives payments_wall, not auth_wall",
+              causes["paddle-pay"] == ["payments_wall"], str(causes["paddle-pay"]))
+        check("split Paddle + webhook + session gives payments_wall, not auth_wall",
+              causes["paddle-split"] == ["payments_wall"], str(causes["paddle-split"]))
+        check("Paddle billing is payment code",
+              causes["paddle-billing"] == ["payments_wall"], str(causes["paddle-billing"]))
+        check("'support to' and 'the port to 8080' (incl. emoji/WIP) are not rewrites",
+              causes["csv"] == ["unknown"], str(causes["csv"]))
+        check("'switch to Polars' and 'port to Rust' are rewrites", causes["spiral"] == ["rewrite_spiral"], str(causes["spiral"]))
+        check("emoji/WIP rewrite prefixes are detected",
+              causes["emoji-spiral"] == ["rewrite_spiral"], str(causes["emoji-spiral"]))
+        tested = sorted(name for name, r in dead.items() if r["has_tests"])
+        check("Testimonials.tsx, latest.json and SPEC.md are not tests", tested == ["members", "shop"], str(tested))
+        check("deploy config in a subfolder is found", dead["web-and-api"]["has_deploy"])
+        check("fixture/vendor/node_modules/testdata/example deploy configs are ignored",
+              not dead["sample-deploys"]["has_deploy"])
 
         print("redaction:")
         out = run(root, "--days", "45", "--redact")
@@ -181,8 +256,34 @@ def main():
               any(r["name"] == "shipped-tool" for r in s["last_scan"].get("finished", [])))
         out = run("--state", state, "--mark-resurrected", os.path.join(root, "almost-shipped"))
         check("resurrection is recorded", "recorded: almost-shipped" in out)
+        out = run(root, "--days", "45", "--state", state)
+        check("the silence before a resurrection is no relapse",
+              "no commit since" in out and "dying again" not in out, out.split("RELAPSE WATCH")[-1][:200])
         with open(state) as f:
             s = json.load(f)
+        s["resurrections"][0]["date"] = (datetime.now() - timedelta(days=14)).strftime("%Y-%m-%d")
+        with open(state, "w") as f:
+            json.dump(s, f)
+        out = run(root, "--days", "45", "--state", state)
+        check("day 14 resurrection without commits is not a relapse yet",
+              "no commit since" in out and "dying again" not in out, out.split("RELAPSE WATCH")[-1][:200])
+        s["resurrections"][0]["date"] = (datetime.now() - timedelta(days=15)).strftime("%Y-%m-%d")
+        with open(state, "w") as f:
+            json.dump(s, f)
+        out = run(root, "--days", "45", "--state", state)
+        check("day 15 resurrection without commits triggers relapse",
+              "silent for 15 days since" in out and "dying again" in out, out.split("RELAPSE WATCH")[-1][:200])
+        s["resurrections"][0]["date"] = "not-a-date"
+        with open(state, "w") as f:
+            json.dump(s, f)
+        malformed_res = subprocess.run([sys.executable, SCRIPT, root, "--days", "45", "--state", state, "--me", EMAIL],
+                                       capture_output=True, text=True)
+        check("malformed resurrection date does not crash",
+              malformed_res.returncode == 0 and "invalid" in malformed_res.stdout and "dying again" not in malformed_res.stdout,
+              malformed_res.stderr[:200])
+        malformed_redacted = run(root, "--days", "45", "--state", state, "--redact")
+        check("malformed resurrection date stays redacted under --redact",
+              "invalid" in malformed_redacted and "almost-shipped" not in malformed_redacted)
         s["resurrections"][0]["date"] = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
         with open(state, "w") as f:
             json.dump(s, f)
@@ -268,6 +369,7 @@ def main():
     finally:
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(foreign_root, ignore_errors=True)
+        shutil.rmtree(lookalike_root, ignore_errors=True)
 
 
 if __name__ == "__main__":
