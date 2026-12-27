@@ -214,6 +214,62 @@ class SpeechSynthesisTests(unittest.TestCase):
 
 
 class StreamlitSessionTests(unittest.TestCase):
+    def test_tour_survives_reruns_and_keeps_its_original_location(self):
+        wav = _make_wav(b"\x00\x00" * 160)
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True),
+            patch.object(
+                tour_agent, "generate_tour_script", side_effect=["Rome walk", "Kyoto walk"]
+            ) as generate,
+            patch.object(tour_agent, "synthesize_speech", return_value=wav) as speak,
+        ):
+            app = AppTest.from_file(str(APP_PATH)).run()
+            next(w for w in app.text_input if w.label == "Location").set_value("Rome")
+            app.button[0].click().run()
+            download = app.get("download_button")[0].proto.url
+
+            # Downloading reruns the app without pressing Generate Tour.
+            app.run()
+            self.assertEqual(len(app.get("audio")), 1)
+            self.assertEqual(app.get("download_button")[0].proto.url, download)
+            next(w for w in app.text_input if w.label == "Location").set_value("Kyoto").run()
+            self.assertIn("Rome", app.expander[0].label)
+            self.assertIn("Rome walk", [m.value for m in app.markdown])
+            self.assertEqual(app.get("download_button")[0].proto.url, download)
+            generate.assert_awaited_once()
+            speak.assert_called_once()
+
+            other = AppTest.from_file(str(APP_PATH)).run()
+            self.assertFalse(other.exception)
+            self.assertFalse(other.get("audio"))
+            self.assertFalse(other.get("download_button"))
+
+            app.button[0].click().run()
+            self.assertIn("Kyoto walk", [m.value for m in app.markdown])
+            self.assertNotIn("Rome walk", [m.value for m in app.markdown])
+            self.assertNotEqual(app.get("download_button")[0].proto.url, download)
+
+    def test_failed_narration_keeps_the_new_script_without_old_audio(self):
+        wav = _make_wav(b"\x00\x00" * 160)
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True),
+            patch.object(tour_agent, "generate_tour_script", side_effect=["First walk", "New walk"]),
+            patch.object(
+                tour_agent, "synthesize_speech", side_effect=[wav, RuntimeError("Narration failed")]
+            ) as speak,
+        ):
+            app = AppTest.from_file(str(APP_PATH)).run()
+            next(w for w in app.text_input if w.label == "Location").set_value("Rome")
+            app.button[0].click().run()
+            app.button[0].click().run()
+            self.assertIn("Narration failed", app.error[0].value)
+            self.assertFalse(app.get("audio"))
+            app.run()
+            self.assertIn("New walk", [m.value for m in app.markdown])
+            self.assertFalse(app.get("audio"))
+            self.assertFalse(app.get("download_button"))
+            self.assertEqual(speak.call_count, 2)
+
     def test_sidebar_key_overrides_server_env_and_wires_voice_style(self):
         seen_script_calls: list[dict] = []
         seen_tts_calls: list[dict] = []

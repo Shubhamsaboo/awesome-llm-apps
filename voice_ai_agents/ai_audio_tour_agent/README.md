@@ -40,6 +40,8 @@ streamlit run ai_audio_tour_agent.py
 
 4. Enter your Gemini API key in the sidebar (or export `GEMINI_API_KEY`), pick a location, interests, duration, and guide style, and click **Generate Tour**.
 
+You can replay or download the tour in the same session while editing your next destination. The script and WAV filename keep the original location until you click **Generate Tour** again. If narration fails, you can still read the new script.
+
 ## Offline Tests
 
 Run the unit tests without making live API calls:
