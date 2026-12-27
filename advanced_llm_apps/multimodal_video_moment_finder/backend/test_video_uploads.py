@@ -24,6 +24,7 @@ from video_store import VideoStore
                      "ffmpeg and ffprobe are required")
 class VideoUploadTests(unittest.TestCase):
     def setUp(self):
+        self.reject_embeddings = False
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         previous = os.getcwd()
@@ -49,6 +50,8 @@ class VideoUploadTests(unittest.TestCase):
         self.addCleanup(self.client.close)
 
     def embed(self, request):
+        if self.reject_embeddings:
+            return httpx.Response(400, json={"error": {"message": "embedding quota exhausted"}})
         vectors = []
         for entry in json.loads(request.content)["requests"]:
             encoded = entry["content"]["parts"][0]["inline_data"]["data"]
@@ -106,6 +109,43 @@ class VideoUploadTests(unittest.TestCase):
         self.assertEqual(failed.status_code, 500)
         self.assertEqual(set(Path("uploads").iterdir()), before)
         self.assert_playback(self.listed()[video_id], original)
+
+    def frame_files(self):
+        return sorted(str(path) for path in Path("frames").rglob("*"))
+
+    def test_failed_embedding_removes_the_new_public_frames_only(self):
+        original = self.video("red")
+        response = self.upload("clip.mp4", original)
+        self.assertEqual(response.status_code, 200, response.text)
+        video_id = response.json()["video_id"]
+        frames, uploads = self.frame_files(), set(Path("uploads").iterdir())
+        self.assertEqual(len(frames), 2, frames)  # one directory holding one frame
+
+        self.reject_embeddings = True
+        with self.assertRaises(Exception) as raised:
+            self.upload("clip.mp4", self.video("blue"))
+        self.assertIn("embedding quota exhausted", str(raised.exception))
+
+        self.assertEqual(self.frame_files(), frames)
+        self.assertEqual(set(Path("uploads").iterdir()), uploads)
+        self.assertEqual(self.server.store.collection.count(), 1)
+        self.assertEqual(self.client.get(f"/frames/{video_id}/frame_0001.jpg").status_code, 200)
+        self.assert_playback(self.listed()[video_id], original)
+
+    def test_failed_indexing_removes_the_new_public_frames(self):
+        with patch.object(self.server.store.collection, "add",
+                          side_effect=RuntimeError("index unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "index unavailable"):
+                self.upload("clip.mp4", self.video("red"))
+        self.assertEqual(self.frame_files(), [])
+        self.assertEqual(list(Path("uploads").iterdir()), [])
+        self.assertEqual(self.server.store.collection.count(), 0)
+
+    def test_unreadable_video_leaves_no_frame_directory(self):
+        failed = self.upload("clip.mp4", b"not a video")
+        self.assertEqual(failed.status_code, 500)
+        self.assertEqual(self.frame_files(), [])
+        self.assertEqual(list(Path("uploads").iterdir()), [])
 
     def test_display_filename_can_contain_unicode_and_url_fragment_characters(self):
         original = self.video("red")

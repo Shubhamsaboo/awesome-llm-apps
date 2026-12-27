@@ -76,6 +76,113 @@ class VideoStoreTests(unittest.TestCase):
                 self.store.ingest_video("unused.mp4", "clip.mp4")
         self.assertEqual(self.store.collection.count(), 0)
 
+    def other_video(self):
+        """A previously ingested video whose frames and index rows must survive."""
+        folder = self.store.frames_dir / "b123cdef"
+        folder.mkdir()
+        (folder / "frame_0001.jpg").write_bytes(b"other video")
+        self.store.collection.add(ids=["b123cdef_f0001"], embeddings=[[9.0, 1.0]],
+                                  metadatas=[{"video_id": "b123cdef"}])
+        return folder / "frame_0001.jpg"
+
+    def assert_only_other_video_remains(self, other):
+        self.assertEqual([path.name for path in self.store.frames_dir.iterdir()], ["b123cdef"])
+        self.assertEqual(other.read_bytes(), b"other video")
+        self.assertEqual(self.store.collection.get()["ids"], ["b123cdef_f0001"])
+
+    def test_embedding_failure_removes_the_extracted_frames(self):
+        other = self.other_video()
+        self.empty_response = True
+        with patch.object(self.store, "extract_frames", return_value=self.frames(2)):
+            with self.assertRaisesRegex(ValueError, "one vector per frame"):
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assert_only_other_video_remains(other)
+
+    def test_embedding_failure_in_a_later_batch_removes_every_frame(self):
+        other = self.other_video()
+        respond = self.respond
+
+        def fail_second_batch(request):
+            if self.batches:
+                return httpx.Response(400, json={"error": {"message": "quota"}})
+            return respond(request)
+
+        self.respond = fail_second_batch
+        transport = httpx.MockTransport(lambda request: self.respond(request))
+        client = genai.Client(api_key="test-key", http_options={
+            "client_args": {"transport": transport, "trust_env": False},
+        })
+        self.addCleanup(client.close)
+        self.store.client = client
+        with patch.object(self.store, "extract_frames", return_value=self.frames(7)):
+            with self.assertRaises(Exception) as raised:
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assertIn("quota", str(raised.exception))
+        self.assertEqual(self.batches, [6])
+        self.assert_only_other_video_remains(other)
+
+    def test_index_failure_removes_frames_and_partial_rows(self):
+        other = self.other_video()
+        add = self.store.collection.add
+
+        def partial_add(*, ids, embeddings, documents, metadatas):
+            add(ids=ids[:1], embeddings=embeddings[:1], documents=documents[:1],
+                metadatas=metadatas[:1])
+            raise RuntimeError("index unavailable")
+
+        with patch.object(self.store, "extract_frames", return_value=self.frames(3)), \
+                patch.object(self.store.collection, "add", side_effect=partial_add):
+            with self.assertRaisesRegex(RuntimeError, "index unavailable"):
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assert_only_other_video_remains(other)
+
+    def test_progress_callback_failure_removes_the_frames(self):
+        other = self.other_video()
+
+        def stop(done, total):
+            raise KeyboardInterrupt()
+
+        with patch.object(self.store, "extract_frames", return_value=self.frames(2)):
+            with self.assertRaises(KeyboardInterrupt):
+                self.store.ingest_video("unused.mp4", "clip.mp4", on_progress=stop)
+        self.assert_only_other_video_remains(other)
+
+    def test_cleanup_failure_keeps_the_original_error_and_still_removes_frames(self):
+        self.empty_response = True
+        with patch.object(self.store, "extract_frames", return_value=self.frames(2)), \
+                patch.object(self.store.collection, "delete",
+                             side_effect=RuntimeError("cleanup unavailable")):
+            with self.assertRaisesRegex(ValueError, "one vector per frame"):
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assertEqual(list(self.store.frames_dir.iterdir()), [])
+
+    def test_video_without_frames_leaves_no_directory(self):
+        folder = self.store.frames_dir / "a123bcde"
+        folder.mkdir()
+        with patch.object(self.store, "extract_frames", return_value=([], 0, folder.name)):
+            result = self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assertEqual(result["error"], "No frames extracted")
+        self.assertEqual(list(self.store.frames_dir.iterdir()), [])
+
+    def test_failed_extraction_leaves_no_directory(self):
+        other = self.other_video()
+        with patch("video_store.subprocess.run", side_effect=OSError("ffprobe missing")):
+            with self.assertRaisesRegex(OSError, "ffprobe missing"):
+                self.store.ingest_video("unused.mp4", "clip.mp4")
+        self.assert_only_other_video_remains(other)
+
+    def test_new_video_never_reuses_an_existing_video_id(self):
+        other = self.other_video()
+        orphan_rows = "c123def0"  # index rows whose frame directory is already gone
+        self.store.collection.add(ids=["orphan"], embeddings=[[1.0, 1.0]],
+                                  metadatas=[{"video_id": orphan_rows}])
+        taken = [other.parent.name, orphan_rows, "d123ef01"]
+        with patch("video_store.uuid.uuid4",
+                   side_effect=[type("Id", (), {"hex": name + "0" * 24}) for name in taken]):
+            folder = self.store._new_frame_directory()
+        self.assertEqual(folder.name, "d123ef01")
+        self.assertEqual(other.read_bytes(), b"other video")
+
     def test_ingestion_reads_only_the_batch_being_embedded(self):
         extracted = self.frames(13)
         frame_paths = {frame["path"] for frame in extracted[0]}

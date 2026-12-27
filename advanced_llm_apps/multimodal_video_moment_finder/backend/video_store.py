@@ -88,38 +88,69 @@ class VideoStore:
 
         return all_embeddings
 
+    def _new_frame_directory(self) -> Path:
+        """Create a directory no other video owns, so cleanup can never remove another video's frames."""
+        while True:
+            video_id = uuid.uuid4().hex[:8]
+            if self.collection.get(where={"video_id": video_id}, limit=1)["ids"]:
+                continue
+            output_dir = self.frames_dir / video_id
+            try:
+                output_dir.mkdir()
+            except FileExistsError:
+                continue
+            return output_dir
+
+    def _discard_ingestion(self, video_id: str) -> None:
+        """Remove the frames and index rows of an ingestion that did not finish.
+
+        The frames directory is served publicly, so a failed ingestion must not
+        leave images there. Cleanup problems never replace the original error.
+        """
+        try:
+            self.collection.delete(where={"video_id": video_id})
+        except Exception:
+            pass
+        folder = self.frames_dir / video_id
+        if folder.is_symlink():
+            folder.unlink(missing_ok=True)
+        elif folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+
     def extract_frames(self, video_path: str, fps: float = 1.0) -> list[dict]:
         """Extract frames from video using ffmpeg."""
-        video_id = uuid.uuid4().hex[:8]
-        output_dir = self.frames_dir / video_id
-        output_dir.mkdir(exist_ok=True)
+        output_dir = self._new_frame_directory()
+        video_id = output_dir.name
+        try:
+            # Get video duration
+            result = subprocess.run(
+                ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
+                 "-of", "csv=p=0", video_path],
+                capture_output=True, text=True,
+            )
+            duration = float(result.stdout.strip()) if result.stdout.strip() else 0
 
-        # Get video duration
-        result = subprocess.run(
-            ["ffprobe", "-v", "quiet", "-show_entries", "format=duration",
-             "-of", "csv=p=0", video_path],
-            capture_output=True, text=True,
-        )
-        duration = float(result.stdout.strip()) if result.stdout.strip() else 0
+            # Extract frames
+            subprocess.run(
+                ["ffmpeg", "-i", video_path, "-vf", f"fps={fps}",
+                 "-q:v", "2", str(output_dir / "frame_%04d.jpg"), "-y"],
+                capture_output=True,
+            )
 
-        # Extract frames
-        subprocess.run(
-            ["ffmpeg", "-i", video_path, "-vf", f"fps={fps}",
-             "-q:v", "2", str(output_dir / "frame_%04d.jpg"), "-y"],
-            capture_output=True,
-        )
-
-        # Collect frame info
-        frames = []
-        for frame_file in sorted(output_dir.glob("frame_*.jpg")):
-            frame_num = int(frame_file.stem.split("_")[1])
-            timestamp = (frame_num - 1) / fps  # 0-indexed
-            frames.append({
-                "path": str(frame_file),
-                "timestamp": timestamp,
-                "frame_num": frame_num,
-                "video_id": video_id,
-            })
+            # Collect frame info
+            frames = []
+            for frame_file in sorted(output_dir.glob("frame_*.jpg")):
+                frame_num = int(frame_file.stem.split("_")[1])
+                timestamp = (frame_num - 1) / fps  # 0-indexed
+                frames.append({
+                    "path": str(frame_file),
+                    "timestamp": timestamp,
+                    "frame_num": frame_num,
+                    "video_id": video_id,
+                })
+        except BaseException:
+            self._discard_ingestion(video_id)
+            raise
 
         return frames, duration, video_id
 
@@ -130,54 +161,63 @@ class VideoStore:
         fps: float = 1.0,
         on_progress=None,
     ) -> dict:
-        """Ingest a video: extract frames, embed each, store in ChromaDB."""
+        """Ingest a video: extract frames, embed each, store in ChromaDB.
+
+        A failed ingestion leaves no frames and no index rows behind.
+        """
         frames, duration, video_id = self.extract_frames(video_path, fps)
 
         if not frames:
+            self._discard_ingestion(video_id)
             return {"error": "No frames extracted", "video_id": video_id}
 
-        # Embed in batches
-        total = len(frames)
-        embeddings = []
-        batch_size = 6
+        try:
+            # Embed in batches
+            total = len(frames)
+            embeddings = []
+            batch_size = 6
 
-        for i in range(0, total, batch_size):
-            batch = []
-            for frame in frames[i:i + batch_size]:
-                with open(frame["path"], "rb") as fh:
-                    batch.append((fh.read(), "image/jpeg"))
-            embeddings.extend(self._embed_images_batch(batch))
-            del batch
-            if on_progress:
-                on_progress(min(i + batch_size, total), total)
+            for i in range(0, total, batch_size):
+                batch = []
+                for frame in frames[i:i + batch_size]:
+                    with open(frame["path"], "rb") as fh:
+                        batch.append((fh.read(), "image/jpeg"))
+                embeddings.extend(self._embed_images_batch(batch))
+                del batch
+                if on_progress:
+                    on_progress(min(i + batch_size, total), total)
 
-        # Store in ChromaDB
-        ids = []
-        metadatas = []
-        documents = []
+            # Store in ChromaDB
+            ids = []
+            metadatas = []
+            documents = []
 
-        for i, frame in enumerate(frames):
-            frame_id = f"{video_id}_f{frame['frame_num']:04d}"
-            ids.append(frame_id)
-            metadatas.append({
-                "video_id": video_id,
-                "video_filename": filename,
-                "video_storage_name": Path(video_path).name,
-                "timestamp": frame["timestamp"],
-                "frame_num": frame["frame_num"],
-                "frame_path": frame["path"],
-                "total_frames": total,
-                "duration": duration,
-                "fps": fps,
-            })
-            documents.append(f"Frame {frame['frame_num']} at {frame['timestamp']:.1f}s from {filename}")
+            for i, frame in enumerate(frames):
+                frame_id = f"{video_id}_f{frame['frame_num']:04d}"
+                ids.append(frame_id)
+                metadatas.append({
+                    "video_id": video_id,
+                    "video_filename": filename,
+                    "video_storage_name": Path(video_path).name,
+                    "timestamp": frame["timestamp"],
+                    "frame_num": frame["frame_num"],
+                    "frame_path": frame["path"],
+                    "total_frames": total,
+                    "duration": duration,
+                    "fps": fps,
+                })
+                documents.append(f"Frame {frame['frame_num']} at {frame['timestamp']:.1f}s from {filename}")
 
-        self.collection.add(
-            ids=ids,
-            embeddings=embeddings,
-            documents=documents,
-            metadatas=metadatas,
-        )
+            self.collection.add(
+                ids=ids,
+                embeddings=embeddings,
+                documents=documents,
+                metadatas=metadatas,
+            )
+        except BaseException:
+            # Embedding or indexing failed after the frames were written.
+            self._discard_ingestion(video_id)
+            raise
 
         return {
             "video_id": video_id,
