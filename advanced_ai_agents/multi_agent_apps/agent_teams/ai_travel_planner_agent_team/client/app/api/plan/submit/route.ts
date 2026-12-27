@@ -1,6 +1,7 @@
 import { auth } from '@/lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { recordStartFailure } from '@/lib/plan-attempts';
 
 interface TripFormData {
   name: string;
@@ -142,12 +143,10 @@ export async function POST(request: NextRequest) {
     );
   } catch {
     if (pending) {
-      const failure = { status: 'failed', currentStep: 'Could not start planning' };
-      await prisma.tripPlanStatus.upsert({
-        where: { tripPlanId: pending },
-        create: { tripPlanId: pending, ...failure },
-        update: failure,
-      }).catch(() => console.error('Could not record failed plan submission'));
+      // A new trip has no accepted attempt yet. If the backend accepted this one
+      // after all (for example after a timeout), its status is left alone.
+      await recordStartFailure(prisma, pending, null)
+        .catch(() => console.error('Could not record failed plan submission'));
     }
     return NextResponse.json(
       {

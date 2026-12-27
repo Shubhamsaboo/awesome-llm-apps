@@ -10,7 +10,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -20,12 +20,32 @@ from repository import trip_plan_repository as repository
 from services import db_service
 
 
+def sqlite_engine(path):
+    """A SQLite engine whose concurrent transactions queue instead of failing.
+
+    SQLite has no row locks, so SELECT ... FOR UPDATE is not rendered for it.
+    Starting every transaction with BEGIN IMMEDIATE takes the database write
+    lock up front, which gives the same one-at-a-time order the row locks give
+    on PostgreSQL. Without it, two transactions that both read and then write
+    fail with "database is locked" no matter how long the busy timeout is.
+    """
+    engine = create_async_engine(f"sqlite+aiosqlite:///{path}", connect_args={"timeout": 60})
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def leave_transactions_to_sqlalchemy(dbapi_connection, record):
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine.sync_engine, "begin")
+    def take_the_write_lock(connection):
+        connection.exec_driver_sql("BEGIN IMMEDIATE")
+
+    return engine
+
+
 class TripPlanReplacementTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.directory = tempfile.TemporaryDirectory()
-        self.engine = create_async_engine(
-            f"sqlite+aiosqlite:///{Path(self.directory.name) / 'plans.sqlite'}"
-        )
+        self.engine = sqlite_engine(Path(self.directory.name) / "plans.sqlite")
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
 

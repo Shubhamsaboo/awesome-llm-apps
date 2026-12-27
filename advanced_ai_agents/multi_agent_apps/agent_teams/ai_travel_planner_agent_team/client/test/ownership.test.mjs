@@ -9,7 +9,10 @@ const tripPlan = {
   async findUnique(q) { calls.push(q.where); return null; },
   async create(q) { calls.push(q.data.userId); return {id:"trip"}; },
 };
-globalThis.fakeDb = {tripPlan, tripPlanStatus:{async upsert(q){calls.push(q.update.status);}}};
+const tripPlanStatus = {async findUnique(){return null;}, async upsert(q){calls.push(q.update.status);}};
+const plan_tasks = {async aggregate(){return {_max:{id:null}};}};
+globalThis.fakeDb = {tripPlan, tripPlanStatus, plan_tasks,
+  async $transaction(run){return run({tripPlanStatus, plan_tasks, async $queryRaw(){return [];}});}};
 globalThis.session = () => user && {user:{id:user}};
 const sources = new Map([
   ["@/lib/prisma","export const prisma=globalThis.fakeDb"],
@@ -17,6 +20,7 @@ const sources = new Map([
   ["next/server","export const NextRequest=Request,NextResponse=Response"],
 ]);
 const hooks = registerHooks({resolve(id,ctx,next){
+  if (id === "@/lib/plan-attempts") return {url:new URL("../lib/plan-attempts.ts",import.meta.url).href,shortCircuit:true};
   if (sources.has(id)) return {url:"data:text/javascript,"+encodeURIComponent(sources.get(id)),shortCircuit:true};
   return next(id,ctx);
 }});

@@ -5,9 +5,33 @@ from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models.plan_task import PlanTask
-from models.trip_db import TripPlanStatus, TripPlanOutput
+from models.trip_db import TripPlan, TripPlanStatus, TripPlanOutput
 from services.db_service import get_db_session
 from services.errors import SupersededAttempt
+
+
+async def lock_trip_plan_status(
+    session: AsyncSession, trip_plan_id: str
+) -> Optional[TripPlanStatus]:
+    """Take the per-trip lock and return the trip's status row, if it has one.
+
+    Accepting a new attempt and every guarded status or itinerary write take
+    this lock first, so for one trip they run strictly one after another. The
+    trip row is locked as well because a trip may not have a status row yet;
+    NO KEY UPDATE leaves inserts that reference the trip unblocked. The client
+    takes the same two locks before it records a failed start.
+    """
+    await session.execute(
+        select(TripPlan.id)
+        .where(TripPlan.id == trip_plan_id)
+        .with_for_update(key_share=True)
+    )
+    result = await session.execute(
+        select(TripPlanStatus)
+        .where(TripPlanStatus.tripPlanId == trip_plan_id)
+        .with_for_update()
+    )
+    return result.scalar_one_or_none()
 
 
 async def _require_current_attempt(
@@ -15,18 +39,14 @@ async def _require_current_attempt(
 ) -> None:
     """Refuse a write from a generation attempt that a newer one has replaced.
 
-    Every trigger inserts a plan task, so the newest task id for a trip names
-    the attempt that owns it. The status row is locked first: a newer attempt
-    writes only after inserting its task, so it either is visible to this
-    check or has to wait for this transaction before its own first write.
+    Every accepted trigger inserts a plan task while holding the per-trip lock,
+    so the newest task id for a trip names the attempt that owns it. This check
+    holds the same lock until the caller commits: a newer attempt is either
+    already visible here or cannot be accepted until this write is finished.
     """
     if attempt_id is None:
         return
-    await session.execute(
-        select(TripPlanStatus.id)
-        .where(TripPlanStatus.tripPlanId == trip_plan_id)
-        .with_for_update()
-    )
+    await lock_trip_plan_status(session, trip_plan_id)
     newest = await session.scalar(
         select(func.max(PlanTask.id)).where(PlanTask.trip_plan_id == trip_plan_id)
     )

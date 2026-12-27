@@ -15,8 +15,9 @@ from repository.plan_task_repository import create_plan_task, update_task_status
 # two jobs writing at once.
 _active_plans: dict[str, tuple[int, asyncio.Task]] = {}
 
-# Keeps bookkeeping tasks for triggers that lost a race alive until they finish.
-_late_triggers: set[asyncio.Task] = set()
+# Task-row writes that must finish even though the job they belong to was
+# cancelled or never started. Held here so they are not garbage collected.
+_bookkeeping: set[asyncio.Task] = set()
 
 # How long a new attempt waits for the one it replaces to stop. A job that
 # ignores cancellation for longer is still harmless: its writes carry an older
@@ -28,12 +29,14 @@ async def _stop_superseded(job: asyncio.Task) -> None:
     """Cancel an older job for the same trip and wait until it has stopped."""
     cancelled = False
     deadline = asyncio.get_running_loop().time() + SUPERSEDE_TIMEOUT_SECONDS
+    # Cancel once. A second cancellation would interrupt the job while it
+    # records its own outcome.
+    job.cancel()
     while not job.done():
         remaining = deadline - asyncio.get_running_loop().time()
         if remaining <= 0:
             logger.warning("Superseded travel plan job did not stop in time")
             break
-        job.cancel()
         try:
             await asyncio.wait({job}, timeout=remaining)
         except asyncio.CancelledError:
@@ -52,6 +55,13 @@ async def _record_task(task_id, status: TaskStatus, **fields) -> None:
         logger.error(f"Could not record task {task_id} as {status.value}: {describe_error(e)}")
 
 
+def _in_background(write) -> asyncio.Task:
+    task = asyncio.ensure_future(write)
+    _bookkeeping.add(task)
+    task.add_done_callback(_bookkeeping.discard)
+    return task
+
+
 async def _run_plan_job(
     request: TravelPlanAgentRequest, task_id, previous: asyncio.Task | None
 ) -> None:
@@ -65,37 +75,39 @@ async def _run_plan_job(
         logger.info(f"Task updated to in progress: {task_id}")
 
         result = await generate_travel_plan(request, attempt_id=task_id)
-
-        # Update task with success status and output
-        await update_task_status(
-            task_id, TaskStatus.success, output_data={"travel_plan": result}
-        )
-        logger.info(f"Task updated to success: {task_id}")
+        outcome = {"status": TaskStatus.success, "output_data": {"travel_plan": result}}
     except asyncio.CancelledError:
-        # Shielded so the row is written even though this job is being cancelled.
-        await asyncio.shield(_record_task(
+        await _finish_task(
             task_id, TaskStatus.error,
             error_message="Cancelled: superseded by a newer attempt",
-        ))
+        )
         raise
     except SupersededAttempt as e:
         logger.info(f"Task {task_id} stopped: {e}")
-        await _record_superseded(task_id)
+        outcome = {"status": TaskStatus.error, "error_message": SUPERSEDED_MESSAGE}
     except Exception as e:
         error = describe_error(e)
         logger.error(f"Error generating travel plan: {error}")
-        # Update task with error status
-        await _record_task(
-            # The column holds 500 characters.
-            task_id, TaskStatus.error, error_message=error[:500]
-        )
-        logger.info(f"Task updated to error: {task_id}")
+        # The column holds 500 characters.
+        outcome = {"status": TaskStatus.error, "error_message": error[:500]}
+    await _finish_task(task_id, **outcome)
+    logger.info(f"Task updated to {outcome['status'].value}: {task_id}")
+
+
+async def _finish_task(task_id, status: TaskStatus, **fields) -> None:
+    """Record a job's final outcome, even if the job is cancelled meanwhile.
+
+    A newer trigger may cancel this job at any await, including this one. The
+    write runs as its own task so the row never stays queued or in progress.
+    """
+    await asyncio.shield(_in_background(_record_task(task_id, status, **fields)))
+
+
+SUPERSEDED_MESSAGE = "Superseded by a newer attempt"
 
 
 async def _record_superseded(task_id) -> None:
-    await _record_task(
-        task_id, TaskStatus.error, error_message="Superseded by a newer attempt"
-    )
+    await _record_task(task_id, TaskStatus.error, error_message=SUPERSEDED_MESSAGE)
 
 
 def _start_plan_job(request: TravelPlanAgentRequest, task_id) -> asyncio.Task:
@@ -110,10 +122,7 @@ def _start_plan_job(request: TravelPlanAgentRequest, task_id) -> asyncio.Task:
     trip_plan_id = request.trip_plan_id
     active = _active_plans.get(trip_plan_id)
     if active is not None and active[0] > task_id:
-        late = asyncio.create_task(_record_superseded(task_id))
-        _late_triggers.add(late)
-        late.add_done_callback(_late_triggers.discard)
-        return late
+        return _in_background(_record_superseded(task_id))
 
     previous = active[1] if active is not None else None
     job = asyncio.create_task(_run_plan_job(request, task_id, previous))

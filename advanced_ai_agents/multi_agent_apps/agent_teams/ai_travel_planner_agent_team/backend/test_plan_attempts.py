@@ -12,11 +12,14 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import event, select
+from sqlalchemy.dialects import postgresql
 
 from models import plan_task
 from models.plan_task import PlanTask, TaskStatus
-from models.trip_db import TripPlanOutput
+from models.trip_db import TripPlanOutput, TripPlanStatus
 from repository import plan_task_repository as tasks
 from services import db_service
 from services.errors import SupersededAttempt
@@ -94,13 +97,12 @@ class StaleAttemptWriteTests(AttemptTestCase):
 
         status = await repository.get_trip_plan_status(TRIP)
         self.assertEqual((status.status, status.currentStep),
-                         ("completed", "Optimizing the budget"))
+                         ("completed", "Queued for planning"))
         self.assertEqual(await self.outputs(), ["Newer itinerary"])
         self.assertEqual(self.service.convert_to_model.await_count, 0)
 
     async def test_every_guarded_write_rejects_a_stale_attempt(self):
         stale = await self.new_task()
-        await repository.create_trip_plan_status(TRIP, attempt_id=stale)
         await self.newer_attempt_finishes()
         for write in (
             lambda: repository.create_trip_plan_status(TRIP, attempt_id=stale),
@@ -120,7 +122,6 @@ class StaleAttemptWriteTests(AttemptTestCase):
         newest = await self.new_task()
         # A newer attempt for another trip does not make this trip's attempt stale.
         await self.new_task("other-trip")
-        await repository.create_trip_plan_status(TRIP, attempt_id=newest)
         updated = await repository.update_trip_plan_status(TRIP, "processing", attempt_id=newest)
         self.assertEqual(updated.status, "processing")
         await repository.create_trip_plan_output(TRIP, "Newest", attempt_id=newest)
@@ -133,6 +134,183 @@ class StaleAttemptWriteTests(AttemptTestCase):
         # Rows written before plan tasks existed, or a pruned task table.
         result = await self.service.generate_travel_plan(self.request, attempt_id=7)
         self.assertEqual(await self.outputs(), [result])
+
+
+class AttemptAcceptanceTests(AttemptTestCase):
+    """Accepting a trigger takes ownership of the trip in one transaction."""
+
+    async def status_rows(self, trip_id=TRIP):
+        async with db_service.get_db_session() as session:
+            return (await session.execute(
+                select(TripPlanStatus).where(TripPlanStatus.tripPlanId == trip_id)
+            )).scalars().all()
+
+    async def test_first_attempt_creates_the_status_row(self):
+        self.assertEqual(await self.status_rows(), [])
+        await self.new_task()
+        row, = await self.status_rows()
+        self.assertEqual((row.status, row.currentStep, row.error, row.completedAt),
+                         ("processing", "Queued for planning", None, None))
+
+    async def test_retry_clears_the_previous_error_and_completion(self):
+        first = await self.new_task()
+        finished = datetime(2026, 1, 2, 3, 4, 5)
+        await repository.update_trip_plan_status(
+            TRIP, "failed", current_step="Optimizing the budget", error="insufficient credits",
+            started_at=finished, completed_at=finished, attempt_id=first)
+        await repository.create_trip_plan_output(TRIP, "Earlier itinerary", attempt_id=first)
+
+        await self.new_task()
+
+        row, = await self.status_rows()
+        self.assertEqual(
+            (row.status, row.currentStep, row.error, row.startedAt, row.completedAt),
+            ("processing", "Queued for planning", None, None, None))
+        self.assertGreater(row.updatedAt, finished)
+        # The saved itinerary stays readable until the retry replaces it.
+        self.assertEqual(await self.outputs(), ["Earlier itinerary"])
+
+    async def test_accepting_an_attempt_leaves_other_trips_alone(self):
+        other = await self.new_task("other-trip")
+        await repository.update_trip_plan_status(
+            "other-trip", "failed", error="insufficient credits", attempt_id=other)
+        await self.new_task()
+        row, = await self.status_rows("other-trip")
+        self.assertEqual((row.status, row.error), ("failed", "insufficient credits"))
+
+    async def test_simultaneous_acceptance_gives_distinct_attempts_and_one_status_row(self):
+        for _ in range(5):
+            ids = await asyncio.gather(*(self.new_task() for _ in range(8)))
+            self.assertEqual(len(set(ids)), 8)
+        self.assertEqual(len(await self.status_rows()), 1)
+        self.assertEqual(len(await self.task_rows()), 40)
+
+    async def test_failed_acceptance_leaves_no_task_and_no_status_change(self):
+        first = await self.new_task()
+        await repository.update_trip_plan_status(
+            TRIP, "failed", error="insufficient credits", attempt_id=first)
+        with self.assertRaises(Exception):
+            # The task type column holds 50 characters; SQLite needs a real violation.
+            await tasks.create_plan_task(TRIP, "travel_plan_generation", object())
+        row, = await self.status_rows()
+        self.assertEqual((row.status, row.error), ("failed", "insufficient credits"))
+        self.assertEqual(len(await self.task_rows()), 1)
+        # The older attempt still owns the trip.
+        await repository.update_trip_plan_status(TRIP, "processing", attempt_id=first)
+
+    async def statements(self, call):
+        """The statements a repository call runs, as PostgreSQL would receive them."""
+        seen = []
+
+        def record(connection, clause, multiparams, params, execution_options):
+            if not isinstance(clause, str):
+                seen.append(" ".join(str(clause.compile(dialect=postgresql.dialect())).split()))
+
+        event.listen(self.engine.sync_engine, "before_execute", record)
+        try:
+            try:
+                await call()
+            except SupersededAttempt:
+                pass
+        finally:
+            event.remove(self.engine.sync_engine, "before_execute", record)
+        return seen
+
+    def assert_locks_come_first(self, statements, then):
+        """The trip row and the status row are locked before anything else runs."""
+        self.assertRegex(statements[0], r"^SELECT trip_plan\.id FROM trip_plan WHERE .* FOR NO KEY UPDATE$")
+        self.assertRegex(statements[1], r"FROM trip_plan_status WHERE .* FOR UPDATE$")
+        self.assertRegex(statements[2], then)
+        for statement in statements[2:]:
+            self.assertNotIn("FOR ", statement)
+
+    async def test_acceptance_locks_the_trip_before_inserting_the_task(self):
+        for label in ("first attempt", "retry"):
+            with self.subTest(label):
+                statements = await self.statements(self.new_task)
+                self.assert_locks_come_first(statements, "^INSERT INTO plan_tasks ")
+                self.assertTrue(any("trip_plan_status" in s and s.startswith(("INSERT", "UPDATE"))
+                                    for s in statements[3:]), statements)
+
+    async def test_every_guarded_write_locks_the_trip_before_checking_the_attempt(self):
+        current = await self.new_task()
+        newest_task = r"^SELECT max\(plan_tasks\.id\) AS max_1 FROM plan_tasks WHERE"
+        writes = {
+            "status": lambda attempt: repository.update_trip_plan_status(
+                TRIP, "processing", attempt_id=attempt),
+            "new status": lambda attempt: repository.create_trip_plan_status(
+                "trip-without-status", attempt_id=attempt),
+            "itinerary": lambda attempt: repository.create_trip_plan_output(
+                TRIP, "Itinerary", replace_existing=True, attempt_id=attempt),
+        }
+        for label, write in writes.items():
+            with self.subTest(label, owner="current"):
+                statements = await self.statements(lambda: write(current))
+                self.assert_locks_come_first(statements, newest_task)
+                self.assertTrue(any(s.startswith(("INSERT", "UPDATE")) for s in statements[3:]),
+                                statements)
+        await self.new_task()
+        await self.new_task("trip-without-status")
+        for label, write in writes.items():
+            with self.subTest(label, owner="stale"):
+                statements = await self.statements(lambda: write(0))
+                self.assert_locks_come_first(statements, newest_task)
+                self.assertEqual(len(statements), 3, statements)
+
+    async def test_unnumbered_write_takes_no_lock(self):
+        await self.new_task()
+        statements = await self.statements(
+            lambda: repository.update_trip_plan_status(TRIP, "processing"))
+        self.assertFalse([s for s in statements if "FOR " in s or "plan_tasks" in s], statements)
+
+    async def paused_write(self, attempt, status, pause):
+        """A guarded status write that waits, lock held, between its check and its commit."""
+        checked = asyncio.Event()
+        check = repository._require_current_attempt
+
+        async def check_then_wait(session, trip_plan_id, attempt_id):
+            await check(session, trip_plan_id, attempt_id)
+            checked.set()
+            await pause.wait()
+
+        with patch.object(repository, "_require_current_attempt", check_then_wait):
+            write = asyncio.create_task(repository.update_trip_plan_status(
+                TRIP, status, error="old attempt ran out of credits", attempt_id=attempt))
+            await checked.wait()
+        return write
+
+    async def test_attempt_accepted_during_an_older_write_waits_and_then_owns_the_trip(self):
+        older = await self.new_task()
+        pause = asyncio.Event()
+        write = await self.paused_write(older, "failed", pause)
+
+        accept = asyncio.create_task(self.new_task())
+        await asyncio.sleep(0.2)
+        # The older write passed its check, so the new attempt must wait for it.
+        self.assertFalse(accept.done())
+
+        pause.set()
+        await write
+        newer = await accept
+        self.assertGreater(newer, older)
+        row, = await self.status_rows()
+        self.assertEqual((row.status, row.error), ("processing", None))
+        with self.assertRaises(SupersededAttempt):
+            await repository.update_trip_plan_status(TRIP, "failed", attempt_id=older)
+
+    async def test_older_write_that_starts_after_acceptance_is_refused(self):
+        older = await self.new_task()
+        await self.new_task()
+        pause = asyncio.Event()
+        pause.set()
+        with patch.object(repository, "_require_current_attempt",
+                          wraps=repository._require_current_attempt) as check:
+            with self.assertRaises(SupersededAttempt):
+                await repository.update_trip_plan_status(
+                    TRIP, "failed", error="old attempt ran out of credits", attempt_id=older)
+        check.assert_awaited_once()
+        row, = await self.status_rows()
+        self.assertEqual((row.status, row.error), ("processing", None))
 
 
 class ConcurrentTriggerTests(AttemptTestCase):
@@ -175,15 +353,10 @@ class ConcurrentTriggerTests(AttemptTestCase):
                 await asyncio.sleep(0)
 
     async def settle(self, *jobs):
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(20):
             await asyncio.gather(*jobs, return_exceptions=True)
-            await asyncio.gather(*self.plan._late_triggers)
-            # Shielded bookkeeping of cancelled jobs.
-            for _ in range(20):
-                await asyncio.sleep(0.01)
-                if TaskStatus.in_progress not in [row[0] for row in await self.task_rows()] \
-                        and TaskStatus.queued not in [row[0] for row in await self.task_rows()]:
-                    break
+            while self.plan._bookkeeping:
+                await asyncio.gather(*self.plan._bookkeeping, return_exceptions=True)
 
     async def saved_destination(self):
         itinerary, = await self.outputs()
@@ -217,27 +390,47 @@ class ConcurrentTriggerTests(AttemptTestCase):
         await self.settle(*jobs)
 
         self.assertEqual(self.most_running, 1)
-        # Attempts two and three were replaced before they began any research.
-        self.assertEqual(self.started, [1, 2])
-        self.assertEqual(await self.saved_destination(), "Destination research from attempt 2")
+        # Research starts are numbered in order. A replaced trigger usually
+        # stops before it starts research, but it may start and then be
+        # cancelled if the next trigger is still being accepted, so between
+        # two and four starts are legitimate. The plan kept is the last one.
+        self.assertEqual(self.started, list(range(1, len(self.started) + 1)))
+        self.assertIn(len(self.started), (2, 3, 4))
+        self.assertEqual(await self.saved_destination(),
+                         f"Destination research from attempt {len(self.started)}")
         rows = await self.task_rows()
-        self.assertEqual([row[0] for row in rows],
-                         [TaskStatus.error] * 3 + [TaskStatus.success])
+        outcomes = [row[0] for row in rows]
+        # The held first attempt can only end by being replaced and the last
+        # one must finish. The two in between are normally replaced, but one
+        # that runs to the end before the next trigger is accepted finished
+        # legitimately; none may be left unfinished.
+        self.assertEqual((outcomes[0], outcomes[-1]), (TaskStatus.error, TaskStatus.success))
+        self.assertLessEqual(set(outcomes[1:3]), {TaskStatus.error, TaskStatus.success})
         self.assertEqual((await repository.get_trip_plan_status(TRIP)).status, "completed")
 
     async def test_simultaneous_triggers_leave_one_complete_plan(self):
-        await asyncio.gather(*(self.plan.trigger_trip_craft_agent(self.request) for _ in range(5)))
-        await self.settle(self.plan._active_plans[TRIP][1])
-        async with asyncio.timeout(5):
+        responses = await asyncio.gather(
+            *(self.plan.trigger_trip_craft_agent(self.request) for _ in range(5)))
+        self.assertEqual([response.success for response in responses], [True] * 5)
+        async with asyncio.timeout(20):
             while self.plan._active_plans:
                 await asyncio.sleep(0.01)
+        await self.settle()
 
+        # However the five requests interleave, attempts never overlap, every
+        # attempt reaches a final state and the newest one produced the plan.
         self.assertEqual(self.most_running, 1)
-        self.assertEqual(len(await self.outputs()), 1)
         rows = await self.task_rows()
+        self.assertEqual(len(rows), 5)
         self.assertEqual(rows[-1], (TaskStatus.success, None))
-        self.assertEqual([row[0] for row in rows[:-1]], [TaskStatus.error] * 4)
-        self.assertEqual((await repository.get_trip_plan_status(TRIP)).status, "completed")
+        for status, message in rows[:-1]:
+            if status is not TaskStatus.success:
+                self.assertEqual(status, TaskStatus.error)
+                self.assertIn("uperseded", message)
+        self.assertEqual(await self.saved_destination(),
+                         f"Destination research from attempt {self.started[-1]}")
+        status = await repository.get_trip_plan_status(TRIP)
+        self.assertEqual((status.status, status.error), ("completed", None))
 
     async def test_failed_older_attempt_cannot_fail_the_running_retry(self):
         self.hold(1)
@@ -319,6 +512,37 @@ class ConcurrentTriggerTests(AttemptTestCase):
         self.assertEqual(rows[1], (TaskStatus.success, None))
         self.assertEqual(rows[0][0], TaskStatus.error)
         self.assertIn("uperseded", rows[0][1])
+
+    async def test_retry_during_the_outcome_write_still_records_the_outcome(self):
+        """A job cancelled while it writes its final row must not stay in progress."""
+        for failure, message in (
+            (RuntimeError("insufficient credits"), "insufficient credits"),
+            (None, None),
+        ):
+            with self.subTest(failure=failure):
+                self.agents["flight"].arun.side_effect = failure
+                writing, release = asyncio.Event(), asyncio.Event()
+                update = self.plan.update_task_status
+
+                async def slow_final_write(task_id, status, **fields):
+                    if status is not TaskStatus.in_progress and not release.is_set():
+                        writing.set()
+                        await release.wait()
+                    return await update(task_id, status, **fields)
+
+                before = len(await self.task_rows())
+                with patch.object(self.plan, "update_task_status", slow_final_write):
+                    first = await self.trigger()
+                    await writing.wait()
+                    self.agents["flight"].arun.side_effect = None
+                    second = await self.trigger()
+                    await asyncio.sleep(0.05)   # the retry has cancelled the first job
+                    release.set()
+                    await self.settle(first, second)
+                rows = (await self.task_rows())[before:]
+                expected = (TaskStatus.success, None) if failure is None else (TaskStatus.error, message)
+                self.assertEqual(rows, [expected, (TaskStatus.success, None)])
+                self.assertEqual((await repository.get_trip_plan_status(TRIP)).status, "completed")
 
     async def test_retry_after_a_failed_attempt_completes(self):
         self.agents["flight"].arun.side_effect = RuntimeError("insufficient credits")

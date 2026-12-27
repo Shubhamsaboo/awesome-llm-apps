@@ -89,11 +89,23 @@ transaction that inserts the new one.
 
 `test_plan_attempts` covers concurrent triggers and retries for one trip. A new
 trigger cancels the running job for that trip and waits for it to stop before it
-starts, so one trip has at most one active job per backend process. Every status
-and itinerary write also carries its plan task id, and the repository refuses a
-write once a newer task exists for the trip, so a stale run (another worker, or
-a job that ignored cancellation) cannot overwrite a newer itinerary or mark a
-successful retry as failed.
+starts, so one trip has at most one active job per backend process.
+
+Accepting a trigger inserts its plan task and resets the trip's status (clearing
+the previous error and completion time) in one transaction that holds a per-trip
+lock: the trip row and its status row. Every status and itinerary write carries
+its plan task id, takes the same lock and is refused once a newer task exists,
+so a stale run (another worker, or a job that ignored cancellation) cannot
+overwrite a newer itinerary or mark a successful retry as failed. The client
+never sets a trip to processing itself. When the backend does not accept a
+submit or retry, the client takes the same lock and records the failed start
+only if no newer attempt was accepted meanwhile and the trip has no completed
+plan (`client/test/plan-attempts.test.mjs`).
+
+The tests use SQLite, which has no row locks; their engine starts every
+transaction with `BEGIN IMMEDIATE` so concurrent writers queue as they do behind
+the row locks on PostgreSQL, and the tests check the `FOR UPDATE` statements the
+repository sends to PostgreSQL.
 
 ```bash
 uv run --frozen --python 3.12 --with pytest --with aiosqlite python -m pytest -v test_plan_attempts.py
