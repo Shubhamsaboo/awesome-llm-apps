@@ -81,6 +81,15 @@ jobs:
             pythonpath: "."
             command: pytest tests -v
 
+          - name: ai-audio-tour-agent
+            working_dir: voice_ai_agents/ai_audio_tour_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: voice_ai_agents/ai_audio_tour_agent/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_audio_tour_agent
+
           - name: earnings-call-analyst-agent
             working_dir: advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent
             python_version: "3.11"
