@@ -408,6 +408,30 @@ class ConcurrentTriggerTests(AttemptTestCase):
         self.assertLessEqual(set(outcomes[1:3]), {TaskStatus.error, TaskStatus.success})
         self.assertEqual((await repository.get_trip_plan_status(TRIP)).status, "completed")
 
+    async def test_cancelled_read_does_not_block_the_task_outcome(self):
+        task_id = await self.new_task()
+
+        async def interrupted_job():
+            loop = asyncio.get_running_loop()
+            job = asyncio.current_task()
+
+            # Cancel on the SQLite worker before the row reaches the event loop.
+            def cancel_reader():
+                loop.call_soon_threadsafe(job.cancel)
+
+            try:
+                async with self.engine.connect() as connection:
+                    raw = await connection.get_raw_connection()
+                    await raw.driver_connection.create_function("cancel_reader", 0, cancel_reader)
+                    await connection.exec_driver_sql("SELECT cancel_reader() FROM plan_tasks")
+            except asyncio.CancelledError:
+                await tasks.update_task_status(task_id, TaskStatus.error, error_message="Cancelled")
+                raise
+
+        with self.assertRaises(asyncio.CancelledError):
+            await asyncio.create_task(interrupted_job())
+        self.assertEqual(await self.task_rows(), [(TaskStatus.error, "Cancelled")])
+
     async def test_simultaneous_triggers_leave_one_complete_plan(self):
         responses = await asyncio.gather(
             *(self.plan.trigger_trip_craft_agent(self.request) for _ in range(5)))

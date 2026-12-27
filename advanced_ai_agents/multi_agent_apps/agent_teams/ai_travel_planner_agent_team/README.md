@@ -108,6 +108,9 @@ The tests use SQLite, which has no row locks; their engine starts every
 transaction with `BEGIN IMMEDIATE` so concurrent writers queue as they do behind
 the row locks on PostgreSQL, and the tests check the `FOR UPDATE` statements the
 repository sends to PostgreSQL.
+If a retry cancels a query mid-read, the test engine rolls back the interrupted
+transaction before closing its connection. SQLite's write-ahead log lets the
+next writer commit while the old read cursor is still alive.
 
 ```bash
 uv run --frozen --python 3.12 --with pytest --with aiosqlite python -m pytest -v test_plan_attempts.py
