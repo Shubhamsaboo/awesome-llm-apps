@@ -16,6 +16,11 @@ import subprocess
 import sys
 import tempfile
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10 and older
+    tomllib = None
+
 
 SCRIPT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -242,7 +247,14 @@ def write_all(root, files):
             write(root, path, content)
 
 
-def report_change(before, after, mode, subdirectory=""):
+# Runs the script as on Python 3.10 and older, where tomllib does not exist.
+WITHOUT_TOMLLIB = (
+    "import runpy, sys; sys.modules['tomllib'] = None; del sys.argv[0]; "
+    "runpy.run_path(sys.argv[0], run_name='__main__')"
+)
+
+
+def report_change(before, after, mode, subdirectory="", interpreter=()):
     """Commit `before`, change the files to `after` and return the script's report."""
     root = tempfile.mkdtemp(prefix="scope-creep-change-")
     git = ["git", "-C", root, "-c", "user.name=scope eval", "-c", "user.email=scope-eval@example.com"]
@@ -258,7 +270,7 @@ def report_change(before, after, mode, subdirectory=""):
         if mode == "base":
             subprocess.run([*git, "commit", "-qm", "after"], check=True)
         options = {"worktree": [], "staged": ["--staged"], "base": ["--base", "before"]}[mode]
-        command = [sys.executable, SCRIPT, "--repo", os.path.join(root, subdirectory), *options]
+        command = [sys.executable, *interpreter, SCRIPT, "--repo", os.path.join(root, subdirectory), *options]
         result = subprocess.run(
             [*command, "--intent", "parser", "--json"], capture_output=True, text=True, check=True
         )
@@ -271,8 +283,8 @@ def check_manifest_changes():
     print("manifest changes:")
     package = {changed: long_package_json(2, changed) for changed in (False, True)}
 
-    def found(before, after, mode="staged", subdirectory=""):
-        report = report_change(before, after, mode, subdirectory)
+    def found(before, after, mode="staged", subdirectory="", interpreter=()):
+        report = report_change(before, after, mode, subdirectory, interpreter)
         return [(item["path"], item["name"], item["line"]) for item in report["new_deps"]]
 
     kleur = ("package.json", "kleur", '"kleur": "^1.0.0",')
@@ -298,6 +310,46 @@ def check_manifest_changes():
     deps = found({"package.json.tmpl": package[False]}, {"package.json.tmpl": None, "package.json": package[False]})
     check("renaming a file to a manifest adds no dependencies", deps == [], deps)
 
+    deps = found(
+        {"package.json": '{\n  "scripts": {\n    "a": "1"\n  },\n  "dependencies": {\n    "a": "1"\n  }\n}\n'},
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1",\n    "k": "run"\n  },\n'
+            '  "dependencies": {\n    "a": "1",\n    "k": "^2"\n  }\n}\n'
+        },
+    )
+    check("a script with the same name is not the evidence", deps == [("package.json", "k", '"k": "^2"')], deps)
+
+    deps = found({"package.json": "{}\n"}, {"package.json": '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}\n'})
+    expected = [("package.json", "e", '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}')]
+    check("a dependency in a one-line manifest has its line", deps == expected, deps)
+
+    deps = found(
+        {"package.json": "{}\n"},
+        {"package.json": json.dumps({key: {"react": "^19"} for key in ("devDependencies", "peerDependencies")}, indent=2)},
+    )
+    check("a dependency in two sections has its line", deps == [("package.json", "react", '"react": "^19"')], deps)
+
+    deps = found(
+        {"package.json": package[False], "pyproject.toml": "[project]\ndependencies = [\n]\n"},
+        {"package.json": package[True], "pyproject.toml": '[project]\ndependencies = [\n  "click>=8",\n]\n'},
+        interpreter=("-c", WITHOUT_TOMLLIB),
+    )
+    check(
+        "without tomllib package.json is parsed and pyproject.toml is read by line",
+        deps == [kleur, ("pyproject.toml", "click", '"click>=8",')],
+        deps,
+    )
+
+    if tomllib:
+        check_pyproject_changes(found)
+    else:
+        print("  SKIP pyproject.toml checks, they need Python 3.11")
+
+    deps = found({"package.json": package[False]}, {"package.json": package[True] + "broken\n"})
+    check("a manifest that cannot be parsed does not stop the report", deps == [], deps)
+
+
+def check_pyproject_changes(found):
     lists = '[project]\ndependencies = ["click>=8"]\nclassifiers = [\n%s]\n'
     names = ["Topic :: %s" % name for name in "ABCDEF"]
     deps = found(
@@ -312,8 +364,27 @@ def check_manifest_changes():
     )
     check("a Poetry source is not a dependency", deps == [], deps)
 
-    deps = found({"package.json": package[False]}, {"package.json": package[True] + "broken\n"})
-    check("a manifest that cannot be parsed does not stop the report", deps == [], deps)
+    deps = found(
+        {"pyproject.toml": "[project]\ndependencies = [\n]\n"},
+        {"pyproject.toml": '[project]\nkeywords = ["click"]\ndependencies = [\n  "clickhouse",\n  "click",\n]\n'},
+    )
+    expected = [("pyproject.toml", "click", '"click",'), ("pyproject.toml", "clickhouse", '"clickhouse",')]
+    check("a keyword or a longer name is not the evidence", deps == expected, deps)
+
+    poetry = "[tool.poetry.dependencies]\n"
+    for line in ('click = "^8"', 'click.version = "^8"', "[tool.poetry.dependencies.click]"):
+        added = 'clickhouse = "1"\n%s\n' % line + 'version = "^8"\n' * line.startswith("[")
+        deps = found({"pyproject.toml": poetry}, {"pyproject.toml": poetry + added})
+        expected = [("pyproject.toml", "click", line), ("pyproject.toml", "clickhouse", 'clickhouse = "1"')]
+        check("Poetry dependency has its line: %s" % line, deps == expected, deps)
+
+    deps = found(
+        {"pyproject.toml": '[project]\nname = "app"\n'},
+        {"pyproject.toml": '[project]\nname = "app"\ndependencies = ["dependencies>=1", "pen"]\n'},
+    )
+    line = 'dependencies = ["dependencies>=1", "pen"]'
+    expected = [("pyproject.toml", name, line) for name in ("dependencies", "pen")]
+    check("a name that is also in the key has its line", deps == expected, deps)
 
 
 def main():
@@ -381,6 +452,8 @@ def main():
         check("dependency on the inline closing line is detected", "rich" in inline_deps, inline_deps)
         check("classifiers after an inline closer are not dependencies", inline_deps == {"httpx", "rich"}, inline_deps)
         for path in LONG_MANIFESTS:
+            if path.endswith(".toml") and not tomllib:
+                continue
             long_deps = [item.get("name") for item in deps if item.get("path") == path]
             check("dependency far below its heading is detected in %s" % path, long_deps == ["kleur"], long_deps)
         long_churn = {

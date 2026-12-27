@@ -8,7 +8,8 @@ Usage:
     python3 scope_creep.py --repo . --base main --json
     python3 scope_creep.py --diff change.diff --intent "fix parser crash" --json
 
-Python 3.11 stdlib only. Runs locally and never changes the target repository.
+Python stdlib only. Python 3.11 or newer is needed to parse pyproject.toml; older
+versions check its changed lines instead. Runs locally and never changes the target repository.
 """
 
 import argparse
@@ -19,7 +20,11 @@ import re
 import shlex
 import subprocess
 import sys
-import tomllib
+
+try:
+    import tomllib
+except ImportError:  # Python 3.10 and older
+    tomllib = None
 
 
 DEFAULT_HUNK_THRESHOLD = 80
@@ -29,6 +34,7 @@ STOP_WORDS = {
     "the", "this", "to", "update", "with",
 }
 WHOLE_FILE_CONTEXT = 1_000_000
+PROBE_NAME = "scope-creep-probe"
 CONFIG_EXTENSIONS = {".toml", ".yaml", ".yml"}
 BUILD_FILES = {
     "cmakelists.txt", "docker-compose.yaml", "docker-compose.yml",
@@ -273,10 +279,10 @@ def table(data, *keys):
 
 
 def declared_in_package_json(text):
-    """Map each dependency name to the text that declares it."""
+    """Map each normalized dependency name to the name as it is written."""
     data = json.loads(text) if text else {}
     return {
-        name.lower(): '"%s"' % name
+        name.lower(): name
         for section in (
             "dependencies", "devDependencies", "optionalDependencies", "peerDependencies",
         )
@@ -285,43 +291,62 @@ def declared_in_package_json(text):
 
 
 def declared_in_pyproject(text):
-    """Map each dependency name to the text that declares it."""
+    """Map each normalized dependency name to the name as it is written."""
     data = tomllib.loads(text)
     requirements = table(data, "project").get("dependencies")
     names = [item for item in requirements if isinstance(item, str)] if isinstance(requirements, list) else []
     for section in (("dependencies",), ("group", "dev", "dependencies")):
         names.extend(name for name in table(data, "tool", "poetry", *section) if name.lower() != "python")
-    parsed = [(requirement_dependency(name), name) for name in names]
-    return {match[0]: name for match, name in parsed if match}
+    matches = [REQUIREMENTS_RE.match(name) for name in names]
+    return {match.group(1).lower().replace("_", "-"): match.group(1) for match in matches if match}
 
 
-MANIFEST_READERS = {
-    "package.json": declared_in_package_json,
-    "pyproject.toml": declared_in_pyproject,
-}
+# A manifest without a reader is checked line by line, see dependency_lines().
+MANIFEST_READERS = {"package.json": declared_in_package_json}
+if tomllib:
+    MANIFEST_READERS["pyproject.toml"] = declared_in_pyproject
 
 
 def file_version(file_change, marker):
-    """Join the lines of the old ("-") or new ("+") file of a whole-file diff."""
-    return "\n".join(
+    """List the lines of the old ("-") or new ("+") file of a whole-file diff."""
+    return [
         entry["text"]
         for hunk in file_change["hunks"]
         for entry in hunk["lines"]
         if entry["marker"] in {" ", marker}
-    )
+    ]
+
+
+def declaring_line(lines, written_name, declared):
+    """Find the line that declares a dependency.
+
+    The same name can be in other places, such as a script or a list of keywords.
+    So rename it in one place at a time and parse the file again: only where it
+    is declared does the new name become a dependency.
+    """
+    whole_name = re.compile(r"(?<![\w@/-])%s(?![\w@/-])" % re.escape(written_name))
+    for index, line in enumerate(lines):
+        for match in whole_name.finditer(line):
+            renamed = line[:match.start()] + PROBE_NAME + line[match.end():]
+            try:
+                if PROBE_NAME in declared("\n".join([*lines[:index], renamed, *lines[index + 1:]])):
+                    return line.strip()
+            except (ValueError, RecursionError):
+                continue
+    return written_name
 
 
 def new_manifest_dependencies(manifest):
     """Compare the parsed old and new file. Return None if one cannot be parsed."""
     declared = MANIFEST_READERS[os.path.basename(manifest["path"]).lower()]
+    old_lines, new_lines = (file_version(manifest, marker) for marker in "-+")
     try:
-        old, new = (declared(file_version(manifest, marker)) for marker in "-+")
+        old, new = declared("\n".join(old_lines)), declared("\n".join(new_lines))
     except (ValueError, RecursionError):
         return None
-    added_lines = [line.strip() for line in changed_lines(manifest, "+")]
     return [
-        (name, next((line for line in added_lines if text in line), text))
-        for name, text in new.items()
+        (name, declaring_line(new_lines, written_name, declared))
+        for name, written_name in new.items()
         if name not in old
     ]
 
