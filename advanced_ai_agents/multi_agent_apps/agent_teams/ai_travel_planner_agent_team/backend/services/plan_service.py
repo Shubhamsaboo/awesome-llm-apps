@@ -1,4 +1,5 @@
 import asyncio
+from typing import Optional
 from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -13,7 +14,7 @@ from agents.team import trip_planning_team
 import json
 import time
 from agents.structured_output import convert_to_model
-from services.errors import describe_error
+from services.errors import SupersededAttempt, describe_error
 from repository.trip_plan_repository import (
     create_trip_plan_status,
     update_trip_plan_status,
@@ -129,8 +130,15 @@ def travel_request_to_markdown(data: TravelPlanRequest) -> str:
     return "\n".join(lines)
 
 
-async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
-    """Generate a travel plan based on the request and log status/output to database."""
+async def generate_travel_plan(
+    request: TravelPlanAgentRequest, attempt_id: Optional[int] = None
+) -> str:
+    """Generate a travel plan based on the request and log status/output to database.
+
+    ``attempt_id`` is the plan task id of this run. Once a newer attempt exists
+    for the trip, this run stops with SupersededAttempt at its next database
+    write and leaves the newer attempt's status and itinerary untouched.
+    """
     trip_plan_id = request.trip_plan_id
     logger.info(f"Generating travel plan for tripPlanId: {trip_plan_id}")
 
@@ -138,12 +146,14 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
     status_entry = await get_trip_plan_status(trip_plan_id)
     if not status_entry:
         status_entry = await create_trip_plan_status(
-            trip_plan_id=trip_plan_id, status="pending"
+            trip_plan_id=trip_plan_id, status="pending",
+            attempt_id=attempt_id,
         )
 
     # Update status to processing
     status_entry = await update_trip_plan_status(
         trip_plan_id=trip_plan_id,
+        attempt_id=attempt_id,
         status="processing",
         current_step="Initializing travel plan generation",
         started_at=datetime.now(timezone.utc),
@@ -156,6 +166,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status for AI team generation
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="processing",
             current_step="Generating plan with TripCraft AI agents",
         )
@@ -182,6 +193,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status for AI team generation
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="processing",
             current_step="Researching about the destination",
         )
@@ -294,6 +306,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status for AI team generation
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="processing",
             current_step="Creating the day-by-day itinerary",
         )
@@ -320,6 +333,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status for AI team generation
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="processing",
             current_step="Optimizing the budget",
         )
@@ -342,6 +356,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status for response conversion
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="processing",
             current_step="Adding finishing touches",
         )
@@ -371,6 +386,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Replace the saved output only after serialization, in one transaction.
         await create_trip_plan_output(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             itinerary=final_response,
             summary="",
             replace_existing=True,
@@ -379,12 +395,17 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status to completed
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="completed",
             current_step="Plan generated and saved",
             completed_at=datetime.now(timezone.utc),
         )
 
         return final_response
+    except SupersededAttempt:
+        # A newer attempt owns the trip now; its status must not become "failed".
+        logger.info(f"Stopping superseded travel plan attempt for {trip_plan_id}")
+        raise
     except Exception as e:
         error = describe_error(e)
         logger.opt(exception=e).error(
@@ -393,6 +414,7 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
         # Update status to failed
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
+            attempt_id=attempt_id,
             status="failed",
             error=error,
             completed_at=datetime.now(timezone.utc),

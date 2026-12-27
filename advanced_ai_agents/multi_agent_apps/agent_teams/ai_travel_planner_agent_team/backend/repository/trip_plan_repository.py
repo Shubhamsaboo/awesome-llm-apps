@@ -1,18 +1,48 @@
 from datetime import datetime, timezone
 from typing import Optional, List
 
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from models.plan_task import PlanTask
 from models.trip_db import TripPlanStatus, TripPlanOutput
 from services.db_service import get_db_session
+from services.errors import SupersededAttempt
+
+
+async def _require_current_attempt(
+    session: AsyncSession, trip_plan_id: str, attempt_id: Optional[int]
+) -> None:
+    """Refuse a write from a generation attempt that a newer one has replaced.
+
+    Every trigger inserts a plan task, so the newest task id for a trip names
+    the attempt that owns it. The status row is locked first: a newer attempt
+    writes only after inserting its task, so it either is visible to this
+    check or has to wait for this transaction before its own first write.
+    """
+    if attempt_id is None:
+        return
+    await session.execute(
+        select(TripPlanStatus.id)
+        .where(TripPlanStatus.tripPlanId == trip_plan_id)
+        .with_for_update()
+    )
+    newest = await session.scalar(
+        select(func.max(PlanTask.id)).where(PlanTask.trip_plan_id == trip_plan_id)
+    )
+    if newest is not None and newest > attempt_id:
+        raise SupersededAttempt(
+            f"Attempt {attempt_id} for trip {trip_plan_id} was superseded by attempt {newest}"
+        )
 
 
 async def create_trip_plan_status(
-    trip_plan_id: str, status: str = "pending", current_step: Optional[str] = None
+    trip_plan_id: str, status: str = "pending", current_step: Optional[str] = None,
+    *, attempt_id: Optional[int] = None,
 ) -> TripPlanStatus:
     """Create a new trip plan status entry."""
     async with get_db_session() as session:
+        await _require_current_attempt(session, trip_plan_id, attempt_id)
         status_entry = TripPlanStatus(
             tripPlanId=trip_plan_id,
             status=status,
@@ -42,9 +72,15 @@ async def update_trip_plan_status(
     error: Optional[str] = None,
     started_at: Optional[datetime] = None,
     completed_at: Optional[datetime] = None,
+    *, attempt_id: Optional[int] = None,
 ) -> Optional[TripPlanStatus]:
-    """Update the status of a trip plan."""
+    """Update the status of a trip plan.
+
+    With ``attempt_id``, raises SupersededAttempt instead of writing when a
+    newer generation attempt exists for the trip.
+    """
     async with get_db_session() as session:
+        await _require_current_attempt(session, trip_plan_id, attempt_id)
         result = await session.execute(
             select(TripPlanStatus).where(TripPlanStatus.tripPlanId == trip_plan_id)
         )
@@ -69,10 +105,15 @@ async def update_trip_plan_status(
 
 async def create_trip_plan_output(
     trip_plan_id: str, itinerary: str, summary: Optional[str] = None,
-    *, replace_existing: bool = False,
+    *, replace_existing: bool = False, attempt_id: Optional[int] = None,
 ) -> TripPlanOutput:
-    """Create an output, optionally replacing prior outputs in the same transaction."""
+    """Create an output, optionally replacing prior outputs in the same transaction.
+
+    With ``attempt_id``, raises SupersededAttempt and keeps the saved outputs
+    when a newer generation attempt exists for the trip.
+    """
     async with get_db_session() as session:
+        await _require_current_attempt(session, trip_plan_id, attempt_id)
         if replace_existing:
             await session.execute(
                 delete(TripPlanOutput).where(TripPlanOutput.tripPlanId == trip_plan_id)

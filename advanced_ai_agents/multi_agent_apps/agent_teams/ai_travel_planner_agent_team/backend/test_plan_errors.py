@@ -68,7 +68,7 @@ class RouterFailureTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(plan, "create_plan_task", AsyncMock()), \
                 patch.object(plan, "update_task_status", update):
             await plan.trigger_trip_craft_agent(request)
-            await asyncio.gather(*plan._active_plans)
+            await asyncio.gather(*(job for _, job in plan._active_plans.values()))
         self.assertEqual(update.await_args.args[1], TaskStatus.error)
         self.assertEqual(update.await_args.kwargs["error_message"], "x" * 500)
 
