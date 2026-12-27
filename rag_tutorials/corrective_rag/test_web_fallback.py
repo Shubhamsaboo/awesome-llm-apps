@@ -138,9 +138,7 @@ class WebFallbackTests(unittest.TestCase):
                 return '{\n  "score": "YES"\n}'
             return orig_model(prompt)
 
-        self.app.nodes["grade_documents"].bound.func.__globals__["ChatAnthropic"] = (
-            lambda **kw: RunnableLambda(multiline_model)
-        )
+        self.model = multiline_model
         result = self.ask(LOCAL, IRRELEVANT)
 
         self.assertEqual(len(self.rewrites), 1)
@@ -148,4 +146,3 @@ class WebFallbackTests(unittest.TestCase):
         self.assertIn(LOCAL.page_content, self.answers[0])
         self.assertNotIn(IRRELEVANT.page_content, self.answers[0])
         self.assertEqual(result["generation"], "Grounded answer")
-
