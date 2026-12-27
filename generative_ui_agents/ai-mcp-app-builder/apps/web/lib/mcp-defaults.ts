@@ -1,3 +1,5 @@
+import { DEFAULT_SERVERS } from "../app/constants/mcpServers.ts";
+
 /**
  * Server-side default MCP servers when no x-mcp-servers header is present.
  * Unset = no defaults. Set DEFAULT_MCP_SERVERS (JSON array) to pre-fill.
@@ -11,8 +13,17 @@ export type McpServerConfig = {
 
 /** Built-in default: Excalidraw MCP server (public, no auth). Override with DEFAULT_MCP_SERVERS env. */
 const BUILTIN_DEFAULTS: McpServerConfig[] = [
-  { type: "http", url: "https://mcp.excalidraw.com", serverId: "excalidraw" },
+  { type: "http", url: "https://mcp.excalidraw.com/mcp", serverId: "excalidraw" },
 ];
+
+/** HTTPS anywhere, or plain HTTP to this machine. Credentials in the URL are refused. */
+export function allowedUrl(value: unknown): value is string {
+  if (typeof value !== "string" || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.username || url.password) return false;
+  return url.protocol === "https:" ||
+    (url.protocol === "http:" && /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(url.hostname));
+}
 
 function parseDefaultMcpServers(): McpServerConfig[] {
   const raw = process.env.DEFAULT_MCP_SERVERS;
@@ -20,15 +31,11 @@ function parseDefaultMcpServers(): McpServerConfig[] {
   try {
     const parsed = JSON.parse(raw) as McpServerConfig[];
     if (!Array.isArray(parsed)) return [];
-    const filtered = parsed.filter(
-      (s): s is McpServerConfig =>
-        s != null &&
-        typeof s.url === "string" &&
-        (s.type === "http" || s.type === "sse"),
-    );
-    return filtered.filter((s) => {
-      const url = new URL(s.url);
-      return url.protocol === "https:" && !url.username && !url.password;
+    return parsed.filter((s, index) => {
+      if (allowedUrl(s?.url) && (s.type === "http" || s.type === "sse")) return true;
+      // Do not print the URL: it may carry credentials.
+      console.warn(`[mcp-defaults] Skipped DEFAULT_MCP_SERVERS entry ${index + 1}: it needs type http or sse, and an https URL (or http on localhost) without credentials`);
+      return false;
     });
   } catch {
     return [];
@@ -43,19 +50,29 @@ export function getDefaultMcpServers(): McpServerConfig[] {
   return cached;
 }
 
-// Only the provider can register a dynamic endpoint. Refresh workspace info
-// after a server restart to restore its registration.
+// Trusted URLs and when their trust ends. Starts with the servers the sidebar lists.
+// The rest is lost on restart: refresh workspace info, or add the server again.
 const registry = globalThis as typeof globalThis & { builderHosts?: Map<string, number> };
-const hosts = registry.builderHosts ??= new Map<string, number>();
+const hosts = registry.builderHosts ??= new Map<string, number>(
+  DEFAULT_SERVERS.filter((s) => allowedUrl(s.endpoint)).map((s) => [s.endpoint, Infinity]),
+);
+
+/** For a server the signed-in operator typed into the sidebar form. */
+export function registerServer(url: unknown): boolean {
+  if (!allowedUrl(url)) return false;
+  hosts.set(url, Infinity);
+  return true;
+}
 
 export function registerWorkspace(url: string) {
   for (const [key, expiry] of hosts) if (expiry <= Date.now()) hosts.delete(key);
-  hosts.set(url, Date.now() + 3600000);
+  hosts.set(url, Math.max(hosts.get(url) ?? 0, Date.now() + 3600000));
 }
 
 export function trustedServer(url: string): McpServerConfig | undefined {
+  const configured = getDefaultMcpServers().find((server) => server.url === url);
+  if (configured) return configured;
   if ((hosts.get(url) ?? 0) > Date.now()) return { url, type: "http" };
-  return getDefaultMcpServers().find((server) => server.url === url);
 }
 
 export function selectedServers(headers: Headers): McpServerConfig[] {

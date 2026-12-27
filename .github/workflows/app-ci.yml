@@ -261,7 +261,7 @@ jobs:
             cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/backend/uv.lock
             extra_deps: ""
             pythonpath: "."
-            command: uv run --no-project --python 3.12 --with pytest pytest -v test_gemini_model.py
+            command: uv run --frozen --python 3.12 --with pytest --with aiosqlite python -m pytest -v
           - name: ai-legal-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team
             python_version: "3.11"

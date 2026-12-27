@@ -1,8 +1,11 @@
 import asyncio
 import io
+import socket
 import unittest
+from functools import partial
 from unittest.mock import patch
 
+import httpx
 from fastapi import HTTPException, UploadFile
 from google.adk.events import Event
 from google.adk.sessions import InMemorySessionService
@@ -130,6 +133,95 @@ class UploadLimitTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(raised.exception.status_code, 400)
                 self.assertEqual(stream.tell(), 33)
                 add.assert_not_called()
+
+
+class UrlIngestionTests(unittest.IsolatedAsyncioTestCase):
+    """Real validation, redirect and client code. Only DNS answers and the network are replaced."""
+
+    async def ingest(self, url, dns, reply):
+        requests = []
+
+        def lookup(host, *args, **kwargs):
+            answers = dns[host]
+            answer = answers.pop(0) if isinstance(answers[0], list) else answers
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, 0)) for ip in answer]
+
+        def handler(request):
+            requests.append(request)
+            return reply(request)
+
+        client = partial(httpx.AsyncClient, transport=httpx.MockTransport(handler))
+        source = RackSource("saved", "Page", "url", "", 1)
+        with patch.object(server.socket, "getaddrinfo", lookup), \
+             patch.object(server.httpx, "AsyncClient", client), \
+             patch.object(server.RAG_STORE, "add_text_source", return_value=source) as self.add, \
+             patch.object(server.RAG_STORE, "snapshot", return_value={}):
+            try:
+                await server.add_url_source(server.UrlSourceRequest(url=url))
+            except HTTPException as error:
+                return requests, error
+        return requests, None
+
+    async def test_connects_to_the_checked_address_when_dns_changes(self):
+        requests, error = await self.ingest(
+            "https://rebind.test:8443/a?b=c", {"rebind.test": [["93.184.216.34"], ["127.0.0.1"]]},
+            lambda request: httpx.Response(200, text="page"))
+        self.assertIsNone(error)
+        request, = requests
+        self.assertEqual(str(request.url), "https://93.184.216.34:8443/a?b=c")
+        self.assertEqual(request.headers.get_list("host"), ["rebind.test:8443"])
+        self.assertEqual(request.extensions["sni_hostname"], "rebind.test")
+
+    async def test_private_answers_are_refused_before_any_request(self):
+        for addresses in (["127.0.0.1"], ["93.184.216.34", "10.0.0.1"], ["::1"], ["169.254.169.254"]):
+            with self.subTest(addresses=addresses):
+                requests, error = await self.ingest(
+                    "http://mixed.test/", {"mixed.test": addresses}, lambda request: httpx.Response(200))
+                self.assertEqual((requests, error.status_code), ([], 400))
+
+    async def test_relative_redirect_keeps_the_hostname(self):
+        def reply(request):
+            if request.url.path == "/start":
+                return httpx.Response(302, headers={"location": "../next"})
+            return httpx.Response(200, text="page")
+        requests, error = await self.ingest("http://site.test/start", {"site.test": ["93.184.216.34"]}, reply)
+        self.assertIsNone(error)
+        self.assertEqual([r.headers["host"] for r in requests], ["site.test"] * 2)
+        self.assertEqual(requests[1].url.path, "/next")
+        self.assertEqual(self.add.call_args.args[0], "site.test/next")
+
+    async def test_redirect_to_a_private_address_is_refused(self):
+        requests, error = await self.ingest(
+            "http://site.test/", {"site.test": ["93.184.216.34"], "inside.test": ["192.168.0.2"]},
+            lambda request: httpx.Response(307, headers={"location": "http://inside.test/"}))
+        self.assertEqual((len(requests), error.status_code), (1, 400))
+
+    async def test_redirect_loop_and_redirect_without_location_fail(self):
+        for headers, count in (({"location": "/"}, 6), ({}, 1)):
+            with self.subTest(headers=headers):
+                requests, error = await self.ingest(
+                    "http://site.test/", {"site.test": ["93.184.216.34"]},
+                    lambda request: httpx.Response(302, headers=headers))
+                self.assertEqual((len(requests), error.status_code), (count, 400))
+
+    async def test_next_checked_address_is_tried_when_one_is_down(self):
+        def reply(request):
+            if request.url.host == "2606:2800:220:1::1":
+                raise httpx.ConnectError("no route", request=request)
+            return httpx.Response(200, text="page")
+        dns = {"dual.test": ["2606:2800:220:1::1", "93.184.216.34"]}
+        requests, error = await self.ingest("http://dual.test/", dns, reply)
+        self.assertIsNone(error)
+        self.assertEqual([r.url.host for r in requests], dns["dual.test"])
+        requests, error = await self.ingest("http://dual.test/", {"dual.test": dns["dual.test"][:1]}, reply)
+        self.assertEqual((len(requests), error.status_code), (1, 400))
+
+    async def test_private_urls_can_still_be_enabled(self):
+        with patch.dict(server.os.environ, ALLOW_PRIVATE_URLS="true"):
+            requests, error = await self.ingest(
+                "http://localhost:9000/docs", {}, lambda request: httpx.Response(200, text="page"))
+        self.assertIsNone(error)
+        self.assertEqual(str(requests[0].url), "http://localhost:9000/docs")
 
 
 if __name__ == "__main__":

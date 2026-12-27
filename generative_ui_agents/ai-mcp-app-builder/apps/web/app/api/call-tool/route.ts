@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (!trustedServer(endpoint)) {
-    return Response.json({ error: "Unknown MCP endpoint" }, { status: 403 });
+    return Response.json({ error: "Unknown MCP endpoint. Add it with the sidebar form first." }, { status: 403 });
   }
   let client: Client | null = null;
   try {

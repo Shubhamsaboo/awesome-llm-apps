@@ -13,6 +13,7 @@ from agents.team import trip_planning_team
 import json
 import time
 from agents.structured_output import convert_to_model
+from services.errors import describe_error
 from repository.trip_plan_repository import (
     create_trip_plan_status,
     update_trip_plan_status,
@@ -385,14 +386,15 @@ async def generate_travel_plan(request: TravelPlanAgentRequest) -> str:
 
         return final_response
     except Exception as e:
-        logger.error(
-            f"Error generating travel plan for {trip_plan_id}: {str(e)}", exc_info=True
+        error = describe_error(e)
+        logger.opt(exception=e).error(
+            f"Error generating travel plan for {trip_plan_id}: {error}"
         )
         # Update status to failed
         await update_trip_plan_status(
             trip_plan_id=trip_plan_id,
             status="failed",
-            error=str(e),
+            error=error,
             completed_at=datetime.now(timezone.utc),
         )
         raise

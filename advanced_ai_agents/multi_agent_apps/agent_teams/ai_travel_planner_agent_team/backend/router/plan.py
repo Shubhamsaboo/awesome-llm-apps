@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from loguru import logger
 from models.travel_plan import TravelPlanAgentRequest, TravelPlanResponse
 from models.plan_task import TaskStatus
+from services.errors import describe_error
 from services.plan_service import generate_travel_plan
 from repository.plan_task_repository import create_plan_task, update_task_status
 
@@ -67,10 +68,12 @@ async def trigger_trip_craft_agent(
                 )
                 logger.info(f"Task updated to success: {task.id}")
             except Exception as e:
-                logger.error(f"Error generating travel plan: {str(e)}")
+                error = describe_error(e)
+                logger.error(f"Error generating travel plan: {error}")
                 # Update task with error status
                 await update_task_status(
-                    task.id, TaskStatus.error, error_message=str(e)
+                    # The column holds 500 characters.
+                    task.id, TaskStatus.error, error_message=error[:500]
                 )
                 logger.info(f"Task updated to error: {task.id}")
                 return

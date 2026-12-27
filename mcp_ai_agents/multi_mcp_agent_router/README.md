@@ -32,7 +32,8 @@ User Query
 
 - Python 3.10+
 - Anthropic API Key
-- MCP servers (optional — the app works with or without them)
+- Node.js, for the GitHub and filesystem MCP servers (`npx`)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), for the fetch MCP server (`uvx`), used by the Security and Research agents
 
 ### Installation
 

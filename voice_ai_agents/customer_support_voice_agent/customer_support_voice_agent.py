@@ -6,7 +6,7 @@ from qdrant_client import QdrantClient
 from qdrant_client.http import models
 from qdrant_client.http.models import Distance, VectorParams
 from fastembed import TextEmbedding
-from agents import Agent, Runner
+from agents import Agent, OpenAIProvider, RunConfig, Runner
 from openai import AsyncOpenAI
 import tempfile
 import uuid
@@ -113,7 +113,7 @@ def sidebar_config():
                         )
                         st.markdown(f"✅ Crawled {len(pages)} documentation pages!")
                         
-                        if not any(page["content"].strip() for page in pages):
+                        if not any((page["content"] or "").strip() for page in pages):
                             raise ValueError("No documentation pages to index")
                         store_embeddings(
                             client,
@@ -122,9 +122,7 @@ def sidebar_config():
                             collection
                         )
                         
-                        processor_agent, tts_agent = setup_agents(
-                            st.session_state.openai_api_key
-                        )
+                        processor_agent, tts_agent = setup_agents()
                         st.session_state.processor_agent = processor_agent
                         st.session_state.tts_agent = tts_agent
                         
@@ -228,9 +226,7 @@ def store_embeddings(client: QdrantClient, embedding_model: TextEmbedding, pages
             ]
         )
 
-def setup_agents(openai_api_key: str):
-    os.environ["OPENAI_API_KEY"] = openai_api_key
-    
+def setup_agents():
     processor_agent = Agent(
         name="Documentation Processor",
         instructions="""You are a helpful documentation assistant. Your task is to:
@@ -292,10 +288,15 @@ async def process_query(
         context += f"\nUser Question: {query}\n\n"
         context += "Please provide a clear, concise answer that can be easily spoken out loud."
         
-        processor_result = await Runner.run(processor_agent, context)
+        # Every session shares os.environ, so give each run its own key, traces included.
+        run_config = RunConfig(
+            model_provider=OpenAIProvider(api_key=openai_api_key),
+            tracing={"api_key": openai_api_key},
+        )
+        processor_result = await Runner.run(processor_agent, context, run_config=run_config)
         processor_response = processor_result.final_output
         
-        tts_result = await Runner.run(tts_agent, processor_response)
+        tts_result = await Runner.run(tts_agent, processor_response, run_config=run_config)
         tts_response = tts_result.final_output
         
         async_openai = AsyncOpenAI(api_key=openai_api_key)

@@ -9,6 +9,7 @@ from agno.vectordb.qdrant import Qdrant
 from agno.models.ollama import Ollama
 from agno.knowledge.embedder.ollama import OllamaEmbedder
 import tempfile
+import time
 import os
 
 def init_session_state():
@@ -43,6 +44,13 @@ def process_document(uploaded_file, vector_db: Qdrant):
             
             st.write("Loading knowledge base...")
             (getattr(knowledge_base, "insert", None) or knowledge_base.add_content)(path=temp_file_path)
+            # agno does not wait for Qdrant to apply the insert, so allow it a moment.
+            for delay in (0, 0.1, 0.25, 0.5, 1):
+                time.sleep(delay)
+                if vector_db.exists() and vector_db.get_count():
+                    break
+            else:
+                raise ValueError("No document pages were indexed")
             
             st.write("Knowledge base ready!")
             return knowledge_base
@@ -82,8 +90,6 @@ def main():
                 try:
                     st.session_state.vector_db = init_qdrant()
                     knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
-                    if not knowledge_base or not st.session_state.vector_db.get_count():
-                        raise ValueError("No document pages were indexed")
                     st.session_state.knowledge_base = knowledge_base
                 
                     # Initialize agents with Llama model
