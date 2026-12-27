@@ -155,8 +155,10 @@ def list_videos():
 @app.delete("/videos/{video_id}")
 def delete_video(video_id: str):
     ok = store.delete_video(video_id)
-    if not ok:
+    if ok is None:
         raise HTTPException(404, "Video not found")
+    if not ok:
+        raise HTTPException(500, "Could not remove the video index. Retry later.")
     return {"deleted": video_id}
 
 

@@ -100,7 +100,7 @@ class Maintenance(unittest.TestCase):
             store = Obj(frames_dir=Path(directory), collection=Mock())
             store.collection.get.return_value = {"ids":["row"], "metadatas":[{}]}
             (store.frames_dir / "abc12345").mkdir()
-            with patch.object(shutil, "rmtree", side_effect=OSError):
+            with patch.object(Path, "rename", side_effect=OSError):
                 with self.assertRaises(OSError):
                     delete(store, "abc12345")
             store.collection.delete.assert_not_called()

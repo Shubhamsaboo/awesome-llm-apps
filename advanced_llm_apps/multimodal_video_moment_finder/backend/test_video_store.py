@@ -132,6 +132,22 @@ class VideoStoreTests(unittest.TestCase):
         self.assertTrue(selected.exists())
         self.assertEqual(self.store.collection.count(), 1)
 
+    def test_index_failure_restores_playback_and_retry_removes_both(self):
+        frame = self.indexed_video()
+        upload = Path("uploads/video-selected.mp4")
+        upload.parent.mkdir()
+        upload.write_bytes(b"playback")
+        self.store.collection.update(
+            ids=["frame"], metadatas=[{"video_id": "a123bcde", "video_storage_name": upload.name}]
+        )
+        with patch.object(self.store.collection, "delete", side_effect=RuntimeError("unavailable")):
+            self.assertFalse(self.store.delete_video("a123bcde"))
+        self.assertEqual(upload.read_bytes(), b"playback")
+        self.assertTrue(frame.exists())
+        self.assertTrue(self.store.delete_video("a123bcde"))
+        self.assertFalse(upload.exists())
+        self.assertFalse(frame.exists())
+
     def test_missing_frame_directory_does_not_block_index_deletion(self):
         selected = self.indexed_video()
         selected.unlink()

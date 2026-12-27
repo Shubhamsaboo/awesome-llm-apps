@@ -288,22 +288,45 @@ class VideoStore:
                 }
         return list(videos.values())
 
-    def delete_video(self, video_id: str) -> bool:
-        """Delete all frames for a video."""
+    def delete_video(self, video_id: str) -> bool | None:
+        """Return None for a missing video and False for a rejected index delete."""
         if not re.fullmatch("[0-9a-f]{8}", video_id):
-            return False
+            return None
         rows = self.collection.get(where={"video_id": video_id})
         if not rows["ids"]:
-            return False
+            return None
+
+        # Rename within each filesystem so a failed database write is reversible.
         frames = self.frames_dir / video_id
-        if frames.is_dir() and not frames.is_symlink():
-            shutil.rmtree(frames)
-        for meta in rows["metadatas"]:
-            name = meta.get("video_storage_name", "")
+        paths = [frames] if frames.is_dir() and not frames.is_symlink() else []
+        for name in {m.get("video_storage_name", "") for m in rows["metadatas"]}:
             if re.fullmatch(r"video-[a-zA-Z0-9_-]+[.][a-zA-Z0-9]+", name):
-                (Path("uploads") / name).unlink(missing_ok=True)
-        # Keep the index available for retry if disk cleanup failed.
-        self.collection.delete(ids=rows["ids"])
+                upload = Path("uploads") / name
+                if upload.is_file() and not upload.is_symlink():
+                    paths.append(upload)
+
+        staged = {}
+        committed = False
+        try:
+            for original in paths:
+                target = original.with_name(".deleting-" + uuid.uuid4().hex)
+                original.rename(target)
+                staged[original] = target
+            try:
+                self.collection.delete(ids=rows["ids"])
+            except Exception:
+                return False
+            committed = True
+        finally:
+            if not committed:
+                for original, target in staged.items():
+                    target.rename(original)
+
+        for original, target in staged.items():
+            if original == frames:
+                shutil.rmtree(target)
+            else:
+                target.unlink()
         return True
 
     @staticmethod

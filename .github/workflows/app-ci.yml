@@ -392,6 +392,14 @@ jobs:
         if: matrix.installer == 'uv'
         run: python -m pip install --upgrade uv
 
+      - name: Enable video upload and playback tests
+        if: matrix.working_dir == 'advanced_llm_apps/multimodal_video_moment_finder/backend'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+
       - name: Run offline unit tests
         working-directory: ${{ matrix.working_dir }}
         env:
