@@ -17,8 +17,8 @@ from collections import Counter, defaultdict
 
 
 LINE_RANGE_RE = re.compile(r"^([1-9][0-9]*)-([1-9][0-9]*)$")
-# The closing \b keeps out the "#3" of a color such as #3b82f6.
-ISSUE_RE = re.compile(r"(?<![\w/])(?:#[0-9]+|(?:pr|issue|gh)[\s:#-]*[0-9]+)\b", re.I)
+# Keep out the "#3" of a hex color like #3b82f6 while allowing non-ASCII text like #41を修正.
+ISSUE_RE = re.compile(r"(?<![\w/])(?:#[0-9]+|(?:pr|issue|gh)[\s:#-]*[0-9]+)(?![A-Za-z0-9_])", re.I)
 INTENT_PATTERNS = (
     ("revert", re.compile(r"\brevert(?:ed|s|ing)?\b", re.I)),
     ("workaround", re.compile(r"\bwork[ -]?around\b", re.I)),
@@ -303,23 +303,27 @@ def shallow_boundary(repo):
         return set()
 
 
-def summarize_co_changes(repo, path, timeline):
-    threshold = max(2, (len(timeline) + 2) // 3)
+def summarize_co_changes(repo, path, timeline, boundary=None):
+    boundary = boundary or set()
+    eligible = [entry for entry in timeline if entry["hash"] not in boundary]
+    eligible_count = len(eligible)
+    threshold = max(2, (eligible_count + 2) // 3)
     aliases = historical_paths(repo, path)
     commits_by_file = defaultdict(list)
-    for entry in timeline:
+    for entry in eligible:
         for changed in entry["changed_files"]:
             if changed not in aliases:
                 commits_by_file[changed].append(entry["hash"])
     co_changed = []
-    for changed, commits in commits_by_file.items():
-        if len(commits) >= threshold:
-            co_changed.append({
-                "file": changed,
-                "count": len(commits),
-                "commit_ratio": round(len(commits) / len(timeline), 3),
-                "commits": commits,
-            })
+    if eligible_count:
+        for changed, commits in commits_by_file.items():
+            if len(commits) >= threshold:
+                co_changed.append({
+                    "file": changed,
+                    "count": len(commits),
+                    "commit_ratio": round(len(commits) / eligible_count, 3),
+                    "commits": commits,
+                })
     return (
         threshold,
         sorted(co_changed, key=lambda item: (-item["count"], item["file"])),
@@ -336,7 +340,9 @@ def build_report(repo, path, line_range):
     for commit_hash in hashes:
         entry, commit_signals, is_merge = read_commit(repo, commit_hash)
         if commit_hash in boundary:  # it may not have touched the file, so it proves nothing
-            entry["changed_files"], commit_signals = [], []
+            entry["changed_files"] = []
+            entry["intent_signals"] = []
+            commit_signals = []
         timeline.append(entry)
         signals.extend(commit_signals)
         if is_merge:
@@ -358,7 +364,7 @@ def build_report(repo, path, line_range):
         timeline = list(reversed(retained))
         retained_hashes = {entry["hash"] for entry in timeline}
         signals = [signal for signal in signals if signal["commit"] in retained_hashes]
-    threshold, co_changed, aliases = summarize_co_changes(repo, path, timeline)
+    threshold, co_changed, aliases = summarize_co_changes(repo, path, timeline, boundary)
     return {
         "region": {
             "repo": repo,
@@ -389,11 +395,15 @@ def print_human(report):
         )
     intro = report["introduced_by"]
     print("COMMIT ARCHAEOLOGIST: %s" % target)
-    print("Introduced by %s %s: %s" % (
-        intro["short_hash"], intro["author"], intro["subject"],
-    ))
     if region["shallow"]:
-        print("  Uncertain: this shallow clone lacks older commits (git fetch --unshallow)")
+        print("Oldest visible commit %s %s: %s" % (
+            intro["short_hash"], intro["author"], intro["subject"],
+        ))
+        print("  Uncertain: history reached a shallow clone boundary; older commits may be missing (git fetch --unshallow)")
+    else:
+        print("Introduced by %s %s: %s" % (
+            intro["short_hash"], intro["author"], intro["subject"],
+        ))
     print("\nTIMELINE")
     for entry in report["timeline"]:
         print("  %s  %-8s  %s" % (
