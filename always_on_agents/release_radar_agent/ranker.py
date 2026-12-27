@@ -40,6 +40,7 @@ SIGNAL_SCORES = {
 }
 
 REASON_ORDER = tuple(SIGNAL_SCORES)
+NEGATED_BREAKING_CHANGE = re.compile(r"\b(?:non[- ]?|no )breaking(?: changes?\b|:)")
 WITHDRAWN_TITLE = re.compile(r"\b(?:yanked|withdrawn)\b", re.IGNORECASE)
 THIS_RELEASE_WITHDRAWN = re.compile(
     r"\b(?:this release (?:was|is|has been) (?:yanked|withdrawn)"
@@ -83,6 +84,8 @@ def classify_release(candidate: ReleaseCandidate) -> RankedRelease | None:
     """Classify one release and drop it when it contains only routine noise."""
 
     searchable = f"{candidate.title}\n{candidate.notes}".lower()
+    # A separate breaking change in the same release still needs to be reported.
+    searchable = NEGATED_BREAKING_CHANGE.sub(" ", searchable)
     reasons = {
         reason
         for reason, terms in SIGNAL_TERMS.items()
