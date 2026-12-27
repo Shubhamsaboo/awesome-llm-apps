@@ -2443,6 +2443,7 @@
     }
 
     const ELBOW_CLEARANCE = 24;
+    const ELBOW_SEARCH_LIMIT = 8192;
     const elbowRouteCache = new WeakMap();
 
     function sanitizeElbowPoints(points) {
@@ -2489,6 +2490,25 @@
       return true;
     }
 
+    // Share a narrow gap between the two endpoint boxes. Keep full clearance around every other block.
+    function fitElbowEndpointClearance(boxes, startShape, endShape) {
+      if (!startShape || !endShape || startShape === endShape) return;
+      const a = boxes.find(box => box.id === startShape.id);
+      const b = boxes.find(box => box.id === endShape.id);
+      if (!a || !b) return;
+      const fit = (first, second, far, near) => {
+        const overlap = first[far] - second[near];
+        if (overlap > 0 && overlap < 2 * ELBOW_CLEARANCE) {
+          first[far] = second[near] = (first[far] + second[near]) / 2;
+        }
+      };
+      if (a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom) return;
+      const [left, right] = a.left < b.left ? [a, b] : [b, a];
+      const [top, bottom] = a.top < b.top ? [a, b] : [b, a];
+      fit(left, right, 'right', 'left');
+      fit(top, bottom, 'bottom', 'top');
+    }
+
     function getElbowPorts(shape, binding, rawPoint, otherCenter, boxes) {
       if (!shape) return [{ point: rawPoint, stub: rawPoint, axis: 0 }];
       const angles = { right: 0, bottom: Math.PI / 2, left: Math.PI, top: -Math.PI / 2 };
@@ -2501,10 +2521,15 @@
         left: shape.x - ELBOW_CLEARANCE, right: shape.x + shape.width + ELBOW_CLEARANCE,
         top: shape.y - ELBOW_CLEARANCE, bottom: shape.y + shape.height + ELBOW_CLEARANCE
       };
+      const space = { left: shape.x - box.left, right: box.right - shape.x - shape.width,
+        top: shape.y - box.top, bottom: box.bottom - shape.y - shape.height };
       return sides.map(side => {
+        // Leave room for a shaft even when the usual two 4-unit endpoint gaps would meet.
+        const gap = space[side] < ELBOW_CLEARANCE && space[side] <= (binding?.gap ?? 4)
+          ? space[side] / 2 : (binding?.gap ?? 4);
         const point = getBindingBoundaryPoint(shape,
-          fixed ? { ...binding, coreCenter: false, focusAngle: binding.focusAngle ?? angles[side] }
-            : { focusAngle: angles[side], gap: binding?.gap ?? 4 }, otherCenter, 4);
+          fixed ? { ...binding, gap, coreCenter: false, focusAngle: binding.focusAngle ?? angles[side] }
+            : { focusAngle: angles[side], gap }, otherCenter, 4);
         const stub = { x: point.x, y: point.y };
         if (side === 'left') stub.x = Math.min(point.x, box.left);
         if (side === 'right') stub.x = Math.max(point.x, box.right);
@@ -2514,19 +2539,58 @@
       }).filter(port => elbowSegmentClear(port.point, port.stub, boxes.filter(item => item.id !== shape.id)));
     }
 
-    // Search a visibility grid lazily. A direction change costs 32 canvas units, so short routes with fewer bends win.
-    function searchElbowGrid(starts, ends, boxes) {
-      if (!starts.length || !ends.length) return null;
-      const xs = [...new Set([...boxes.flatMap(b => [b.left, b.right]),
-        ...starts.map(p => p.stub.x), ...ends.map(p => p.stub.x)])].sort((a, b) => a - b);
-      const ys = [...new Set([...boxes.flatMap(b => [b.top, b.bottom]),
-        ...starts.map(p => p.stub.y), ...ends.map(p => p.stub.y)])].sort((a, b) => a - b);
+    // Project visible corners and ports up to the nearest obstacle. Only intersecting spans need a turn.
+    function buildElbowGrid(boxes, points) {
+      const rows = new Map(), columns = new Map();
+      function project(x, y) {
+        let left = -Infinity, right = Infinity, top = -Infinity, bottom = Infinity;
+        for (const box of boxes) {
+          if (y > box.top && y < box.bottom) {
+            if (x <= box.left) right = Math.min(right, box.left);
+            else if (x >= box.right) left = Math.max(left, box.right);
+            else return; // A corner inside another obstacle is not visible.
+          }
+          if (x > box.left && x < box.right) {
+            if (y <= box.top) bottom = Math.min(bottom, box.top);
+            else if (y >= box.bottom) top = Math.max(top, box.bottom);
+            else return;
+          }
+        }
+        if (!rows.has(y)) rows.set(y, []);
+        if (!columns.has(x)) columns.set(x, []);
+        rows.get(y).push({ min: left, max: right });
+        columns.get(x).push({ min: top, max: bottom });
+      }
+      for (const box of boxes) {
+        project(box.left, box.top);
+        project(box.left, box.bottom);
+        project(box.right, box.top);
+        project(box.right, box.bottom);
+      }
+      for (const point of points) project(point.x, point.y);
+      const xs = [...columns.keys()].sort((a, b) => a - b);
+      const ys = [...rows.keys()].sort((a, b) => a - b);
       const xIndex = new Map(xs.map((x, i) => [x, i]));
       const yIndex = new Map(ys.map((y, i) => [y, i]));
+      return { rows, columns, xs, ys, xIndex, yIndex, remaining: ELBOW_SEARCH_LIMIT };
+    }
+
+    // Search a visibility grid lazily. A direction change costs 32 canvas units, so short routes with fewer bends win.
+    function searchElbowGrid(starts, ends, grid) {
+      const { rows, columns, xs, ys, xIndex, yIndex } = grid;
+      const covers = (span, value) => value >= span.min && value <= span.max;
+      const nextIndex = (coords, index, step, span, lines, value) => {
+        for (let i = index + step; i >= 0 && i < coords.length && covers(span, coords[i]); i += step) {
+          if (lines.get(coords[i]).some(range => covers(range, value))) return i;
+        }
+        return -1;
+      };
       const width = xs.length;
       const keyOf = (x, y, axis) => (y * width + x) * 3 + axis;
       const distance = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
-      const heuristic = point => Math.min(...ends.map(port => distance(point, port.stub) + distance(port.stub, port.point)));
+      // On dense grids, bias the search toward the destination instead of exploring every equal-cost path.
+      const weight = xs.length + ys.length > 256 ? 1.1 : 1;
+      const heuristic = point => weight * Math.min(...ends.map(port => distance(point, port.stub) + distance(port.stub, port.point)));
       const goals = new Map();
       for (const end of ends) {
         const key = yIndex.get(end.stub.y) * width + xIndex.get(end.stub.x);
@@ -2567,6 +2631,7 @@
       const records = new Map();
       for (const port of starts) {
         const x = xIndex.get(port.stub.x), y = yIndex.get(port.stub.y);
+        if (x === undefined || y === undefined) continue;
         const cost = distance(port.point, port.stub);
         const key = keyOf(x, y, port.axis);
         if (records.has(key) && records.get(key).cost <= cost) continue;
@@ -2575,8 +2640,8 @@
         push({ ...record, priority: cost + heuristic(port.stub) });
       }
       let best = null;
-      const edgeClear = new Map();
-      while (heap.length) {
+      while (heap.length && grid.remaining > 0) {
+        grid.remaining--;
         const current = pop();
         if (best && current.priority >= best.cost) break;
         if (records.get(current.key)?.cost !== current.cost) continue;
@@ -2586,14 +2651,14 @@
             (current.axis && end.axis && current.axis !== end.axis ? 32 : 0);
           if (!best || cost < best.cost) best = { cost, record: current, end };
         }
+        const row = rows.get(point.y).find(span => covers(span, point.x));
+        const col = columns.get(point.x).find(span => covers(span, point.y));
+        if (!row || !col) continue;
         for (const [dx, dy, axis] of [[1, 0, 1], [0, 1, 2], [-1, 0, 1], [0, -1, 2]]) {
-          const x = current.x + dx, y = current.y + dy;
-          if (x < 0 || y < 0 || x >= xs.length || y >= ys.length) continue;
+          const x = dx ? nextIndex(xs, current.x, dx, row, columns, point.y) : current.x;
+          const y = dy ? nextIndex(ys, current.y, dy, col, rows, point.x) : current.y;
+          if (x < 0 || y < 0) continue;
           const nextPoint = { x: xs[x], y: ys[y] };
-          const nodeA = current.y * width + current.x, nodeB = y * width + x;
-          const edgeKey = `${Math.min(nodeA, nodeB)}:${Math.max(nodeA, nodeB)}`;
-          if (!edgeClear.has(edgeKey)) edgeClear.set(edgeKey, elbowSegmentClear(point, nextPoint, boxes));
-          if (!edgeClear.get(edgeKey)) continue;
           const cost = current.cost + distance(point, nextPoint) + (current.axis && current.axis !== axis ? 32 : 0);
           const key = keyOf(x, y, axis);
           if (records.has(key) && records.get(key).cost <= cost) continue;
@@ -2614,9 +2679,11 @@
     }
 
     function routeElbowArrow(el, map, startShape, endShape, rawP0, rawP1, legacyPoints) {
-      const boxes = [...map.values()].filter(item => ['rectangle', 'ellipse', 'diamond', 'sticky'].includes(item.type))
+      const splitNodeId = state.splitTargetArrowId === el.id ? state.drag?.splitNodeId : null;
+      const boxes = [...map.values()].filter(item => item.id !== splitNodeId && ['rectangle', 'ellipse', 'diamond', 'sticky'].includes(item.type))
         .map(item => ({ id: item.id, left: item.x - ELBOW_CLEARANCE, right: item.x + item.width + ELBOW_CLEARANCE,
           top: item.y - ELBOW_CLEARANCE, bottom: item.y + item.height + ELBOW_CLEARANCE }));
+      fitElbowEndpointClearance(boxes, startShape, endShape);
       const center = (shape, fallback) => shape ? { x: shape.x + shape.width / 2, y: shape.y + shape.height / 2 } : fallback;
       const starts = getElbowPorts(startShape, el.startBinding, rawP0, center(endShape, rawP1), boxes);
       const ends = getElbowPorts(endShape, el.endBinding, rawP1, center(startShape, rawP0), boxes);
@@ -2624,25 +2691,35 @@
       const preference = JSON.stringify([starts, ends, manual, el.curveOffset]);
       const signature = JSON.stringify(boxes);
       const cached = elbowRouteCache.get(el);
-      if (cached?.preference === preference &&
-          (cached.signature === signature || (!cached.blocked && elbowPathClear(cached.points, boxes, startShape?.id, endShape?.id)))) {
-        cached.signature = signature;
-        return cached;
-      }
+      // A clear detour can still be obsolete after a block moves or disappears.
+      if (cached?.preference === preference && cached.signature === signature) return cached;
       const preferred = manual.length ? manual : (el.curveOffset ? legacyPoints.slice(1, -1) : []);
       const pins = preferred.filter(p => !boxes.some(b => p.x > b.left && p.x < b.right && p.y > b.top && p.y < b.bottom));
+      let grid;
+      function routeLeg(from, to) {
+        if (!from.length || !to.length) return null;
+        // A straight, unobstructed connection needs no grid, even on a dense canvas.
+        const a = from[0], b = to[0];
+        if (elbowSegmentClear(a.stub, b.stub, boxes)) {
+          const direct = simplifyElbowPath([a.point, a.stub, b.stub, b.point]);
+          if (direct.length === 2) return direct;
+        }
+        // Share the grid and search budget across all manual legs.
+        grid ??= buildElbowGrid(boxes, [...starts, ...ends].map(port => port.stub).concat(pins));
+        return searchElbowGrid(from, to, grid);
+      }
       let points = [];
       let from = starts;
       for (let i = 0; i <= pins.length; i++) {
         const pin = pins[i];
         const to = pin ? [{ point: pin, stub: pin, axis: 0 }] : ends;
-        const leg = searchElbowGrid(from, to, boxes);
+        const leg = routeLeg(from, to);
         if (!leg) { points = []; break; }
         points.push(...leg);
         from = to;
       }
       // An obstructed manual route is a preference, never permission to cross a block.
-      if (!points.length && pins.length) points = searchElbowGrid(starts, ends, boxes) || [];
+      if (!points.length && pins.length) points = routeLeg(starts, ends) || [];
       points = simplifyElbowPath(points);
       const blocked = points.length < 2 || !elbowPathClear(points, boxes, startShape?.id, endShape?.id);
       if (blocked) {
@@ -5299,11 +5376,17 @@
       return null;
     }
 
-    function findSplitTargetArrow(node) {
+    // Measure the shaft before the dragged node forces the elbow to detour.
+    function getSplitTargetMap(node) {
+      const map = getElementMap();
+      map.delete(node?.id);
+      return map;
+    }
+
+    function findSplitTargetArrow(node, elementsMap = getSplitTargetMap(node)) {
       if (!node || !isNodeElement(node) || node.type === 'text') return null;
       const cx = node.x + node.width / 2;
       const cy = node.y + node.height / 2;
-      const elementsMap = getElementMap();
       const threshold = Math.min(node.width, node.height) * 0.45;
 
       for (const el of state.elements) {
@@ -5316,7 +5399,8 @@
     }
 
     function trySplitArrowWithNode(node) {
-      const arrow = findSplitTargetArrow(node);
+      const elementsMap = getSplitTargetMap(node);
+      const arrow = findSplitTargetArrow(node, elementsMap);
       if (!arrow) return false;
 
       const origEndBinding = arrow.endBinding ? { ...arrow.endBinding } : null;
@@ -5324,7 +5408,7 @@
       const origY2 = arrow.y2;
 
       const nodeCenter = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
-      const geom = getArrowGeometry(arrow);
+      const geom = getArrowGeometry(arrow, elementsMap);
 
       arrow.endBinding = computeBindingForShape(node, geom.p0);
       arrow.curveOffset = 0;
@@ -6491,6 +6575,12 @@
             }
           }
 
+          const previous = isStart ? arrow.startBinding : arrow.endBinding;
+          if (arrow.curveType === 'elbow' && !d.isNewArrow &&
+              (previous?.elementId !== binding?.elementId || previous?.side !== binding?.side)) {
+            arrow.elbowPoints = [];
+            arrow.curveOffset = 0;
+          }
           if (isStart) {
             arrow.startBinding = binding;
             arrow.x = endPt.x;
@@ -6652,6 +6742,7 @@
         if (singleNode) {
           const splitArrow = findSplitTargetArrow(singleNode);
           state.splitTargetArrowId = splitArrow ? splitArrow.id : null;
+          d.splitNodeId = splitArrow ? singleNode.id : null;
         } else {
           state.splitTargetArrowId = null;
         }

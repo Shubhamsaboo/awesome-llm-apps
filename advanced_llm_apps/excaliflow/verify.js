@@ -925,7 +925,93 @@ function runMockReq(method, url, body) {
     assert.strictEqual(arrow.elbowPoints[0].y, before[0].y + 100);
     assertElbowRoute(arrow);
   }
-  console.log('[PASS] 13. Elbow routing: 13 checks for obstacles, segment handles, persistence, group movement, and SVG export verified');
+
+  // 13n. Keep facing ports straight across narrow gaps for locked, edge-snapped, and automatic bindings.
+  {
+    const { start, end, arrow } = createElbowFixture();
+    app.state.elements = [start, end, arrow];
+    for (const binding of [{ lockSide: true }, { coreCenter: false }, { coreCenter: true }]) {
+      for (const gap of [8, 20, 40, 47, 48]) {
+        const shaftLength = gap === 8 ? 4 : gap - 8;
+        end.x = start.x;
+        end.y = start.y + start.height + gap;
+        arrow.startBinding = { elementId: start.id, side: 'bottom', focusAngle: Math.PI / 2, ...binding };
+        arrow.endBinding = { elementId: end.id, side: 'top', focusAngle: -Math.PI / 2, ...binding };
+        const vertical = assertElbowRoute(arrow);
+        assert.strictEqual(vertical.waypoints.length, 2);
+        assert.strictEqual(vertical.p1.y - vertical.p0.y, shaftLength);
+
+        end.x = start.x - end.width - gap;
+        end.y = start.y;
+        arrow.startBinding = { elementId: start.id, side: 'left', focusAngle: Math.PI, ...binding };
+        arrow.endBinding = { elementId: end.id, side: 'right', focusAngle: 0, ...binding };
+        const horizontal = assertElbowRoute(arrow);
+        assert.strictEqual(horizontal.waypoints.length, 2);
+        assert.strictEqual(horizontal.p0.x - horizontal.p1.x, shaftLength);
+      }
+    }
+  }
+
+  // 13o. Shorten a cached detour when its obstacle moves away or is deleted, without moving either endpoint.
+  for (const fixed of [true, false]) {
+    const { arrow, middle } = createElbowFixture({ fixed });
+    assert(assertElbowRoute(arrow).waypoints.length > 2);
+    middle.x += 700;
+    assert.strictEqual(assertElbowRoute(arrow).waypoints.length, 2);
+    middle.x -= 700;
+    assert(assertElbowRoute(arrow).waypoints.length > 2);
+    app.state.elements = app.state.elements.filter(el => el !== middle);
+    assert.strictEqual(assertElbowRoute(arrow).waypoints.length, 2);
+  }
+
+  // 13p. Drag a node onto the original shaft and split the elbow into two connected arrows on release.
+  {
+    const { start, middle, end, arrow } = createElbowFixture();
+    Object.assign(middle, { x: 600, y: 250, width: 80, height: 80 });
+    assert.strictEqual(assertElbowRoute(arrow).waypoints.length, 2);
+    app.pointerDownWorld(640, 290);
+    app.pointerMoveWorld(250, 290);
+    assert.strictEqual(app.state.splitTargetArrowId, arrow.id);
+    assert.strictEqual(app.getArrowGeometry(arrow).waypoints.length, 2, 'The split preview must stay under the dragged node');
+    app.pointerUpWorld(250, 290);
+    const arrows = app.state.elements.filter(el => el.type === 'arrow');
+    assert.strictEqual(arrows.length, 2);
+    assert.strictEqual(arrow.startBinding.elementId, start.id);
+    assert.strictEqual(arrow.endBinding.elementId, middle.id);
+    assert.strictEqual(arrows[1].startBinding.elementId, middle.id);
+    assert.strictEqual(arrows[1].endBinding.elementId, end.id);
+    arrows.forEach(assertElbowRoute);
+  }
+
+  // 13q. Reattach either endpoint to a different node and discard bends from the old connection.
+  for (const handle of ['start', 'end']) {
+    const { arrow, middle } = createElbowFixture();
+    arrow.elbowPoints = [{ x: 20, y: 180 }, { x: 20, y: 400 }];
+    const geometry = assertElbowRoute(arrow);
+    const point = handle === 'start' ? geometry.p0 : geometry.p1;
+    const y = handle === 'start' ? middle.y + middle.height : middle.y;
+    app.pointerDownWorld(point.x, point.y);
+    assert.strictEqual(app.state.drag?.handle, handle);
+    app.pointerMoveWorld(250, y);
+    app.pointerUpWorld(250, y);
+    assert.strictEqual(arrow[handle + 'Binding'].elementId, middle.id);
+    assert.strictEqual(arrow.elbowPoints.length, 0);
+    assert.strictEqual(assertElbowRoute(arrow).waypoints.length, 2);
+  }
+
+  // 13r. Route through 200 scattered obstacles within the search limit. Use a fixed seed instead of a timing threshold.
+  {
+    const { start, end, arrow } = createElbowFixture();
+    Object.assign(start, { x: 0, y: 0 });
+    Object.assign(end, { x: 1900, y: 1950 });
+    const random = app.mulberry32(2);
+    const blocks = Array.from({ length: 200 }, (_, i) => app.createElement('rectangle', {
+      id: 'obstacle-' + i, x: random() * 2150, y: 200 + random() * 1550, width: 65, height: 40
+    }));
+    app.state.elements = [start, end, arrow, ...blocks];
+    assertElbowRoute(arrow);
+  }
+  console.log('[PASS] 13. Elbow routing: 18 checks for obstacles, segment handles, persistence, group movement, splitting, and SVG export verified');
 
   // 14. Optional arrow labels: drawn as a pill at the midpoint, editable, exported, and imported
   const lblA = app.createElement('rectangle', { id: 'lbl_a', x: 0, y: 0, width: 140, height: 70, text: 'Confident?' });
