@@ -56,26 +56,18 @@ npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_
 
 Then ask it: *"why do I never finish my side projects?"*
 
-Or run the AI Travel Agent. You enter your OpenAI and SerpAPI keys in the app, and API usage may cost money.
+Or run the AI Data Analysis Agent. Enter your OpenAI API key in the app. API usage may cost money.
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd awesome-llm-apps/starter_ai_agents/ai_travel_agent
+cd awesome-llm-apps/starter_ai_agents/ai_data_analysis_agent
 pip install -r requirements.txt
-streamlit run travel_agent.py
+streamlit run ai_data_analyst.py
 ```
 
 > 📬 New templates every week. [Get them in your inbox from Unwind AI](https://www.theunwindai.com).
 
 ## 📂 Browse all templates
-
-<div align="center">
-
-[Agent Skills](#-agent-skills) · [Plugins](#-coding-agent-plugins) · [Standalone Apps](#-standalone-apps--tools) · [Starter Agents](#-starter-ai-agents)<br>
-[Always-on](#-always-on-agents) · [Multi-agent Teams](#-multi-agent-teams) · [Voice](#-voice-ai-agents) · [Generative UI](#-generative-ui-and-agentic-frontends)<br>
-[Game-Playing](#-autonomous-game-playing-agents) · [MCP](#-mcp-ai-agents) · [RAG](#-rag-retrieval-augmented-generation) · [Crash Courses](#-ai-agent-framework-crash-courses)
-
-</div>
 
 ### 🧩 Agent Skills
 
