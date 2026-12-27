@@ -32,6 +32,10 @@ CREDENTIAL = re.compile(  # skillscan:allow
     r"(?i)((?:api|access|secret|private)[_-]?key|secret|token|passw(?:or)?d|bearer)\b(\\?['\"])?\s*(?:=|:=?)\s*"
     r"(\\?['\"])?([A-Za-z0-9_\-./+]{8,})([(\[])?")
 CODE_FILE = re.compile(r"(?i)\.(py|ipynb|[cm]?[jt]sx?|java|kt|scala|go|rs|rb|php|cs|c|cc|cpp|h|hpp|swift|dart|lua|r|jl)$")
+JWT_LIKE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")
+ATTR_REF = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
+CALL_TARGET = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$")
+COMMENT_PREFIX = re.compile(r'^\s*["\']?\s*(?:#|//|/\*|\*\s|--\s)')
 SECRETS = [  # skillscan:allow (patterns from references/sanitize.md)
     (r"(?i)\bbearer\s+(?=[A-Za-z_\-./+]*[0-9])[A-Za-z0-9_\-./+]{16,}", "bearer token"),
     (r"\bsk-[A-Za-z0-9_\-]{20,}", "sk- API key"),
@@ -99,21 +103,43 @@ def read_text(p):
         return None
 
 
+def _in_backticks(line, start, end):
+    """Return True when line[start:end] sits inside an inline Markdown code span."""
+    before = line[:start]
+    return before.count("`") % 2 == 1 and "`" in line[end:]
+
+
+def _in_comment(line, start):
+    """Return True when the match occurs inside a code comment."""
+    prefix = line[:start]
+    if COMMENT_PREFIX.match(prefix):
+        return True
+    return bool(re.search(r"(?:^|\s)(?:#|//|/\*)\s", prefix))
+
+
 def assigns_credential(line, in_code):
     """Does the line give a credential a literal value? `api_key=key` and `token = os.environ[...]` do not."""
     for m in CREDENTIAL.finditer(line):
         name, key_quote, quote, value, call = m.groups()
-        if PLACEHOLDER.search(m.group(0)) or (call and not quote):
+        if PLACEHOLDER.search(m.group(0)):
             continue
-        if in_code and not quote and re.match(r"[A-Za-z_]\w*\.[A-Za-z_]", value):  # settings.api_key
+        is_jwt = bool(JWT_LIKE.match(value))
+        in_code_expr = bool(in_code) and not _in_comment(line, m.start())
+        in_inline_code = not in_code and _in_backticks(line, m.start(), m.end())
+        if call and not quote and not is_jwt:
+            if in_code_expr and CALL_TARGET.fullmatch(value):
+                continue
+            if in_inline_code and re.fullmatch(r"[A-Za-z_]+(?:\.[A-Za-z_]+)*", value):
+                continue
+        if in_code_expr and not quote and not is_jwt and ATTR_REF.fullmatch(value):  # settings.api_key
             continue
         if key_quote and name.lower() == "token" and len(value) < 16:  # {"token": "Covid-19"} in a dataset
             continue
-        if re.search(r"[0-9]", value):
+        if is_jwt or re.search(r"[0-9]", value):
             return True
         # Without a digit it may be a word (a translation, a default like postgres) or, in code, a variable.
         plain_name = not key_quote and not re.match(r"[\w-]", line[max(m.start() - 1, 0):m.start()])
-        if plain_name and (quote or not in_code):
+        if plain_name and (quote or not in_code_expr):
             return True
     return False
 

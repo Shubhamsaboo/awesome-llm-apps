@@ -215,6 +215,17 @@ def credentials_under_their_usual_names():
 
 
 @case
+def jwts_in_comments_and_non_code_passwords_with_brackets_are_caught():
+    jwt = "eyJhbGci" + "OiJIUzI1NiJ9." + "eyJzdWIi" + "OiIxMjM0NTYifQ." + "fakeSig12" + "34567890"
+    only(with_file("src/client.py", "# token: %s\n" % jwt), "SECRET")
+    only(with_file("src/client.js", "// curl -d token=%s\n" % jwt), "SECRET")
+    only(with_file("src/client.py", "token = %s\n" % jwt), "SECRET")
+    only(with_file("configs/extra.yaml", "password: %s(x\n" % ("Tr0ub" + "ador3")), "SECRET")
+    only(with_file("configs/settings.ini", "password=%s(9!\n" % ("hunt" + "er2hunter")), "SECRET")
+    only(with_file("configs/notes.txt", "password: %s[abc]\n" % ("Strong" + "Pass9")), "SECRET")
+
+
+@case
 def code_that_reads_a_credential_is_not_one():
     # every bundle for a task that calls an API has lines like these, so they must not keep it from exiting 0
     py = ('import os\napi_key = os.environ["OPENAI_API_KEY"]\ntoken = os.getenv("HF_TOKEN")\nclient = OpenAI(api_key=openai_key)\n'
