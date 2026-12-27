@@ -1,8 +1,9 @@
+agno>=3.1.2
 streamlit>=1.28.0
-agno>=2.2.10
-openai>=1.0.0
-firecrawl-py>=1.9.0
+firecrawl-py>=1.0.0
 pydantic>=2.7.0
 python-dotenv>=1.0.0
-requests>=2.31.0
-googlesearch-python>=1.2.3
+google-genai
+ollama
+openai>=1.106.0
+

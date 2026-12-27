@@ -1,6 +1,5 @@
 import importlib.util
 import os
-import sys
 import tempfile
 import types
 import unittest
@@ -14,31 +13,6 @@ with patch.dict(os.environ, {"LITELLM_LOCAL_MODEL_COST_MAP": "True"}):
 
 APP_DIR = Path(__file__).resolve().parent
 SCRIPT_PATH = APP_DIR / "ai_Self-Evolving_agent.py"
-
-
-def _import_boundaries():
-    workflow = types.ModuleType("evoagentx.workflow")
-    workflow.WorkFlowGenerator = object
-    workflow.WorkFlowGraph = object
-    workflow.WorkFlow = object
-
-    agents = types.ModuleType("evoagentx.agents")
-    agents.AgentManager = object
-
-    actions = types.ModuleType("evoagentx.actions")
-    actions.__path__ = []
-    code_extraction = types.ModuleType("evoagentx.actions.code_extraction")
-    code_extraction.CodeExtraction = object
-    code_verification = types.ModuleType("evoagentx.actions.code_verification")
-    code_verification.CodeVerification = object
-
-    return {
-        "evoagentx.workflow": workflow,
-        "evoagentx.agents": agents,
-        "evoagentx.actions": actions,
-        "evoagentx.actions.code_extraction": code_extraction,
-        "evoagentx.actions.code_verification": code_verification,
-    }
 
 
 def _load_app(script_path=SCRIPT_PATH, anthropic_model=None, openai_model=None):
@@ -58,8 +32,7 @@ def _load_app(script_path=SCRIPT_PATH, anthropic_model=None, openai_model=None):
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     with patch.dict(os.environ, environment, clear=True), \
-            patch("dotenv.load_dotenv", return_value=False), \
-            patch.dict(sys.modules, _import_boundaries()):
+            patch("dotenv.load_dotenv", return_value=False):
         spec.loader.exec_module(module)
     return module
 
@@ -80,6 +53,7 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         class FakeOpenAILLM:
             def __init__(self, config):
                 self.config = config
+                captured["openai_config"] = config
 
         class FakeWorkFlowGenerator:
             def __init__(self, llm):
@@ -141,10 +115,12 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         verification_llm = captured["llm"]
 
         self.assertIsInstance(verification_llm, LiteLLM)
-        self.assertEqual(captured["openai_model"], "gpt-4o-mini")
+        self.assertEqual(captured["openai_model"], "gpt-6-luna")
+        self.assertEqual(captured["openai_config"].max_completion_tokens, 16000)
+        self.assertIsNone(captured["openai_config"].max_tokens)
         self.assertEqual(
             verification_llm.config.model,
-            "anthropic/claude-sonnet-5-5",
+            "anthropic/claude-sonnet-5-6",
         )
         self.assertIsNone(verification_llm.config.temperature)
         self.assertIsNone(verification_llm.config.top_p)
@@ -170,7 +146,7 @@ class SelfEvolvingAgentTests(unittest.TestCase):
                     messages=[{"role": "user", "content": "verify"}]
                 )
 
-        self.assertEqual(captured_kwargs["model"], "anthropic/claude-sonnet-5-5")
+        self.assertEqual(captured_kwargs["model"], "anthropic/claude-sonnet-5-6")
         self.assertEqual(captured_kwargs["max_tokens"], 64000)
         self.assertNotIn("temperature", captured_kwargs)
         self.assertNotIn("top_p", captured_kwargs)
@@ -187,11 +163,11 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         )
 
     def test_empty_anthropic_model_uses_default(self):
-        verification_llm = self._run_main(anthropic_model="")["llm"]
+        verification_llm = self._run_main(anthropic_model="   ")["llm"]
 
         self.assertEqual(
             verification_llm.config.model,
-            "anthropic/claude-sonnet-5-5",
+            "anthropic/claude-sonnet-5-6",
         )
 
     def test_bare_anthropic_model_gets_provider_prefix(self):
@@ -210,9 +186,47 @@ class SelfEvolvingAgentTests(unittest.TestCase):
         self.assertEqual(captured["openai_model"], "gpt-test-model")
 
     def test_empty_openai_model_uses_default(self):
-        captured = self._run_main(openai_model="")
+        captured = self._run_main(openai_model="   ")
 
-        self.assertEqual(captured["openai_model"], "gpt-4o-mini")
+        self.assertEqual(captured["openai_model"], "gpt-6-luna")
+
+    def test_openai_llm_request_uses_max_completion_tokens(self):
+        import json
+        import httpx
+        from evoagentx.models import OpenAILLM
+
+        captured_body = {}
+
+        def handler(request):
+            captured_body.update(json.loads(request.content))
+            return httpx.Response(
+                200,
+                json={
+                    "id": "chatcmpl-offline",
+                    "object": "chat.completion",
+                    "created": 1,
+                    "model": "gpt-6-luna",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "message": {"role": "assistant", "content": "ok"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+                },
+            )
+
+        openai_config = self._run_main()["openai_config"]
+        openai_config.stream = False
+        openai_llm = OpenAILLM(config=openai_config)
+        with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+            openai_llm.ensure_client()._client = http_client
+            openai_llm.single_generate(messages=[{"role": "user", "content": "hi"}])
+
+        self.assertEqual(captured_body["model"], "gpt-6-luna")
+        self.assertEqual(captured_body["max_completion_tokens"], 16000)
+        self.assertNotIn("max_tokens", captured_body)
 
 
 if __name__ == "__main__":

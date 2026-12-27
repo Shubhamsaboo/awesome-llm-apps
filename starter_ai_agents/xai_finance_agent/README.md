@@ -1,50 +1,48 @@
 ## 📊 AI Finance Agent with xAI Grok
 
-This application creates a financial analysis agent powered by xAI's Grok model, combining real-time stock data with web search capabilities. It provides structured financial insights through an interactive playground interface.
+A financial analysis agent powered by xAI's `grok-4.7` model (via Agno AgentOS), combining live stock data from YFinance with DuckDuckGo web search.
 
 ### Features
 
-- Powered by xAI's Grok-4 Fast model
-- Real-time stock data analysis via YFinance
-- Web search capabilities through DuckDuckGo
-- Formatted output with tables for financial data
-- Interactive playground interface
+- Uses `grok-4.7` by default (override with `XAI_MODEL`)
+- Real-time stock prices, fundamentals, and analyst data via YFinance
+- Web search via DuckDuckGo (`ddgs`)
+- Markdown tables for numerical data and concise bullet points for summaries
 
-### How to get Started?
+### Quick Start
 
-1. Clone the GitHub repository
+1. Clone the repository and move into the app folder:
+
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
 cd awesome-llm-apps/starter_ai_agents/xai_finance_agent
 ```
 
-2. Install the required dependencies:
+2. Install the dependencies:
 
 ```bash
-cd awesome-llm-apps/starter_ai_agents/xai_finance_agent
 pip install -r requirements.txt
 ```
 
-3. Get your OpenAI API Key
+3. Set your xAI API key from the [xAI Console](https://console.x.ai/):
 
-- Sign up for an [xAI API account](https://console.x.ai/)
-- Set your XAI_API_KEY environment variable.
 ```bash
 export XAI_API_KEY='your-api-key-here'
+# Optional: override the default model (grok-4.7)
+# export XAI_MODEL='grok-4.7'
 ```
 
-4. Run the team of AI Agents
+4. Start AgentOS:
+
 ```bash
 python xai_finance_agent.py
 ```
 
-5. Open your web browser and navigate to the URL provided in the console output to interact with the AI financial agent through the playground interface.
+5. Visit [http://localhost:7777/health](http://localhost:7777/health) to confirm AgentOS is running (`"status": "ok"`), then connect it to the [AgentOS Control Plane](https://docs.agno.com/agent-os/connect-your-os).
 
-6. Connecting Your AgentOS
+### Offline Tests
 
-To manage, monitor, and interact with your financial agent through the AgentOS Control Plane (from your browser), you need to connect your running AgentOS instance:
-
-**Step-by-step guide:**
-
-- Visit the official documentation: [Connecting Your OS](https://docs.agno.com/agent-os/connect-your-os)
-- Follow the steps in the guide to register your local AgentOS and establish the connection.
+```bash
+pip install pytest
+python -m pytest -v
+```
