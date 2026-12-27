@@ -98,3 +98,7 @@ Deep Agent (research_assistant)
 ## License
 
 Upstream license applies — see [`CopilotKit/CopilotKit`](https://github.com/CopilotKit/CopilotKit).
+
+## Research a topic within a domain
+
+Try “Research battery storage in the context of electric utilities.” The plan breaks the topic into five questions. Follow the searches in the workspace and check the sources behind each finding. In **Files**, download **final_report.md** to keep the report locally. You can request a shorter plan in the prompt.

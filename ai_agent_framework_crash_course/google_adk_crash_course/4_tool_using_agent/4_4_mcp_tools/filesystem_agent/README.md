@@ -37,9 +37,10 @@ MCPToolset(
 
 ### Running the Agent
 
-1. **Navigate to tutorials root**:
+1. **From the repository root, enter the MCP examples folder**:
    ```bash
-   cd ai_agent_framework_crash_course/google_adk_tutorials/
+   cd ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_4_mcp_tools
+   pip install -r requirements.txt
    ```
 
 2. **Start ADK Web**:
@@ -47,7 +48,7 @@ MCPToolset(
    adk web
    ```
 
-3. **Select Agent**: Choose `filesystem_mcp_agent` from the dropdown
+3. **Select Agent**: Choose `filesystem_agent` from the dropdown
 
 4. **Test Commands**:
    - "List files in the current directory"

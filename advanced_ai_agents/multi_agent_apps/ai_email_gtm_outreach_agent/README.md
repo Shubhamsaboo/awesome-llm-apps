@@ -36,7 +36,7 @@ Required environment variables (set via sidebar or your shell):
 
 Optional:
 
-- `OPENAI_MODEL`: the model for the company finder, researcher and email writer. Defaults to `gpt-6.2-sol`. The contact finder stays on `gpt-4o`.
+- `OPENAI_MODEL`: the model for all four agents. Defaults to `gpt-6.2-sol`.
 
 ## How to Run
 
@@ -73,4 +73,6 @@ pytest -v
 - If JSON parsing errors occur, rerun the stage; models occasionally add extra text around JSON.
 - For rate limits, reduce number of companies.
 
+## Try another draft
 
+Select **Reuse the last search** to change the email style or sender without repeating discovery. Only the last successful search in this session is available. Change the audience, offer, count or model, or clear the checkbox, to refresh it. Review the draft and verify contacts before sending.

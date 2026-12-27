@@ -12,10 +12,10 @@ from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).with_name("mixture-of-agents.py")
 MODELS = [
-    "Qwen/Qwen2-72B-Instruct",
-    "Qwen/Qwen1.5-72B-Chat",
-    "mistralai/Mixtral-8x22B-Instruct-v0.1",
-    "databricks/dbrx-instruct",
+    "Qwen/Qwen3.5-9B",
+    "deepseek-ai/DeepSeek-V4.1-Flash",
+    "MiniMaxAI/MiniMax-M3.1-Flash",
+    "zai-org/GLM-5.3-Flash",
 ]
 QUESTION = "Compare the options in French and include a short table."
 
@@ -50,6 +50,8 @@ class ReferenceFailureTests(unittest.TestCase):
         environment = patch.dict(os.environ)
         environment.start()
         self.addCleanup(environment.stop)
+        os.environ.pop("TOGETHER_REFERENCE_MODELS", None)
+        os.environ.pop("TOGETHER_AGGREGATOR_MODEL", None)
 
     def ask(self):
         app = AppTest.from_file(str(APP)).run()
@@ -68,6 +70,18 @@ class ReferenceFailureTests(unittest.TestCase):
         for model in MODELS[1:]:
             self.assertIn(f"Answer from {model}", content)
         self.assertNotIn(f"Answer from {MODELS[0]}", content)
+
+    def test_configured_models_are_used_and_shown(self):
+        os.environ["TOGETHER_REFERENCE_MODELS"] = " ref/a, ref/b, , ref/a "
+        os.environ["TOGETHER_AGGREGATOR_MODEL"] = " final/model "
+        app = self.ask()
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual([call.kwargs["model"] for call in self.reference.await_args_list],
+                         ["ref/a", "ref/b"])
+        self.assertEqual(self.aggregate.call_args.kwargs["model"], "final/model")
+        sidebar = [item.value for item in app.sidebar.markdown]
+        for model in ("ref/a", "ref/b", "final/model"):
+            self.assertIn(model, sidebar)
 
     def test_no_aggregate_request_when_every_reference_fails(self):
         self.failures = set(MODELS)

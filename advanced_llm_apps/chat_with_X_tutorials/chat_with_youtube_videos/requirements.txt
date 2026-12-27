@@ -1,3 +1,0 @@
-streamlit
-embedchain
-youtube-transcript-api==1.2.6

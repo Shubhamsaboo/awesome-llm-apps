@@ -46,8 +46,8 @@ Traditional vector-based RAG finds similar text chunks, but struggles with:
 ### Installation
 
 ```bash
-# Clone and navigate
-cd knowledge_graph_rag_citations
+git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
+cd awesome-llm-apps/rag_tutorials/knowledge_graph_rag_citations
 
 # Install dependencies
 pip install -r requirements.txt

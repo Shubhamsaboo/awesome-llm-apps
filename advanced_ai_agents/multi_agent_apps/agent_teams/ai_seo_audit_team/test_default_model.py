@@ -4,40 +4,15 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import sys
-import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from google.adk.agents import LlmAgent
 from google.adk.tools.agent_tool import AgentTool
-from google.adk.tools.base_toolset import BaseToolset
 
 APP_DIR = Path(__file__).resolve().parent
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-
-
-class _OfflineMCPToolset(BaseToolset):
-    def __init__(self, *, connection_params, tool_filter=None):
-        super().__init__(tool_filter=tool_filter)
-        self.connection_params = connection_params
-
-    async def get_tools(self, readonly_context=None):
-        raise AssertionError("The offline model test must not start the MCP server")
-
-
-class _OfflineStdioServerParameters:
-    def __init__(self, **kwargs):
-        self.__dict__.update(kwargs)
-
-
-def _offline_mcp_module():
-    module_name = "google.adk.tools.mcp_tool.mcp_toolset"
-    module = types.ModuleType(module_name)
-    module.MCPToolset = _OfflineMCPToolset
-    module.StdioServerParameters = _OfflineStdioServerParameters
-    return {module_name: module}
 
 
 def _load_agent_module(module_name: str):
@@ -46,10 +21,7 @@ def _load_agent_module(module_name: str):
         raise ImportError("Could not load agent.py")
 
     module = importlib.util.module_from_spec(spec)
-    # Swap in the offline MCP double only while agent.py runs, so the real
-    # module (if installed) is restored for anything imported afterwards.
-    with patch.dict(sys.modules, _offline_mcp_module()):
-        spec.loader.exec_module(module)
+    spec.loader.exec_module(module)
     return module
 
 
@@ -91,6 +63,14 @@ class DefaultModelTest(unittest.TestCase):
         agents = _llm_agents(module.root_agent)
         self.assertEqual(4, len(agents), [agent.name for agent in agents])
         return {agent.name: agent.model for agent in agents}
+
+    def test_firecrawl_stdio_configuration(self):
+        with patch.dict(os.environ, {"FIRECRAWL_API_KEY": "test-firecrawl-key"}, clear=True):
+            module = _load_agent_module("seo_firecrawl_test")
+        server = module.firecrawl_toolset.connection_params.server_params
+        self.assertEqual(server.command, "npx")
+        self.assertIn("firecrawl-mcp", server.args)
+        self.assertEqual(server.env["FIRECRAWL_API_KEY"], "test-firecrawl-key")
 
     def test_default_model_reaches_every_llm_agent(self):
         models = self._models_for_env(None)

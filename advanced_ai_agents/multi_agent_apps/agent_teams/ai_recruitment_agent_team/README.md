@@ -1,25 +1,24 @@
 # 💼 AI Recruitment Agent Team
 
-A Streamlit application that simulates a full-service recruitment team using multiple AI agents to automate and streamline the hiring process. Each agent represents a different recruitment specialist role - from resume analysis and candidate evaluation to interview scheduling and communication - working together to provide comprehensive hiring solutions. The system combines the expertise of technical recruiters, HR coordinators, and scheduling specialists into a cohesive automated workflow.
+Review resumes against a role, draft a response and schedule interviews in Streamlit. Recruiters decide whether to invite or decline each candidate. Applicants can also compare a resume with a job description locally.
 
-## Features
+## Applicant mode with local Ollama
 
-#### Specialized AI Agents
+Install the dependencies below, run `ollama pull llama3` and start Ollama on the same computer as Streamlit. Run `streamlit run ai_recruitment_agent_team.py` and choose **Applicant (local)**. Upload a resume and job description as text PDFs or UTF-8 text files. Compare them and download a Markdown report with strengths and suggested edits.
 
-- Technical Recruiter Agent: Analyzes resumes and evaluates technical skills
-- Communication Agent: Handles professional email correspondence
-- Scheduling Coordinator Agent: Manages interview scheduling and coordination
-- Each agent has specific expertise and collaborates for comprehensive recruitment
+This mode sends the documents to Ollama on localhost. Run Streamlit locally to keep uploads on your machine. It does not use OpenAI, email, Zoom or the recruiter's selection workflow.
 
+## Recruiter workflow
 
-#### End-to-End Recruitment Process
-- Automated resume screening and analysis
-- Role-specific technical evaluation
-- Professional candidate communication
-- Automated interview scheduling
-- Integrated feedback system
+1. Choose a role, upload the resume and enter the candidate’s email address.
+2. Click **Analyze Resume** to see a recommendation and private feedback. This step sends no email and creates no meeting. If the analysis fails, retry it.
+3. Choose **Invite to interview** or **Decline**. You can choose either outcome regardless of the recommendation.
+4. Check the recipient and subject, edit the message and click **Send invitation email** or **Send rejection email**. The app sends the reviewed text directly. If delivery is uncertain, check sent mail before retrying.
+5. After sending an invitation, click **Schedule interview and email details** to let the scheduling and email agents coordinate the Zoom follow-up.
 
-## Important Things to do before running the application
+Changing the role, resume or recipient clears the review. Choose **New Application** to start over. Send and scheduling status only persist in the current Streamlit session.
+
+## Recruiter account setup
 
 - Create/Use a new Gmail account for the recruiter
 - Enable 2-Step Verification and generate an App Password for the Gmail account
@@ -36,13 +35,13 @@ A Streamlit application that simulates a full-service recruitment team using mul
    ```bash
    # Clone the repository
     git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-    cd advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team
+    cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team
     
    # Install dependencies
    pip install -r requirements.txt
    ```
 
-2. **Configure API Keys**
+2. **Configure API Keys for Recruiter mode only**
    - OpenAI API key for GPT-4o access
    - Zoom API credentials (Account ID, Client ID, Client Secret)
    - Email App Password of Recruiter's Email
@@ -51,32 +50,6 @@ A Streamlit application that simulates a full-service recruitment team using mul
    ```bash
    streamlit run ai_recruitment_agent_team.py
    ```
-
-## System Components
-
-- **Resume Analyzer Agent**
-  - Skills matching algorithm
-  - Experience verification
-  - Technical assessment
-  - Selection decision making
-
-- **Email Communication Agent**
-  - Professional email drafting
-  - Automated notifications
-  - Feedback communication
-  - Follow-up management
-
-- **Interview Scheduler Agent**
-  - Zoom meeting coordination
-  - Calendar management
-  - Timezone handling
-  - Reminder system
-
-- **Candidate Experience**
-  - Simple upload interface
-  - Real-time feedback
-  - Clear communication
-  - Streamlined process
 
 ## Technical Stack
 
@@ -90,7 +63,7 @@ A Streamlit application that simulates a full-service recruitment team using mul
 
 ## Disclaimer
 
-This tool is designed to assist in the recruitment process but should not completely replace human judgment in hiring decisions. All automated decisions should be reviewed by human recruiters for final approval.
+This demo supports human review. Verify the recommendation against the original resume and role requirements before contacting a candidate.
 
 ## Future Enhancements
 

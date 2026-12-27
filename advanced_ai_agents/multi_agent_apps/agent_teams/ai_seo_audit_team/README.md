@@ -26,85 +26,50 @@ The **AI SEO Audit Team** is an autonomous, multi-agent workflow built with Goog
 | Step | Agent | Responsibilities |
 | --- | --- | --- |
 | 1 | **Page Auditor Agent** | Calls `firecrawl_scrape`, inspects page structure, summarizes technical/content signals, and infers target keywords. |
-| 2 | **Serp Analyst Agent** | Consumes the SERP data, extracts patterns, opportunities, PAA questions, and differentiation angles. |
+| 2 | **Serp Analyst Agent** | Searches for the primary keyword from the page audit and summarizes patterns in the returned results. |
 | 3 | **Optimization Advisor Agent** | Combines audit + SERP insights into a Markdown report with clear priorities and next steps. |
 
 All agents run sequentially using ADK’s `SequentialAgent`, passing state between stages via the shared session.
 
-## Requirements
+## Run locally
 
-### System Requirements
-- **Python 3.10+** for Google ADK
-- **Node.js** (for Firecrawl MCP server via npx)
-
-### Python Dependencies
-
-Install the Python dependencies:
+Use Python 3.11 or newer and Node.js with `npx`. From the repository root, set up an isolated environment.
 
 ```bash
-pip install -r requirements.txt
+cd advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-### API Keys
+The Google ADK MCP extra installs the Python integration. The first scrape starts the Firecrawl MCP server through `npx`.
 
-You will need valid API keys:
+Set the following variables in your shell or a local `.env` file inside `ai_seo_audit_team`. Keep your keys out of version control.
 
-- `GOOGLE_API_KEY` – Gemini (Google AI Studio) for LLM + Google Search
-- `GEMINI_MODEL` – Optional Gemini model override (defaults to `gemini-3.5-flash-lite`)
-- `FIRECRAWL_API_KEY` – Firecrawl MCP server ([get one here](https://firecrawl.dev/app/api-keys))
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_API_KEY` | Gemini and Google Search |
+| `FIRECRAWL_API_KEY` | [Firecrawl](https://firecrawl.dev/app/api-keys) page scraping |
+| `GEMINI_MODEL` | Optional override for all agents. Defaults to `gemini-3.5-flash-lite`. |
 
-Set your environment variables (e.g., add to your shell profile or `export` in your terminal):
+Launch ADK from the parent directory.
 
 ```bash
-export GOOGLE_API_KEY=your_gemini_key
-export FIRECRAWL_API_KEY=your_firecrawl_key
+cd ..
+adk web
 ```
 
-Alternatively, you can put these in a `.env` file if you prefer.
+Select **ai_seo_audit_team** and try `Audit https://theunwindai.com`. Use a fresh session for each public URL. Live runs use provider credits.
 
-## Running the App with ADK Dev UI
+In the trace, the auditor saves `page_audit`. The analyst reads its primary keyword and saves `serp_analysis`. The advisor receives both results and writes a Markdown report. Search coverage varies. The returned sources are a sample.
 
-1. **Activate your environment** (optional but recommended):
-   ```bash
-   cd advanced_ai_agents/multi_agent_apps/agent_teams/ai_seo_audit_team
-   ```
+## Offline checks
 
-2. **Install dependencies** (if not already):
-   ```bash
-   pip install -r requirements.txt
-   ```
+From `ai_seo_audit_team` with the environment active, run the tests without API keys.
 
-3. **Launch the ADK web UI** from the project root:
-   ```bash
-   adk web
-   ```
-
-4. In the UI:
-   - Select the `ai_seo_audit_team` app.
-   - Provide the target URL when prompted.
-   - Watch the agents execute in the **Trace** panel (Firecrawl → Google Search → Report).
-
-## Usage Tips
-
-- Ensure the target URL is publicly accessible without auth requirements.
-- The workflow is optimized for a single URL per run; start a new session for each distinct audit.
-- The final report can be copied directly into docs, tickets, or shared with stakeholders.
-
-## Folder Structure
-
-```
-ai_seo_audit_team/
-├── agent.py          # Multi-agent workflow definitions
-├── requirements.txt  # Minimal dependencies
-├── __init__.py       # Module initialization
-└── README.md         # You are here
+```bash
+python -m pip install pytest
+python -m pytest -q
 ```
 
-## Next Steps & Extensibility
-
-- Add automated evaluations via ADK Eval Sets for regression testing.
-- Hook the Markdown report into Slack/email connectors or ticketing systems.
-- Swap in alternative SERP providers (Serper, Tavily) if you prefer non-Google search APIs.
-- Extend the workflow with additional agents (e.g., content brief generator, schema builder) using the shared session state.
-
-Happy auditing! 🚀
+The tests run a local MCP server and simulate model and search responses. They check tool filtering, the keyword sent to search and the evidence passed to the final agent.

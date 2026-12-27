@@ -1,0 +1,427 @@
+:root {
+  --pill-bg: rgba(255, 255, 255, 0.92);
+  --pill-fg: #171717;
+  --pill-muted: #5c5b57;
+  --pill-border: rgba(23, 23, 23, 0.12);
+  --pill-shadow: 0 10px 30px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.06);
+  --pill-cta-bg: #171717;
+  --pill-cta-fg: #faf8f4;
+  --listening: #047857;
+  --thinking: #b45309;
+  --drawing: #5b57d1;
+  --talking: #0060d1;
+  --danger: #dc2626;
+  --danger-bg: rgba(220, 38, 38, 0.12);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+body.theme-dark {
+  --pill-bg: rgba(20, 20, 22, 0.92);
+  --pill-fg: #f4f4f5;
+  --pill-muted: #a1a1aa;
+  --pill-border: rgba(255, 255, 255, 0.14);
+  --pill-shadow: 0 12px 34px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.35);
+  --pill-cta-bg: #f4f4f5;
+  --pill-cta-fg: #09090b;
+  --listening: #34d399;
+  --thinking: #fbbf24;
+  --drawing: #a5a2ff;
+  --talking: #60a5fa;
+  --danger: #ef4444;
+  --danger-bg: rgba(239, 68, 68, 0.18);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  background: #faf8f4;
+}
+
+body.theme-dark {
+  background: #000000;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.hidden {
+  display: none !important;
+}
+
+#canvasFrame {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  border: none;
+  display: block;
+}
+
+/* Stacked non-blocking top banners (never overlap each other or ExcaliFlow's header/toast) */
+.top-banner-stack {
+  position: fixed;
+  top: 104px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 560px);
+  pointer-events: none;
+}
+
+.top-banner {
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  box-shadow: var(--pill-shadow);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.top-banner.error {
+  border-color: rgba(220, 38, 38, 0.42);
+  color: var(--danger);
+}
+
+.banner-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+/* The one hint on a blank board, right above the button it explains */
+.empty-hint {
+  position: fixed;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  pointer-events: none;
+  color: var(--pill-muted);
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  transition: opacity 260ms ease;
+  white-space: nowrap;
+}
+
+.empty-hint strong {
+  color: var(--pill-fg);
+  font-weight: 600;
+}
+
+.empty-hint.fade {
+  opacity: 0;
+}
+
+/* Floating bottom-center voice dock */
+.voice-dock {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 100vw;
+  pointer-events: none;
+}
+
+.voice-dock > * {
+  pointer-events: auto;
+}
+
+/* Compact voice-commands popover */
+.help-popover {
+  width: min(90vw, 410px);
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--pill-bg);
+  color: var(--pill-fg);
+  border: 1px solid var(--pill-border);
+  box-shadow: var(--pill-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  font-size: 12px;
+  line-height: 1.45;
+  animation: floatIn 160ms ease-out;
+}
+
+.help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.help-title {
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--pill-muted);
+}
+
+.help-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@keyframes floatIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Main floating pill */
+.voice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 5px;
+  background: var(--pill-bg);
+  border: 1px solid var(--pill-border);
+  box-shadow: var(--pill-shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: transform 120ms ease;
+}
+
+.voice-pill.idle:hover {
+  transform: translateY(-1px);
+}
+
+.talk-btn {
+  height: 36px;
+  padding: 0 18px;
+  border: none;
+  border-radius: 999px;
+  background: var(--pill-cta-bg);
+  color: var(--pill-cta-fg);
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 120ms ease;
+}
+
+.talk-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.talk-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.help-btn {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pill-muted);
+}
+
+.talk-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f59e0b;
+  animation: pulseDot 1s ease-in-out infinite;
+}
+
+.voice-pill.live {
+  width: min(94vw, 470px);
+}
+
+.live-controls {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding-left: 9px;
+  height: 42px;
+}
+
+/* Each state has its own word, colour and movement */
+.voice-pill { --state: var(--listening); }
+.voice-pill[data-state="thinking"], .voice-pill[data-state="reconnecting"] { --state: var(--thinking); }
+.voice-pill[data-state="drawing"] { --state: var(--drawing); }
+.voice-pill[data-state="talking"] { --state: var(--talking); }
+.voice-pill[data-state="muted"] { --state: var(--danger); }
+
+.voice-meter {
+  width: 36px;
+  height: 30px;
+  flex-shrink: 0;
+  color: var(--state);
+}
+
+.voice-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.voice-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.voice-state {
+  color: var(--state);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 15px;
+}
+
+/* One line. Speech that is too long keeps its newest words, a finished action its first ones. */
+.caption-line {
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  height: 20px;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--pill-fg);
+}
+
+.caption-line > span {
+  flex-shrink: 0;
+  margin-right: auto;
+}
+
+.caption-line.long {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 28px);
+  mask-image: linear-gradient(90deg, transparent, #000 28px);
+}
+
+.caption-line.done {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.caption-line.done > span {
+  flex-shrink: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.caption-line.tip {
+  color: var(--pill-muted);
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.84); }
+}
+
+.timer {
+  font-size: 11px;
+  color: var(--pill-muted);
+}
+
+.pill-icon-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--pill-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.pill-icon-btn:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.pill-icon-btn.muted {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.end-btn {
+  height: 34px;
+  flex-shrink: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: none;
+  background: var(--danger);
+  color: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.end-btn:hover {
+  opacity: 0.92;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--drawing);
+  outline-offset: 2px;
+}
+
+/* Undo and zoom sit in the bottom corners, so the bar moves above them when there is no room between */
+@media (max-width: 900px) {
+  .top-banner-stack {
+    top: 122px;
+  }
+  .voice-dock {
+    bottom: 62px;
+  }
+  .empty-hint {
+    bottom: 130px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

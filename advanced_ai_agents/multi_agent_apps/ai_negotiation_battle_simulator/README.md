@@ -60,7 +60,7 @@ Watch two AI agents battle it out in an epic used car negotiation! Built with **
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd advanced_ai_agents/multi_agent_apps/ai_negotiation_battle_simulator
+cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/ai_negotiation_battle_simulator
 ```
 
 ### 2. Set Up Backend

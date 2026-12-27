@@ -1,4 +1,5 @@
 # Import the required libraries
+import os
 from textwrap import dedent
 from agno.agent import Agent
 from agno.team import Team
@@ -6,14 +7,16 @@ from agno.run.agent import RunOutput
 from agno.tools.serpapi import SerpApiTools
 from agno.tools.newspaper4k import Newspaper4kTools
 import streamlit as st
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
+
+model_id = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
 
 # Set up the Streamlit app
 st.title("AI Journalist Agent 🗞️")
-st.caption("Generate High-quality articles with AI Journalist by researching, wriritng and editing quality articles on autopilot using GPT-4o")
+st.caption("Generate High-quality articles with AI Journalist by researching, wriritng and editing quality articles on autopilot using the configured OpenAI model")
 
 # Get OpenAI API key from user
-openai_api_key = st.text_input("Enter OpenAI API Key to access GPT-4o", type="password")
+openai_api_key = st.text_input("Enter OpenAI API Key to access the configured OpenAI model", type="password")
 
 # Get SerpAPI key from the user
 serp_api_key = st.text_input("Enter Serp API Key for Search functionality", type="password")
@@ -22,7 +25,7 @@ if openai_api_key and serp_api_key:
     searcher = Agent(
         name="Searcher",
         role="Searches for top URLs based on a topic",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIResponses(id=model_id, api_key=openai_api_key),
         description=dedent(
             """\
         You are a world-class journalist for the New York Times. Given a topic, generate a list of 3 search terms
@@ -42,7 +45,7 @@ if openai_api_key and serp_api_key:
     writer = Agent(
         name="Writer",
         role="Retrieves text from URLs and writes a high-quality article",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIResponses(id=model_id, api_key=openai_api_key),
         description=dedent(
             """\
         You are a senior writer for the New York Times. Given a topic and a list of URLs,
@@ -66,7 +69,7 @@ if openai_api_key and serp_api_key:
 
     editor = Team(
         name="Editor",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
+        model=OpenAIResponses(id=model_id, api_key=openai_api_key),
         members=[searcher, writer],
         description="You are a senior NYT editor. Given a topic, your goal is to write a NYT worthy article.",
         instructions=[

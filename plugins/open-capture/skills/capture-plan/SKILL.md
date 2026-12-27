@@ -75,8 +75,9 @@ the user.
   window that cannot be hidden or replaced with mock data beforehand, you
   **must** pause and obtain explicit user confirmation before recording — even
   when the user requested an end-to-end demo run.
-- Otherwise, once the plan is confirmed (or immediately on end-to-end requests
-  with clean synthetic data), hand off to:
+- Otherwise, once the plan is confirmed (or immediately, when the data is clean
+  and synthetic, on end-to-end requests and on an `auto_draft` action from
+  [`capture-pr-offer`](../capture-pr-offer/SKILL.md)), hand off to:
   - [`capture-screenshot`](../capture-screenshot/SKILL.md) for still images and annotated comparisons
   - [`capture-video`](../capture-video/SKILL.md) followed by [`capture-edit`](../capture-edit/SKILL.md) for animated demos
   - [`capture-share`](../capture-share/SKILL.md) once the user reviews and approves the local artifact

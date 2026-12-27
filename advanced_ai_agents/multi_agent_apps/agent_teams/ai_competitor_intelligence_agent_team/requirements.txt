@@ -1,6 +1,8 @@
-firecrawl-py==1.9.0
-ddgs
-agno>=2.2.10
+firecrawl-py>=4.63,<5
+agno>=3.1.2
 streamlit==1.41.1
 pandas
 requests
+
+openai
+exa_py

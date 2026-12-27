@@ -1,2 +1,3 @@
-google-adk
+google-adk[mcp]>=2.17.1,<3
+mcp>=2,<3
 pydantic>=2.7.0

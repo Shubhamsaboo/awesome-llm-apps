@@ -24,7 +24,7 @@ Topic → LoopAgent → [Refine Plan] → [Increment Iteration] → [Check Compl
 ## 📁 Project Structure
 
 ```
-9_2_loop agent/
+9_2_loop_agent/
 ├── agent.py              # LoopAgent with 3 sub-agents and session-state control
 ├── app.py                # Streamlit UI to run the loop refinement
 └── README.md             # This documentation
@@ -34,7 +34,7 @@ Topic → LoopAgent → [Refine Plan] → [Increment Iteration] → [Check Compl
 
 ### 1. Install Dependencies
 ```bash
-cd "9_2_loop agent"
+cd "9_2_loop_agent"
 pip install -r ../9_1_sequential_agent/requirements.txt
 ```
 

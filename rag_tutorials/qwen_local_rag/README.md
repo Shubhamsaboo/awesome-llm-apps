@@ -51,7 +51,7 @@ This RAG Application demonstrates how to build a powerful Retrieval-Augmented Ge
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd rag_tutorials/qwen_local_rag
+cd awesome-llm-apps/rag_tutorials/qwen_local_rag
 ```
 
 2. Install the required dependencies:

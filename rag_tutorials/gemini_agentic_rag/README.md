@@ -1,6 +1,10 @@
 # 🤔 Agentic RAG with Gemini Flash Thinking
 
-A RAG Agentic system built with the new Gemini 2.0 Flash Thinking model and gemini-exp-1206, Qdrant for vector storage, and Agno for agent orchestration. This application features intelligent query rewriting, document processing, and web search fallback capabilities to provide comprehensive AI-powered responses.
+A RAG Agentic system built with Gemini Helium (reasoning is built into current Flash models), Qdrant for vector storage, and Agno for agent orchestration. This application features intelligent query rewriting, document processing, and web search fallback capabilities to provide comprehensive AI-powered responses.
+
+The Gemini model defaults to `gemini-helium` and can be overridden with the `GEMINI_MODEL` environment variable.
+
+Embeddings default to `gemini-embedding-2` and can be overridden with the `GEMINI_EMBEDDING_MODEL` environment variable. Each embedding model has its own Qdrant collection, so add your documents again after changing it. Text is sent in the prompt format of `gemini-embedding-2`, so pick a model that uses the same format.
 
 ## Features
 
@@ -25,8 +29,8 @@ A RAG Agentic system built with the new Gemini 2.0 Flash Thinking model and gemi
   - Query reformulation agent
 
 - **Model Specific Features**
-  - Gemini Thinking 2.0 Flash for chat and reasoning
-  - Gemini Embedding model for vector embeddings
+  - Gemini Helium for chat and reasoning (override with `GEMINI_MODEL`)
+  - Gemini Embedding 2 for vector embeddings
   - Agno Agent framework for orchestration
   - Streamlit-based interactive interface
 
@@ -55,7 +59,7 @@ A RAG Agentic system built with the new Gemini 2.0 Flash Thinking model and gemi
 1. Clone the repository:
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd rag_tutorials/gemini_agentic_rag
+cd awesome-llm-apps/rag_tutorials/gemini_agentic_rag
 ```
 
 2. Install dependencies:
@@ -67,6 +71,16 @@ pip install -r requirements.txt
 ```bash
 streamlit run agentic_rag_gemini.py
 ```
+
+## Offline Tests
+
+Run from the repository root:
+
+```bash
+python -m unittest discover -s rag_tutorials/gemini_agentic_rag -p 'test_embedding_model.py' -v
+```
+
+The tests mock the Gemini HTTP calls and use an in-memory Qdrant database, so no API keys are needed.
 
 ## Usage
 

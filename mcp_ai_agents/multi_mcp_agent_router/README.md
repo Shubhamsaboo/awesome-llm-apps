@@ -39,7 +39,7 @@ User Query
 1. Clone this repository:
    ```bash
    git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-   cd mcp_ai_agents/multi_mcp_agent_forge
+   cd awesome-llm-apps/mcp_ai_agents/multi_mcp_agent_router
    ```
 
 2. Install dependencies:

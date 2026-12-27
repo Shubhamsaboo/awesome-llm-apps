@@ -7,6 +7,7 @@ Runs offline using the Python standard library only. Verifies:
    (google-generativeai, duckduckgo-search, duckduckgo_search).
 3. Zero committed build artifacts or OS junk in tracked files
    (web/build/, .DS_Store, *.js.map).
+4. Valid project paths immediately after cloning this repository in READMEs.
 
 Paths tracked in the git index but already deleted in the working tree are
 skipped so the check passes both before and after staging deletions.
@@ -111,6 +112,31 @@ def check_readme_local_links(repo_root: Path) -> tuple[int, list[str]]:
     return checked, errors
 
 
+# Check literal commands only. Never execute instructions from a README.
+CLONE_CD_RE = re.compile(
+    r"^[ \t]*git clone (?:--depth[ =]\d+ )?https://github\.com/Shubhamsaboo/awesome-llm-apps(?:\.git)?[ \t]*\n"
+    r"\s*cd[ \t]+(?:\./)?([\w./-]+)[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def check_clone_paths(repo_root: Path, tracked_files: list[str]) -> tuple[int, list[str]]:
+    errors = []
+    checked = 0
+    for path in tracked_files:
+        if Path(path).name.lower() != "readme.md":
+            continue
+        text = (repo_root / path).read_text(encoding="utf-8")
+        for match in CLONE_CD_RE.finditer(text):
+            checked += 1
+            target = Path(match.group(1))
+            if (target.parts[:1] != ("awesome-llm-apps",) or ".." in target.parts
+                    or not repo_root.joinpath(*target.parts[1:]).is_dir()):
+                line = text.count("\n", 0, match.start(1)) + 1
+                errors.append(f"{path}:{line}: invalid path after git clone: {target}")
+    return checked, errors
+
+
 def check_forbidden_requirements(
     repo_root: Path, tracked_files: list[str]
 ) -> tuple[int, list[str]]:
@@ -166,6 +192,7 @@ def main() -> int:
     tracked_files = get_tracked_existing_files(repo_root)
 
     links_checked, link_errors = check_readme_local_links(repo_root)
+    clones_checked, clone_errors = check_clone_paths(repo_root, tracked_files)
     req_checked, req_errors = check_forbidden_requirements(repo_root, tracked_files)
     files_checked, artifact_errors = check_forbidden_artifacts(tracked_files)
 
@@ -173,7 +200,9 @@ def main() -> int:
     print(f"[repo-hygiene] Tracked requirements files checked: {req_checked} (errors: {len(req_errors)})")
     print(f"[repo-hygiene] Tracked files scanned for artifacts: {files_checked} (errors: {len(artifact_errors)})")
 
-    all_errors = link_errors + req_errors + artifact_errors
+    print(f"[repo-hygiene] Post-clone paths checked: {clones_checked} (errors: {len(clone_errors)})")
+
+    all_errors = link_errors + req_errors + artifact_errors + clone_errors
     if all_errors:
         print("\nRepository hygiene check FAILED:", file=sys.stderr)
         for err in all_errors:

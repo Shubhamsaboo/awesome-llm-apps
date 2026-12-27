@@ -68,7 +68,7 @@ GOOGLE_API_KEY=your_gemini_api_key
 
 ### 4. Launch ADK Web
 ```bash
-cd advanced_ai_agents/multi_agent_apps/agent_teams
+cd ..
 adk web
 ```
 

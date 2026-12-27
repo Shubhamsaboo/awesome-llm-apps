@@ -51,8 +51,8 @@ def stub_audio_metrics(monkeypatch, duration):
     monkeypatch.setattr(voice.librosa, "load", lambda *a, **k: (np.ones(16), 16000))
     monkeypatch.setattr(voice.librosa, "get_duration", lambda **k: duration)
     monkeypatch.setattr(
-        voice.librosa, "piptrack",
-        lambda **k: (np.array([[100.0, 200.0]]), np.array([[0.0, 1.0]])),
+        voice.librosa, "pyin",
+        lambda *a, **k: (np.array([np.nan, 200.0]), np.array([False, True]), None),
     )
     monkeypatch.setattr(voice.librosa.feature, "rms", lambda **k: np.array([[0.5, 0.5]]))
 
@@ -64,6 +64,7 @@ def test_silent_recording_reports_zero_speech_rate(monkeypatch, audio_file):
     result = json.loads(voice.analyze_voice_attributes.entrypoint(str(audio_file)))
     assert result["transcription"] == ""
     assert float(result["speech_rate_wpm"]) == 0.0
+    assert float(result["pitch_variation"]) == 0.0
     assert audio_file.exists()
 
 
@@ -76,6 +77,7 @@ def test_successful_transcription_preserves_pace(monkeypatch, audio_file):
     result = json.loads(voice.analyze_voice_attributes.entrypoint(str(audio_file)))
     assert result["transcription"].split() == ["one", "two", "three", "four"]
     assert float(result["speech_rate_wpm"]) == 120.0
+    assert float(result["pitch_variation"]) < 2.0  # The test tone is steady.
     assert audio_file.exists()
 
 
@@ -115,6 +117,7 @@ def test_video_temporary_audio_is_removed_after_failure(monkeypatch, tmp_path, f
 
 def test_video_clip_is_closed_when_audio_write_fails(monkeypatch, tmp_path):
     video = MagicMock()
+    video.duration = 2.0
     video.__enter__.return_value = video
     video.audio.write_audiofile.side_effect = RuntimeError("encoder failed")
     monkeypatch.setattr(voice, "VideoFileClip", lambda _: video)

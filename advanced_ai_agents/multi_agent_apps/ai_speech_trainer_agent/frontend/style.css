@@ -18,9 +18,8 @@
 }
 
 video {
-    width: 640px !important;
-    height: 360px !important;
-    max-width: none !important;
+    max-width: 100%;
+    height: auto;
     border-radius: 12px !important;
     overflow: hidden;
 }
@@ -28,8 +27,4 @@ video {
 .custom-hr {
     margin-top: 0.5rem;
     margin-bottom: 1rem;
-}
-
-.stFileUploaderFile {
-    display: none;
 }

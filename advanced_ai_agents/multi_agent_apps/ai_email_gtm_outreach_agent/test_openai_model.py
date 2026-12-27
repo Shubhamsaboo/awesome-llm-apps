@@ -13,7 +13,7 @@ import threading
 import httpx
 import openai
 import pytest
-from agno.models.openai import OpenAIChat, OpenAIResponses
+from agno.models.openai import OpenAIResponses
 
 import ai_email_gtm_outreach_agent as app
 
@@ -118,6 +118,7 @@ def offline(monkeypatch, tmp_path):
 
 GPT6_AGENT_FACTORIES = [
     app.create_company_finder_agent,
+    app.create_contact_finder_agent,
     app.create_research_agent,
     lambda: app.create_email_writer_agent("Cold"),
 ]
@@ -145,12 +146,6 @@ def test_gpt6_agents_use_responses_api_and_agno3_memory_flag(factory):
     assert agent.model.temperature is None
     # agno 3.x removed enable_user_memories; update_memory_on_run replaced it.
     assert agent.update_memory_on_run is True
-
-
-def test_contact_finder_keeps_gpt_4o_on_chat_completions():
-    agent = app.create_contact_finder_agent()
-    assert isinstance(agent.model, OpenAIChat)
-    assert agent.model.id == "gpt-4o"
 
 
 def assert_all_requests_use_responses(api, model_id="gpt-6.2-sol"):
@@ -197,3 +192,25 @@ def test_email_writer_memory_update_also_uses_responses_endpoint(monkeypatch):
     assert tool_names(api.agent_requests[0]["body"]) == set()
     assert len(api.memory_requests) >= 1
     assert tool_names(api.memory_requests[0]["body"]) == MEMORY_TOOLS
+
+
+def test_research_can_be_reused_for_new_drafts(monkeypatch):
+    company = {"name": "Acme"}
+    contacts = dict(company, contacts=[{"full_name": "Bea"}])
+    insights = dict(company, insights=["New location"])
+    replies = [json.dumps({"companies": [item]}) for item in (company, contacts, insights)]
+    api = FakeResponsesAPI(replies * 3)
+    route_openai_to(monkeypatch, api)
+    cache = {}
+
+    def search(count, reuse=True):
+        return app.research_targets("Retail", "Inventory", count, cache, lambda *_: None, reuse)
+
+    assert search(1) == ([company], [contacts], [insights])
+    assert search(1) == ([company], [contacts], [insights])
+    assert len(api.agent_requests) == 3
+    search(2)
+    assert len(api.agent_requests) == 6
+    search(2, reuse=False)
+    assert len(api.agent_requests) == 9
+    assert_all_requests_use_responses(api)

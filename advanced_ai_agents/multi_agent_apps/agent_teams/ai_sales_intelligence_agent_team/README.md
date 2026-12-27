@@ -30,7 +30,7 @@ Given a competitor and your product, the pipeline automatically:
 
 ### 1. Navigate to Project
 ```bash
-cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/agent_team/ai_sales_intelligence_team
+cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/agent_teams/ai_sales_intelligence_agent_team
 ```
 
 ### 2. Set Environment
@@ -41,6 +41,7 @@ export GOOGLE_API_KEY=your_api_key
 ### 3. Install & Run
 ```bash
 pip install -r requirements.txt
+cd ..
 adk web
 ```
 
