@@ -1,11 +1,11 @@
 ## 📰 ➡️ 🎙️ Blog to Podcast Agent
-This is a Streamlit-based application that allows users to convert any blog post into a podcast. The app uses OpenAI's GPT-4 model for summarization, Firecrawl for scraping blog content, and ElevenLabs API for generating audio. Users simply input a blog URL, and the app will generate a podcast episode based on the blog.
+This is a Streamlit-based application that allows users to convert any blog post into a podcast. The app uses OpenAI's `gpt-6-luna` model (override with `OPENAI_MODEL`) via the Responses API for summarization, Firecrawl for scraping blog content, and ElevenLabs API for generating audio. Users simply input a blog URL, and the app will generate a podcast episode based on the blog.
 
 ## Features
 
 - **Blog Scraping**: Scrapes the full content of any public blog URL using Firecrawl API.
 
-- **Summary Generation**: Creates an engaging and concise summary of the blog (within 2000 characters) using OpenAI GPT-4.
+- **Summary Generation**: Creates an engaging and concise summary of the blog (within 2000 characters) using OpenAI `gpt-6-luna` (configurable via `OPENAI_MODEL`).
 
 - **Podcast Generation**: Converts the summary into an audio podcast using the ElevenLabs voice API.
 
@@ -44,9 +44,16 @@ This is a Streamlit-based application that allows users to convert any blog post
 
 2. In the app interface:
     - Enter your OpenAI, ElevenLabs, and Firecrawl API keys in the sidebar.
+    - Optionally set `OPENAI_MODEL` in your environment before launching Streamlit (defaults to `gpt-6-luna`).
 
     - Input the blog URL you want to convert.
 
     - Click "🎙️ Generate Podcast".
 
     - Listen to the generated podcast or download it.
+
+### Offline Tests
+
+```bash
+python -m unittest -v test_openai_model
+```

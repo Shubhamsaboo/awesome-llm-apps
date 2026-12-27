@@ -2,10 +2,17 @@ import os
 from uuid import uuid4
 from agno.agent import Agent
 from agno.run.agent import RunOutput
-from agno.models.openai import OpenAIChat
+from agno.run.base import RunStatus
+from agno.models.openai import OpenAIResponses
 from agno.tools.firecrawl import FirecrawlTools
 from elevenlabs import ElevenLabs
 import streamlit as st
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model() -> str:
+    return (os.getenv("OPENAI_MODEL") or "").strip() or DEFAULT_OPENAI_MODEL
 
 # Streamlit Setup
 st.set_page_config(page_title="📰 ➡️ 🎙️ Blog to Podcast", page_icon="🎙️")
@@ -34,7 +41,7 @@ if st.button("🎙️ Generate Podcast", disabled=not all([openai_key, elevenlab
                 # Create agent for scraping and summarization
                 agent = Agent(
                     name="Blog Summarizer",
-                    model=OpenAIChat(id="gpt-6-luna"),
+                    model=OpenAIResponses(id=get_openai_model(), api_key=openai_key),
                     tools=[FirecrawlTools()],
                     instructions=[
                         "Scrape the blog URL and create a concise, engaging summary (max 2000 characters) suitable for a podcast.",
@@ -44,9 +51,12 @@ if st.button("🎙️ Generate Podcast", disabled=not all([openai_key, elevenlab
                 
                 # Get summary
                 response: RunOutput = agent.run(f"Scrape and summarize this blog for a podcast: {url}")
-                summary = response.content if hasattr(response, 'content') else str(response)
+                run_status = getattr(response, "status", None)
+                summary = response.content if isinstance(getattr(response, "content", None), str) else ""
                 
-                if summary:
+                if run_status is not None and run_status != RunStatus.completed:
+                    st.error(summary.strip() or f"Failed to generate summary (status: {run_status})")
+                elif summary.strip():
                     # Initialize ElevenLabs client and generate audio
                     client = ElevenLabs(api_key=elevenlabs_key)
                     
