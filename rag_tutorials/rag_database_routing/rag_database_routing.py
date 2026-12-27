@@ -10,7 +10,8 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_openai import ChatOpenAI
 import tempfile
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
+from agno.run.base import RunStatus
 from langchain_core.messages import HumanMessage
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain import hub
@@ -47,6 +48,19 @@ def get_openai_model_id() -> str:
     """Return the configured OpenAI model ID from OPENAI_MODEL, or the default."""
     return (os.getenv("OPENAI_MODEL") or "").strip() or DEFAULT_OPENAI_MODEL
 
+
+def build_chat_model(model_id: str, api_key: str, **extra_kwargs: Any) -> ChatOpenAI:
+    """Build a ChatOpenAI client compatible with GPT-6 tool calling on Chat Completions."""
+    kwargs: Dict[str, Any] = {
+        "model": model_id,
+        "api_key": api_key,
+        "temperature": 0,
+        **extra_kwargs,
+    }
+    if model_id.lower().startswith("gpt-6") and "reasoning_effort" not in kwargs:
+        kwargs["reasoning_effort"] = "none"
+    return ChatOpenAI(**kwargs)
+
 @dataclass
 class CollectionConfig:
     name: str
@@ -78,9 +92,9 @@ def initialize_models():
         st.session_state.qdrant_url and 
         st.session_state.qdrant_api_key):
         
-        os.environ["OPENAI_API_KEY"] = st.session_state.openai_api_key
-        st.session_state.embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-        st.session_state.llm = ChatOpenAI(model=get_openai_model_id(), temperature=0)
+        key = st.session_state.openai_api_key
+        st.session_state.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", api_key=key)
+        st.session_state.llm = build_chat_model(get_openai_model_id(), key)
         
         try:
             client = QdrantClient(
@@ -141,7 +155,7 @@ def process_document(file) -> List[Document]:
 def create_routing_agent() -> Agent:
     """Creates a routing agent using agno framework"""
     return Agent(
-        model=OpenAIChat(
+        model=OpenAIResponses(
             id=get_openai_model_id(),
             api_key=st.session_state.openai_api_key
         ),
@@ -156,8 +170,7 @@ def create_routing_agent() -> Agent:
             "4. Return ONLY the database name, no other text or explanation",
             "5. If you're not confident about the routing, return an empty response"
         ],
-        markdown=False,
-        show_tool_calls=False
+        markdown=False
     )
 
 def route_query(question: str) -> Optional[DatabaseType]:
@@ -193,8 +206,12 @@ def route_query(question: str) -> Optional[DatabaseType]:
         # Fallback to LLM routing
         routing_agent = create_routing_agent()
         response = routing_agent.run(question)
-        
-        db_type = (response.content
+        run_status = getattr(response, "status", None)
+        if run_status is not None and run_status != RunStatus.completed:
+            detail = response.content.strip() if isinstance(getattr(response, "content", None), str) else ""
+            raise RuntimeError(f"Routing error: {detail or run_status}")
+
+        db_type = ((response.content or "")
                   .strip()
                   .lower()
                   .translate(str.maketrans('', '', '`\'"')))
@@ -206,9 +223,10 @@ def route_query(question: str) -> Optional[DatabaseType]:
         st.warning("No suitable database found, will use web search fallback")
         return None
         
+    except RuntimeError:
+        raise
     except Exception as e:
-        st.error(f"Routing error: {str(e)}")
-        return None
+        raise RuntimeError(f"Routing error: {e}") from e
 
 def create_fallback_agent(chat_model: BaseLanguageModel):
     """Create a LangGraph agent for web research."""
@@ -374,7 +392,11 @@ def main():
     if question:
         with st.spinner('Finding answer...'):
             # Route the question
-            collection_type = route_query(question)
+            try:
+                collection_type = route_query(question)
+            except RuntimeError as error:
+                st.error(str(error))
+                return
             
             if collection_type is None:
                 # Use web search fallback directly
