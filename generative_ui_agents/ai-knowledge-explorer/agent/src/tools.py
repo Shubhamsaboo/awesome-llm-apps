@@ -6,13 +6,13 @@ from typing import Any
 
 from langchain.tools import tool, ToolRuntime
 from langchain.messages import ToolMessage
-from langchain_openai import ChatOpenAI
 from langgraph.types import Command
+
+from src.llm import build_chat_model
 
 
 def _get_llm():
-    model_name = os.environ.get("OPENAI_MODEL", "gpt-4o")
-    return ChatOpenAI(model=model_name, temperature=0.3)
+    return build_chat_model(temperature=0.3)
 
 
 def _strip_code_fence(content: str) -> str:

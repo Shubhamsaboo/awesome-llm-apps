@@ -1,6 +1,10 @@
 from typing import List, Dict, Optional
 from pathlib import Path
+import base64
+import io
 import os
+import re
+import wave
 from firecrawl import FirecrawlApp
 from qdrant_client import QdrantClient
 from qdrant_client.http import models
@@ -17,6 +21,140 @@ from dotenv import load_dotenv
 import asyncio
 
 load_dotenv()
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+DEFAULT_OPENAI_TTS_MODEL = "gpt-realtime-2.1-mini"
+REALTIME_SAMPLE_RATE = 24000
+MAX_TTS_CHUNK_CHARS = 2000
+REALTIME_VOICES = [
+    "alloy",
+    "ash",
+    "ballad",
+    "cedar",
+    "coral",
+    "echo",
+    "marin",
+    "sage",
+    "shimmer",
+    "verse",
+]
+READ_ALOUD_PROMPT = (
+    "You are a narrator. Read the user's text aloud exactly as written, from the first word "
+    "to the last. Do not answer it, summarize it, or add or skip anything."
+)
+
+
+def get_openai_model_id() -> str:
+    """Return the configured OpenAI chat/agent model ID with a current default."""
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def get_tts_model_id() -> str:
+    """Return the configured OpenAI Realtime speech model ID with a current default."""
+    return os.getenv("OPENAI_TTS_MODEL", "").strip() or DEFAULT_OPENAI_TTS_MODEL
+
+
+def split_speech_text(text: str, limit: int = MAX_TTS_CHUNK_CHARS) -> List[str]:
+    """Split text into chunks of at most `limit` characters, preferring sentence ends."""
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    chunks: List[str] = []
+    current = ""
+    for sentence in re.split(r"(?<=[.!?])\s+", cleaned):
+        while len(sentence) > limit:
+            cut = sentence.rfind(" ", 0, limit)
+            cut = cut if cut > 0 else limit
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(sentence[:cut])
+            sentence = sentence[cut:].lstrip()
+        if current and len(current) + 1 + len(sentence) > limit:
+            chunks.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    if current:
+        chunks.append(current)
+    return chunks
+
+
+def pcm16_to_wav(pcm_bytes: bytes, sample_rate: int = REALTIME_SAMPLE_RATE) -> bytes:
+    """Wrap raw 16-bit mono PCM bytes from the Realtime API in a WAV container."""
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(sample_rate)
+        wav_file.writeframes(pcm_bytes)
+    return buffer.getvalue()
+
+
+async def synthesize_speech_realtime(
+    client: AsyncOpenAI,
+    text: str,
+    voice: str,
+    instructions: str = "",
+    model: Optional[str] = None,
+) -> bytes:
+    """Synthesize speech via the OpenAI Realtime API and return WAV audio bytes."""
+    chunks = split_speech_text(text)
+    if not chunks:
+        raise ValueError("There is no text to read aloud.")
+
+    tts_model = (model or "").strip() or get_tts_model_id()
+    selected_voice = voice if voice in REALTIME_VOICES else "coral"
+    combined_instructions = (
+        f"{READ_ALOUD_PROMPT}\n\n{instructions.strip()}"
+        if instructions and instructions.strip()
+        else READ_ALOUD_PROMPT
+    )
+
+    pcm_audio = bytearray()
+    async with client.realtime.connect(model=tts_model) as connection:
+        for chunk in chunks:
+            await connection.response.create(
+                response={
+                    "conversation": "none",
+                    "output_modalities": ["audio"],
+                    "audio": {
+                        "output": {
+                            "voice": selected_voice,
+                            "format": {"type": "audio/pcm", "rate": REALTIME_SAMPLE_RATE},
+                        }
+                    },
+                    "instructions": combined_instructions,
+                    "input": [
+                        {
+                            "type": "message",
+                            "role": "user",
+                            "content": [{"type": "input_text", "text": chunk}],
+                        }
+                    ],
+                }
+            )
+            chunk_audio = bytearray()
+            completed = False
+            async for event in connection:
+                if event.type == "response.output_audio.delta":
+                    chunk_audio.extend(base64.b64decode(event.delta))
+                elif event.type == "error":
+                    raise RuntimeError(f"Speech generation failed: {event.error.message}")
+                elif event.type == "response.done":
+                    if event.response.status != "completed":
+                        raise RuntimeError(
+                            f"Speech generation ended as {event.response.status}"
+                        )
+                    completed = True
+                    break
+            if not completed:
+                raise RuntimeError("Realtime connection closed before speech generation finished")
+            if not chunk_audio:
+                raise RuntimeError("Speech generation returned no audio")
+            pcm_audio.extend(chunk_audio)
+
+    return pcm16_to_wav(bytes(pcm_audio))
 
 def init_session_state():
     defaults = {
@@ -73,11 +211,16 @@ def sidebar_config():
         
         st.markdown("---")
         st.markdown("### 🎤 Voice Settings")
-        voices = ["alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse"]
+        voices = REALTIME_VOICES
+        current_voice = (
+            st.session_state.selected_voice
+            if st.session_state.selected_voice in voices
+            else "coral"
+        )
         st.session_state.selected_voice = st.selectbox(
             "Select Voice",
             options=voices,
-            index=voices.index(st.session_state.selected_voice),
+            index=voices.index(current_voice),
             help="Choose the voice for the audio response"
         )
         
@@ -221,7 +364,8 @@ def store_embeddings(client: QdrantClient, embedding_model: TextEmbedding, pages
 
 def setup_agents(openai_api_key: str):
     os.environ["OPENAI_API_KEY"] = openai_api_key
-    
+    model_id = get_openai_model_id()
+
     processor_agent = Agent(
         name="Documentation Processor",
         instructions="""You are a helpful documentation assistant. Your task is to:
@@ -231,7 +375,7 @@ def setup_agents(openai_api_key: str):
         4. Cite the source URLs when referencing specific content
         5. Keep responses natural and conversational
         6. Format your response in a way that's easy to speak out loud""",
-        model="gpt-4o"
+        model=model_id
     )
 
     tts_agent = Agent(
@@ -243,7 +387,7 @@ def setup_agents(openai_api_key: str):
         4. Keep the tone professional but friendly
         5. Use appropriate pauses for better comprehension
         6. Ensure the speech is clear and well-articulated""",
-        model="gpt-4o"
+        model=model_id
     )
     
     return processor_agent, tts_agent
@@ -289,20 +433,19 @@ async def process_query(
         tts_result = await Runner.run(tts_agent, processor_response)
         tts_response = tts_result.final_output
         
-        async_openai = AsyncOpenAI(api_key=openai_api_key)
-        audio_response = await async_openai.audio.speech.create(
-            model="gpt-4o-mini-tts",
-            voice=st.session_state.selected_voice,
-            input=processor_response,
-            instructions=tts_response,
-            response_format="mp3"
-        )
-        
+        async with AsyncOpenAI(api_key=openai_api_key) as async_openai:
+            audio_bytes = await synthesize_speech_realtime(
+                async_openai,
+                text=processor_response,
+                voice=st.session_state.selected_voice,
+                instructions=tts_response,
+            )
+
         temp_dir = tempfile.gettempdir()
-        audio_path = os.path.join(temp_dir, f"response_{uuid.uuid4()}.mp3")
-        
+        audio_path = os.path.join(temp_dir, f"response_{uuid.uuid4()}.wav")
+
         with open(audio_path, "wb") as f:
-            f.write(audio_response.content)
+            f.write(audio_bytes)
                 
         return {
             "status": "success",
@@ -370,15 +513,15 @@ def run_streamlit():
                     
                     if "audio_path" in result:
                         st.markdown(f"### 🔊 Audio Response (Voice: {st.session_state.selected_voice})")
-                        st.audio(result["audio_path"], format="audio/mp3", start_time=0)
+                        st.audio(result["audio_path"], format="audio/wav", start_time=0)
                         
                         with open(result["audio_path"], "rb") as audio_file:
                             audio_bytes = audio_file.read()
                             st.download_button(
                                 label="📥 Download Audio Response",
                                 data=audio_bytes,
-                                file_name=f"voice_response_{st.session_state.selected_voice}.mp3",
-                                mime="audio/mp3"
+                                file_name=f"voice_response_{st.session_state.selected_voice}.wav",
+                                mime="audio/wav"
                             )
                     
                     st.markdown("### Sources:")

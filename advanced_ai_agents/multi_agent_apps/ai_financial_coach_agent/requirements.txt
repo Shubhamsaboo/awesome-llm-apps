@@ -6,6 +6,6 @@ numpy>=2.0.2,<3
 python-dotenv>=1.0.0
 plotly>=5.15.0
 agno>=3.1.2
-openai
+openai>=1.106.0
 google-search-results
 Deprecated
