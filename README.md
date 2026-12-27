@@ -56,13 +56,13 @@ npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_
 
 Then ask it: *"why do I never finish my side projects?"*
 
-Or run the AI Data Analysis Agent. Enter your OpenAI API key in the app. API usage may cost money.
+Or run [ExcaliFlow Live](voice_ai_agents/excaliflow_live/) (Node.js 22+). Open `http://127.0.0.1:4188` to draw right away, or set `GEMINI_API_KEY` in `.env` for voice (API usage may cost money).
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd awesome-llm-apps/starter_ai_agents/ai_data_analysis_agent
-pip install -r requirements.txt
-streamlit run ai_data_analyst.py
+cd awesome-llm-apps/voice_ai_agents/excaliflow_live
+npm install
+npm start
 ```
 
 > 📬 New templates every week. [Get them in your inbox from Unwind AI](https://www.theunwindai.com).
