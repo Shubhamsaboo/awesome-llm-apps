@@ -142,6 +142,13 @@ class StreamingTests(unittest.TestCase):
             self.assertEqual(analytics["chunk_sizes"], [len(chunk) for chunk in CHUNKS])
             self.assertEqual(analytics["total_words"], len(TEXT.split()))
 
+        with self.subTest("custom_streaming_processing empty stream"):
+            with patch(f"{__name__}.CHUNKS", []):
+                analytics, output = self.run_example(module, "custom_streaming_processing")
+            self.assertEqual(analytics["chunk_sizes"], [])
+            self.assertEqual(analytics["total_words"], 0)
+            self.assertIn("Average chunk size: 0.0 chars", output)
+
     def test_tool_call_events(self):
         module = load("4_running_agents/4_4_streaming_events/agent.py")
         module.root_agent.tools = [function_tool(lambda: "pong", name_override="ping")]

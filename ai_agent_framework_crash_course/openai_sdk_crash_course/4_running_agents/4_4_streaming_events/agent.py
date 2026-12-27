@@ -112,6 +112,7 @@ async def custom_streaming_processing():
     
     start_time = time.time()
     last_update = start_time
+    last_word_count = 0
     current_content = ""
     
     result = Runner.run_streamed(
@@ -133,9 +134,11 @@ async def custom_streaming_processing():
             if len(analytics["chunk_sizes"]) % 5 == 0:
                 time_diff = current_time - last_update
                 if time_diff > 0:
-                    words_in_chunk = len(event.data.delta.split())
-                    wps = words_in_chunk / time_diff
+                    total_words = len(current_content.split())
+                    words_in_window = total_words - last_word_count
+                    wps = words_in_window / time_diff
                     analytics["words_per_second"].append(wps)
+                    last_word_count = total_words
                     last_update = current_time
             
             print(event.data.delta, end='', flush=True)
@@ -143,11 +146,16 @@ async def custom_streaming_processing():
     # Final analytics
     analytics["response_time"] = time.time() - start_time
     analytics["total_words"] = len(current_content.split())
+    avg_chunk_size = (
+        sum(analytics["chunk_sizes"]) / len(analytics["chunk_sizes"])
+        if analytics["chunk_sizes"]
+        else 0.0
+    )
     
     print(f"\n\nStreaming Analytics:")
     print(f"- Total response time: {analytics['response_time']:.2f} seconds")
     print(f"- Total words: {analytics['total_words']}")
-    print(f"- Average chunk size: {sum(analytics['chunk_sizes'])/len(analytics['chunk_sizes']):.1f} chars")
+    print(f"- Average chunk size: {avg_chunk_size:.1f} chars")
     
     if analytics["words_per_second"]:
         avg_wps = sum(analytics["words_per_second"]) / len(analytics["words_per_second"])
