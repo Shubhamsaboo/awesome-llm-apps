@@ -146,6 +146,28 @@ class RegistryLintTest(unittest.TestCase):
         self.assertIn("beta", out)
         self.assertIn("root README.md", out)
 
+    def test_check_rejects_non_object_registry_documents(self):
+        build_tree(self.root)
+        path = os.path.join(self.root, "agent_skills", "registry.json")
+        for document in ("null", "[]", "false"):
+            with self.subTest(document=document):
+                _write(path, document)
+                code, out = run_cli(["--check", "--root", self.root])
+                self.assertEqual(code, 1, out)
+                self.assertIn("registry.json must be a JSON object", out)
+
+    def test_check_reports_malformed_skill_names(self):
+        build_tree(self.root)
+        path = os.path.join(self.root, "agent_skills", "registry.json")
+        for name in (["one"], {"id": "one"}, 7, None, " "):
+            with self.subTest(name=name):
+                rows = [{"name": "ghost-skill"}, {"name": name}]
+                _write(path, json.dumps({"skills": rows}))
+                code, out = run_cli(["--check", "--root", self.root])
+                self.assertEqual(code, 1, out)
+                self.assertIn("skills[1].name", out)
+                self.assertIn("ghost-skill", out)
+
     def test_extra_registry_row_fails_check(self):
         build_tree(self.root)
         run_cli(["--write", "--root", self.root])

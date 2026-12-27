@@ -6,11 +6,11 @@ The app runs interactively in ADK Web or as a scheduled FastAPI service. Sample 
 
 ## Features
 
-- **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies.
+- **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies. For Python version constraints, Radar compares releases against a pin or the highest dotted lower bound, leaving the baseline unknown for upper bounds or exclusions alone.
 - **GitHub release scanning**: Uses the GitHub REST API with an optional token.
 - **Impact ranking**: Scores security, breaking, yanked, major-version, and deprecation signals.
 - **Withdrawal alerts**: Reports a withdrawal of the manifest's current version when the title or notes identify that release itself as withdrawn. References to an earlier yanked version stay filtered, and security and breaking-change guidance retain their existing precedence.
-- **Patch-noise filtering**: Drops routine patch and minor releases without an impact signal.
+- **Patch-noise filtering**: Drops routine patch and minor releases without an impact signal. Phrases such as "non-breaking changes" and "no breaking changes" do not trigger a breaking-change alert on their own.
 - **Text and HTML briefs**: Groups changes by dependency with version delta, reason, impact, and release link.
 - **Google ADK agent**: Exposes `root_agent` for interactive dependency questions.
 - **Scheduler hooks**: Accepts direct HTTP and Pub/Sub triggers.
