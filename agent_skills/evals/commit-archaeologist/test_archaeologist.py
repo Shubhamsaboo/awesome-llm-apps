@@ -173,6 +173,160 @@ def check_quoted_paths(root, label, old_path, new_path, companion):
     )
 
 
+def new_repo(root, label):
+    repo = os.path.join(root, label)
+    os.makedirs(repo)
+    git(repo, "init", "-q")
+    git(repo, "config", "user.name", "Ada Archaeologist")
+    git(repo, "config", "user.email", EMAIL)
+    return repo
+
+
+def check_line_range_after_rename(root):
+    repo = new_repo(root, "renamed-lines")
+    for day in (1, 2, 3):
+        commit(repo, "2026-01-0%dT10:00:00+0000" % day, "fix: set value %d" % day, {
+            "old.py": "value = %d\n" % day, "notes.md": "Value %d.\n" % day,
+        })
+    git(repo, "mv", "old.py", "new.py")
+    git(repo, "commit", "-m", "refactor: rename module")
+    result = run(repo, "--lines", "1-1", "--json", file_path="new.py")
+    report = json.loads(result.stdout) if result.returncode == 0 else {}
+    check("a line range knows the file's old name",
+          report.get("region", {}).get("historical_paths") == ["new.py", "old.py"],
+          result.stderr or str(report.get("region")))
+    check("a line range does not report the old name as a companion",
+          [(item["file"], item["count"]) for item in report.get("co_changed", [])]
+          == [("notes.md", 3)], str(report.get("co_changed")))
+
+
+def check_shallow_clone(root):
+    full = new_repo(root, "full")
+    commit(full, "2026-01-01T10:00:00+0000", "feat: add module", {"module.py": "a = 1\n"})
+    commit(full, "2026-01-02T10:00:00+0000", "docs: explain setup workaround #77", {"setup.md": "Setup.\n"})
+    commit(full, "2026-01-03T10:00:00+0000", "fix: module and setup", {
+        "module.py": "a = 1\nb = 2\n", "setup.md": "Setup, step two.\n",
+    })
+    shallow = os.path.join(root, "shallow")
+    git(root, "clone", "-q", "--depth", "2", "file://" + full.replace(os.sep, "/"), shallow)
+    result = run(shallow, "--json", file_path="module.py")
+    report = json.loads(result.stdout) if result.returncode == 0 else {}
+    human = run(shallow, file_path="module.py").stdout
+    check("shallow clone: the report says that older commits are missing",
+          report.get("region", {}).get("shallow") is True
+          and "shallow clone boundary" in human
+          and "Oldest visible commit" in human
+          and "Introduced by" not in human
+          and "git fetch --unshallow" in human,
+          result.stderr or human)
+    check("shallow clone: the last commit it has is no evidence",
+          report.get("co_changed") == []
+          and report.get("intent_signals") == []
+          and report.get("introduced_by", {}).get("intent_signals") == []
+          and report.get("timeline", [{}])[0].get("intent_signals") == [],
+          str((report.get("co_changed"), report.get("intent_signals"),
+               report.get("introduced_by", {}).get("intent_signals"))))
+    whole = json.loads(run(full, "--json", file_path="module.py").stdout)
+    check("full clone: the report is not marked as shallow", whole["region"].get("shallow") is False)
+
+    # Depth 1 (zero non-boundary commits) must not divide by zero.
+    depth1 = os.path.join(root, "shallow-depth1")
+    git(root, "clone", "-q", "--depth", "1", "file://" + full.replace(os.sep, "/"), depth1)
+    d1_res = run(depth1, "--json", file_path="module.py")
+    d1 = json.loads(d1_res.stdout) if d1_res.returncode == 0 else {}
+    check("depth-1 shallow clone guards zero eligible commits",
+          d1_res.returncode == 0
+          and d1.get("region", {}).get("shallow") is True
+          and d1.get("region", {}).get("co_change_threshold") == 2
+          and d1.get("co_changed") == []
+          and d1.get("introduced_by", {}).get("intent_signals") == [],
+          d1_res.stderr or str(d1))
+
+    # Boundary entry excluded from both co-change threshold and ratio:
+    # 1 boundary commit + 6 non-boundary commits = 7 timeline entries.
+    # Including the boundary would raise threshold to (7+2)//3 = 3 and deflate 2/7 = 0.286;
+    # excluding it keeps threshold at (6+2)//3 = 2 and ratio at 2/6 = 0.333.
+    full7 = new_repo(root, "full7")
+    commit(full7, "2026-01-01T10:00:00+0000", "feat: seed module", {"module.py": "v = 0\n"})
+    commit(full7, "2026-01-02T10:00:00+0000", "docs: boundary #88", {"boundary.md": "b\n"})
+    for day in range(3, 9):
+        files = {"module.py": "v = %d\n" % day}
+        if day in (3, 4):
+            files["helper.py"] = "h = %d\n" % day
+        if day == 8:
+            files["recent.py"] = "r = 1\n"
+        commit(full7, "2026-01-0%dT10:00:00+0000" % day, "fix: step %d" % day, files)
+    shallow7 = os.path.join(root, "shallow7")
+    git(root, "clone", "-q", "--depth", "7", "file://" + full7.replace(os.sep, "/"), shallow7)
+    s7 = json.loads(run(shallow7, "--json", file_path="module.py").stdout)
+    check("shallow boundary excluded from co-change threshold and ratio",
+          len(s7["timeline"]) == 7
+          and s7["region"]["co_change_threshold"] == 2
+          and s7["co_changed"] == [{
+              "file": "helper.py",
+              "count": 2,
+              "commit_ratio": round(2 / 6, 3),
+              "commits": [s7["timeline"][1]["hash"], s7["timeline"][2]["hash"]],
+          }]
+          and s7["introduced_by"]["intent_signals"] == []
+          and s7["timeline"][0]["intent_signals"] == [],
+          str((s7["region"], s7["co_changed"], s7["introduced_by"]["intent_signals"])))
+    recent = json.loads(run(shallow7, "--json", file_path="recent.py").stdout)
+    check("file created after shallow boundary is not marked shallow",
+          recent["region"]["shallow"] is False, str(recent["region"]))
+
+
+def check_one_author_under_two_names(root):
+    repo = new_repo(root, "mailmap")
+    git(repo, "config", "user.name", "ada-old")
+    git(repo, "config", "user.email", "old@example.com")
+    commit(repo, "2026-01-01T10:00:00+0000", "feat: add module", {"module.py": "a = 1\n"})
+    git(repo, "config", "user.name", "Ada Archaeologist")
+    git(repo, "config", "user.email", EMAIL)
+    commit(repo, "2026-01-02T10:00:00+0000", "fix: update module", {
+        "module.py": "a = 1\nb = 2\n",
+        ".mailmap": "Ada Archaeologist <%s> <old@example.com>\n" % EMAIL,
+    })
+    report = json.loads(run(repo, "--json", file_path="module.py").stdout)
+    check("an author with a .mailmap entry is listed once",
+          report["authors"] == [{"name": "Ada Archaeologist", "email": EMAIL,
+                                 "current_lines": 2, "timeline_commits": 2}],
+          str(report["authors"]))
+
+
+def check_signed_commit(root):
+    repo = new_repo(root, "signed")
+    commit(repo, "2026-01-01T10:00:00+0000", "style: use #3b82f6 for links, #41を修正", {
+        "module.py": "a = 1\n",
+    })
+    header, message = git(repo, "cat-file", "commit", "HEAD").split("\n\n", 1)
+    made_up = "gpgsig -----BEGIN SSH SIGNATURE-----\n made up\n -----END SSH SIGNATURE-----"
+    signed = subprocess.run(
+        ["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=repo,
+        input="%s\n%s\n\n%s\n" % (header, made_up, message), capture_output=True, text=True,
+    ).stdout.strip()
+    git(repo, "update-ref", "HEAD", signed)
+    git(repo, "config", "log.showSignature", "true")
+    result = run(repo, "--json", file_path="module.py")
+    report = json.loads(result.stdout) if result.returncode == 0 else {}
+    check("log.showSignature does not break the report",
+          [entry["hash"] for entry in report.get("timeline", [])] == [signed], result.stderr)
+    check("a color is rejected while non-ASCII issue suffix #41を修正 is kept",
+          [signal["evidence"] for signal in report.get("intent_signals", [])] == ["#41"],
+          str(report.get("intent_signals")))
+
+
+def check_path_through_link(root):
+    repo = new_repo(root, "linked")
+    commit(repo, "2026-01-01T10:00:00+0000", "feat: add module", {"src/module.py": "a = 1\n"})
+    link = os.path.join(root, "link")
+    os.symlink(repo, link)
+    result = run(link, "--json", file_path=os.path.join(link, "src", "module.py"))
+    check("an absolute path below a symbolic link is inside the repository",
+          result.returncode == 0
+          and json.loads(result.stdout)["region"]["file"] == "src/module.py", result.stderr)
+
+
 def check_literal_pathspecs(root):
     repo = os.path.join(root, "literal-pathspecs")
     os.makedirs(repo)
@@ -396,6 +550,14 @@ def main():
         check_merge_resolution(root)
         print("clean merge:")
         check_clean_merge(root)
+
+        print("renames, shallow clones, and git settings:")
+        check_line_range_after_rename(root)
+        check_shallow_clone(root)
+        check_one_author_under_two_names(root)
+        check_signed_commit(root)
+        if os.name != "nt":
+            check_path_through_link(root)
 
         print("quoted filenames:")
         check_literal_pathspecs(root)
