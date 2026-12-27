@@ -23,6 +23,8 @@ import os
 from urllib.parse import urlparse
 from langchain_anthropic import ChatAnthropic
 from tenacity import retry, stop_after_attempt, wait_exponential
+import json
+
 
 
 nest_asyncio.apply()
@@ -333,29 +335,40 @@ def grade_documents(state):
     filtered_docs = []
     search = "No"
     
+    decoder = json.JSONDecoder()
+
     for d in documents:
         try:
             response = chain.invoke({"question": question, "context": d.page_content})
-            import re
-            json_match = re.search(r'\{.*\}', response)
-            if json_match:
-                response = json_match.group()
-            
-            import json
-            score = json.loads(response)
-            
-            if score.get("score") == "yes":
+            score = None
+            for idx, ch in enumerate(response):
+                if ch != "{":
+                    continue
+                try:
+                    candidate, _ = decoder.raw_decode(response, idx)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(candidate, dict) and "score" in candidate:
+                    score = candidate
+                    break
+
+            if score is None:
+                raise ValueError("No JSON object with 'score' found in grader response")
+
+            verdict = str(score.get("score", "")).strip().lower()
+            if verdict == "yes":
                 print("~-grade: document relevant-~")
                 filtered_docs.append(d)
             else:
                 print("~-grade: document not relevant-~")
                 search = "Yes"
-                
+
         except Exception as e:
             print(f"Error grading document: {str(e)}")
             # On error, keep the document to be safe
             filtered_docs.append(d)
             continue
+
 
     return {"keys": {"documents": filtered_docs, "question": question, "run_web_search": search}}
 

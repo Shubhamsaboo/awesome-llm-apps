@@ -81,6 +81,15 @@ jobs:
             pythonpath: "."
             command: pytest tests -v
 
+          - name: ai-audio-tour-agent
+            working_dir: voice_ai_agents/ai_audio_tour_agent
+            python_version: "3.11"
+            installer: pip
+            cache_file: voice_ai_agents/ai_audio_tour_agent/requirements.txt
+            extra_deps: ""
+            pythonpath: "."
+            command: python -m unittest -v test_audio_tour_agent
+
           - name: earnings-call-analyst-agent
             working_dir: advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent
             python_version: "3.11"
@@ -377,6 +386,25 @@ jobs:
         env:
           PYTHONPATH: ${{ matrix.pythonpath }}
         run: ${{ matrix.command }}
+
+  agent-substrate-fleet:
+    name: Agent fleet offline checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python3 -B -m unittest discover -s tests
+      - run: python3 -B -m unittest discover -s live
+      - run: node --test tests/replay.test.mjs
 
   app-node-tests:
     name: node (${{ matrix.name }})

@@ -6,7 +6,7 @@ altair==5.5.0
     # via streamlit
 annotated-types==0.7.0
     # via pydantic
-anthropic==0.47.1
+anthropic==0.77.0
     # via -r cookbook/examples/apps/tic_tac_toe/requirements.in
 anyio==4.8.0
     # via
@@ -53,7 +53,7 @@ gitpython==3.1.44
     #   streamlit
 google-auth==2.38.0
     # via google-genai
-google-genai==1.3.0
+google-genai==1.52.0
     # via -r cookbook/examples/apps/tic_tac_toe/requirements.in
 groq==0.18.0
     # via -r cookbook/examples/apps/tic_tac_toe/requirements.in
@@ -103,7 +103,7 @@ numpy==2.2.3
     #   streamlit
 ollama==0.4.7
     # via -r cookbook/examples/apps/tic_tac_toe/requirements.in
-openai==1.64.0
+openai==1.106.0
     # via -r cookbook/examples/apps/tic_tac_toe/requirements.in
 packaging==24.2
     # via

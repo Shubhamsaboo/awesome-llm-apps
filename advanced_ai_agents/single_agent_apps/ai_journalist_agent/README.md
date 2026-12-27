@@ -1,6 +1,6 @@
 ## 🗞️ AI Journalist Agent 
 
-This Streamlit app is an AI-powered journalist agent that generates high-quality articles using OpenAI GPT-4o. It automates the process of researching, writing, and editing articles, allowing you to create compelling content on any topic with ease.
+This Streamlit app is an AI-powered journalist agent that generates high-quality articles using OpenAI GPT-6 Luna by default. It automates the process of researching, writing, and editing articles, allowing you to create compelling content on any topic with ease.
 
 ### Features
 - Searches the web for relevant information on a given topic
@@ -23,6 +23,7 @@ pip install -r requirements.txt
 3. Get your OpenAI API Key
 
 - Sign up for an [OpenAI account](https://platform.openai.com/) (or the LLM provider of your choice) and obtain your API key.
+- Optionally set `OPENAI_MODEL` to use another OpenAI model ID; the default is `gpt-6-luna`.
 
 4. Get your SerpAPI Key
 

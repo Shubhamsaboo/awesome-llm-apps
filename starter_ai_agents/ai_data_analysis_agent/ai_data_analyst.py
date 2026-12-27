@@ -1,10 +1,11 @@
 from code_blocks import match_code_blocks
+import os
 import tempfile
 import csv
 import streamlit as st
 import pandas as pd
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 from agno.tools.duckdb import DuckDbTools
 from agno.tools.pandas import PandasTools
 
@@ -92,8 +93,9 @@ if uploaded_file is not None and "openai_key" in st.session_state:
         )
         
         # Initialize the Agent with DuckDB and Pandas tools
+        openai_model = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6-luna"
         data_analyst_agent = Agent(
-            model=OpenAIChat(id="gpt-4o", api_key=st.session_state.openai_key),
+            model=OpenAIResponses(id=openai_model, api_key=st.session_state.openai_key),
             tools=[duckdb_tools, PandasTools()],
             system_message="You are an expert data analyst. Use the 'uploaded_data' table to answer user queries. Generate SQL queries using DuckDB tools to solve the user's query. Provide clear and concise answers with the results.",
             markdown=True,
