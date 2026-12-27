@@ -66,3 +66,7 @@ Open the URL shown by Next (usually `http://localhost:3000`).
 - [CopilotKit](https://docs.copilotkit.ai)
 - [Next.js](https://nextjs.org/docs)
 - [MCP Apps / UI](https://mcpui.dev/guide/introduction)
+
+### Private deployment
+
+Set BUILDER_ACCESS_TOKEN to a long random password on the web server. Sign in as builder over HTTPS or loopback. This is a single-operator tool. Anyone with access can run workspace commands and use your paid services. Only configure trusted HTTPS destinations in DEFAULT_MCP_SERVERS. The server also recognizes workspaces it provisioned or reconnected within the last hour. Use a single server process and refresh workspace info after restart. Restrict outbound traffic at deployment, including third-party SDK connections.

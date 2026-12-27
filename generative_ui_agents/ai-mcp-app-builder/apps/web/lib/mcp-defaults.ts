@@ -19,16 +19,19 @@ function parseDefaultMcpServers(): McpServerConfig[] {
   if (raw == null || raw === "") return BUILTIN_DEFAULTS;
   try {
     const parsed = JSON.parse(raw) as McpServerConfig[];
-    if (!Array.isArray(parsed)) return BUILTIN_DEFAULTS;
+    if (!Array.isArray(parsed)) return [];
     const filtered = parsed.filter(
       (s): s is McpServerConfig =>
         s != null &&
         typeof s.url === "string" &&
         (s.type === "http" || s.type === "sse"),
     );
-    return filtered.length > 0 ? filtered : BUILTIN_DEFAULTS;
+    return filtered.filter((s) => {
+      const url = new URL(s.url);
+      return url.protocol === "https:" && !url.username && !url.password;
+    });
   } catch {
-    return BUILTIN_DEFAULTS;
+    return [];
   }
 }
 
@@ -39,3 +42,39 @@ export function getDefaultMcpServers(): McpServerConfig[] {
   if (cached === null) cached = parseDefaultMcpServers();
   return cached;
 }
+
+// Only the provider can register a dynamic endpoint. Refresh workspace info
+// after a server restart to restore its registration.
+const registry = globalThis as typeof globalThis & { builderHosts?: Map<string, number> };
+const hosts = registry.builderHosts ??= new Map<string, number>();
+
+export function registerWorkspace(url: string) {
+  for (const [key, expiry] of hosts) if (expiry <= Date.now()) hosts.delete(key);
+  hosts.set(url, Date.now() + 3600000);
+}
+
+export function trustedServer(url: string): McpServerConfig | undefined {
+  if ((hosts.get(url) ?? 0) > Date.now()) return { url, type: "http" };
+  return getDefaultMcpServers().find((server) => server.url === url);
+}
+
+export function selectedServers(headers: Headers): McpServerConfig[] {
+  const raw = headers.get("x-mcp-servers");
+  if (raw === null) return getDefaultMcpServers();
+  try {
+    const items = JSON.parse(raw);
+    if (!Array.isArray(items) || items.length > 16) return [];
+    return items.flatMap((item) => {
+      const server = trustedServer(item?.url);
+      if (!server) return [];
+      const id = item?.serverId;
+      return [{ ...server, serverId: server.serverId ??
+        (typeof id === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(id) ? id : undefined) }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export const directFetch: typeof fetch = (input, init) =>
+  fetch(input, { ...init, redirect: "error" });
