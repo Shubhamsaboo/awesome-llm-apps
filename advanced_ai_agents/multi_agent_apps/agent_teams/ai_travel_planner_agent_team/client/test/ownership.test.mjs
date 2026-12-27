@@ -10,7 +10,7 @@ const tripPlan = {
   async create(q) { calls.push(q.data.userId); return {id:"trip"}; },
 };
 const tripPlanStatus = {async findUnique(){return null;}, async upsert(q){calls.push(q.update.status);}};
-const plan_tasks = {async aggregate(){return {_max:{id:null}};}};
+const plan_tasks = {async aggregate(){return {_max:{id:null}};}, async findFirst(){return null;}};
 globalThis.fakeDb = {tripPlan, tripPlanStatus, plan_tasks,
   async $transaction(run){return run({tripPlanStatus, plan_tasks, async $queryRaw(){return [];}});}};
 globalThis.session = () => user && {user:{id:user}};

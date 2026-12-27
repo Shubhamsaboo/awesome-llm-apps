@@ -15,16 +15,32 @@ const db = {
   /** What the backend does when it accepts a trigger: one task, status reset. */
   backendAccepts(tripPlanId = "trip") {
     const id = this.tasks.length + 1;
-    this.tasks.push({ id, trip_plan_id: tripPlanId });
+    this.tasks.push({ id, trip_plan_id: tripPlanId, status: "queued" });
     if (tripPlanId === "trip") this.status = { tripPlanId, status: "processing", currentStep: "Queued for planning", error: null, completedAt: null };
     return id;
   },
-  plan_tasks: { async aggregate(q) {
-    db.log.push(`newest attempt${db.inTransaction ? " (locked)" : ""}`);
-    const ids = db.tasks.filter((t) => t.trip_plan_id === q.where.trip_plan_id).map((t) => t.id);
-    assert.deepEqual(q._max, { id: true });
-    return { _max: { id: ids.length ? Math.max(...ids) : null } };
-  } },
+  /** The backend records how an attempt ended; a failed one also fails the trip. */
+  backendFinishes(id, taskStatus = "error") {
+    this.tasks.find((t) => t.id === id).status = taskStatus;
+    if (taskStatus === "error") this.status = { ...this.status, status: "failed", error: "insufficient credits" };
+  },
+  plan_tasks: {
+    async aggregate(q) {
+      db.log.push(`newest attempt${db.inTransaction ? " (locked)" : ""}`);
+      const ids = db.tasks.filter((t) => t.trip_plan_id === q.where.trip_plan_id).map((t) => t.id);
+      assert.deepEqual(q._max, { id: true });
+      return { _max: { id: ids.length ? Math.max(...ids) : null } };
+    },
+    async findFirst(q) {
+      assert.ok(db.inTransaction, "the newest attempt must be read under the locks");
+      db.log.push("newest attempt (locked)");
+      assert.deepEqual(q.orderBy, { id: "desc" });
+      assert.deepEqual(q.select, { id: true, status: true });
+      const mine = db.tasks.filter((t) => t.trip_plan_id === q.where.trip_plan_id);
+      const newest = mine.sort((a, b) => b.id - a.id)[0];
+      return newest ? { id: newest.id, status: newest.status } : null;
+    },
+  },
   tripPlanStatus: {
     async findUnique(q) { db.log.push("read status"); return q.where.tripPlanId === "trip" ? db.status : null; },
     async upsert(q) {
@@ -100,7 +116,7 @@ test("a failure is recorded only after both locks and the attempt check", async 
 
 test("a newer accepted attempt keeps its status", async () => {
   const seen = db.backendAccepts();
-  db.status = { ...db.status, status: "failed", error: "insufficient credits" };
+  db.backendFinishes(seen);
   db.backendAccepts();
   assert.equal(await recordStartFailure(db, "trip", seen), false);
   assert.deepEqual(db.log, LOCKS);
@@ -123,26 +139,78 @@ test("attempts for other trips do not count", async () => {
 
 test("a completed plan is never marked failed", async () => {
   const seen = db.backendAccepts();
+  db.backendFinishes(seen, "success");
   db.status = { ...db.status, status: "completed" };
   assert.equal(await recordStartFailure(db, "trip", seen), false);
   assert.equal(db.status.status, "completed");
   assert.deepEqual(writes(), []);
 });
 
-test("a stuck or failed attempt that was not replaced is marked failed", async () => {
-  for (const status of ["pending", "processing", "failed"]) {
-    db.reset();
-    const seen = db.backendAccepts();
-    db.status = { ...db.status, status, error: "old error" };
-    assert.equal(await recordStartFailure(db, "trip", seen), true);
-    assert.deepEqual([db.status.status, db.status.currentStep], ["failed", "Could not start planning"]);
-    assert.notEqual(db.status.error, "old error");
+test("a finished attempt that was not replaced is marked failed", async () => {
+  for (const taskStatus of ["error", "success"]) {
+    for (const status of ["pending", "processing", "failed"]) {
+      db.reset();
+      const seen = db.backendAccepts();
+      db.backendFinishes(seen, taskStatus);
+      db.status = { ...db.status, status, error: "old error" };
+      assert.equal(await recordStartFailure(db, "trip", seen), true, `${taskStatus}/${status}`);
+      assert.deepEqual([db.status.status, db.status.currentStep], ["failed", "Could not start planning"]);
+      assert.notEqual(db.status.error, "old error");
+    }
   }
 });
 
-test("retry does not touch the status when the backend accepts it", async (t) => {
+test("an attempt that is still queued or running keeps its status", async () => {
+  for (const taskStatus of ["queued", "in_progress"]) {
+    db.reset();
+    const seen = db.backendAccepts();
+    db.tasks[0].status = taskStatus;
+    db.status = { ...db.status, currentStep: "Researching the destination" };
+    const before = structuredClone(db.status);
+    assert.equal(await recordStartFailure(db, "trip", seen), false, taskStatus);
+    assert.deepEqual(db.log, LOCKS);
+    assert.deepEqual(db.status, before);
+  }
+});
+
+test("only the trip's own newest attempt decides whether one is active", async () => {
+  const first = db.backendAccepts();
+  db.backendFinishes(first);
+  const seen = db.backendAccepts();
+  db.backendFinishes(seen);
+  db.tasks[0].status = "in_progress";   // an older row that was never closed
+  db.backendAccepts("other-trip");      // another trip is generating
+  assert.equal(await recordStartFailure(db, "trip", seen), true);
+  assert.equal(db.status.currentStep, "Could not start planning");
+});
+
+test("a retry from a second tab that is rejected leaves the running plan alone", async (t) => {
+  // Tab A's attempt is running; tab B retries the same trip.
   db.backendAccepts();
-  db.status = { ...db.status, status: "failed", error: "insufficient credits" };
+  db.tasks[0].status = "in_progress";
+  db.status = { ...db.status, currentStep: "Researching the destination" };
+  for (const failure of [async () => new Response("", { status: 503 }), async () => { throw new TypeError("fetch failed"); }]) {
+    db.log.length = 0;
+    const send = t.mock.method(globalThis, "fetch", failure);
+    assert.equal((await routes.retry()).status, 500);
+    assert.deepEqual(writes(), []);
+    assert.deepEqual([db.status.status, db.status.currentStep, db.status.error],
+      ["processing", "Researching the destination", null]);
+    send.mock.restore();
+  }
+});
+
+test("a rejected retry of a failed plan records the failed start", async (t) => {
+  const seen = db.backendAccepts();
+  db.backendFinishes(seen);
+  t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
+  assert.equal((await routes.retry()).status, 500);
+  assert.deepEqual([db.status.status, db.status.currentStep], ["failed", "Could not start planning"]);
+  assert.match(db.status.error, /did not accept/);
+});
+
+test("retry does not touch the status when the backend accepts it", async (t) => {
+  db.backendFinishes(db.backendAccepts());
   t.mock.method(globalThis, "fetch", async () => { db.backendAccepts(); return Response.json({ success: true }); });
   assert.equal((await routes.retry()).status, 200);
   assert.deepEqual(db.log, ["newest attempt"]);
@@ -176,11 +244,10 @@ test("a request that times out after the backend accepted it leaves the attempt 
 });
 
 test("an earlier retry that fails after a newer retry completed cannot fail the trip", async (t) => {
-  db.backendAccepts();
-  db.status = { ...db.status, status: "failed", error: "insufficient credits" };
+  db.backendFinishes(db.backendAccepts());
   t.mock.method(globalThis, "fetch", async () => {
     // While this request is still waiting, a second retry is accepted and finishes.
-    db.backendAccepts();
+    db.backendFinishes(db.backendAccepts(), "success");
     db.status = { ...db.status, status: "completed", currentStep: "Plan generated and saved" };
     throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
   });
@@ -190,7 +257,7 @@ test("an earlier retry that fails after a newer retry completed cannot fail the 
 });
 
 test("retrying a completed plan with the backend down keeps the plan", async (t) => {
-  db.backendAccepts();
+  db.backendFinishes(db.backendAccepts(), "success");
   db.status = { ...db.status, status: "completed" };
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("fetch failed"); });
   assert.equal((await routes.retry()).status, 500);

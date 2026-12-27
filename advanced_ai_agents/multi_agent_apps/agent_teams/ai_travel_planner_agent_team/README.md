@@ -99,8 +99,10 @@ so a stale run (another worker, or a job that ignored cancellation) cannot
 overwrite a newer itinerary or mark a successful retry as failed. The client
 never sets a trip to processing itself. When the backend does not accept a
 submit or retry, the client takes the same lock and records the failed start
-only if no newer attempt was accepted meanwhile and the trip has no completed
-plan (`client/test/plan-attempts.test.mjs`).
+only if no newer attempt was accepted meanwhile, the newest attempt is not still
+queued or running, and the trip has no completed plan
+(`client/test/plan-attempts.test.mjs`). A retry from a second tab that is
+rejected therefore leaves the plan the first tab is generating alone.
 
 The tests use SQLite, which has no row locks; their engine starts every
 transaction with `BEGIN IMMEDIATE` so concurrent writers queue as they do behind
