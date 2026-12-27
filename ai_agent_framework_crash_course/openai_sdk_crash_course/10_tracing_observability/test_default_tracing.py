@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from agents import ModelResponse, Usage, set_trace_processors
+from agents import ModelResponse, Usage, set_trace_processors, set_tracing_disabled
 from agents.models.interface import Model
 from agents.models.openai_provider import OpenAIProvider
 from agents.tracing import TracingProcessor
@@ -63,6 +63,7 @@ class RecordingProcessor(TracingProcessor):
 class DefaultTracingTests(unittest.TestCase):
     def setUp(self):
         self.processor = RecordingProcessor()
+        set_tracing_disabled(False)  # even if OPENAI_AGENTS_DISABLE_TRACING is set
         set_trace_processors([self.processor])
         self.addCleanup(set_trace_processors, [])
         for patcher in (
