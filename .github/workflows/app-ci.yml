@@ -81,7 +81,7 @@ jobs:
             cache_file: rag_tutorials/rag_database_routing/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: python -m unittest test_retrieval_consistency test_session_isolation
+            command: python -m unittest test_retrieval_consistency test_session_isolation test_web_search_fallback
 
           - name: rag-tutorials-multimodal-agentic-rag-backend
             working_dir: rag_tutorials/multimodal_agentic_rag/backend
@@ -278,7 +278,7 @@ jobs:
             cache_file: advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team/requirements.txt
             extra_deps: pytest
             pythonpath: "."
-            command: pytest -v test_openai_model.py
+            command: pytest -v test_openai_model.py test_credential_changes.py
 
           - name: ai-pr-review-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team
@@ -433,6 +433,25 @@ jobs:
       - run: python3 -B -m unittest discover -s tests
       - run: python3 -B -m unittest discover -s live
       - run: node --test tests/replay.test.mjs
+
+  travel-planner-client:
+    name: node (travel planner client lint and types)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # The two checks `next build` runs before bundling, without its font downloads.
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm prisma generate
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
 
   app-node-tests:
     name: node (${{ matrix.name }})

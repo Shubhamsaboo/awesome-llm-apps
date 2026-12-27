@@ -27,6 +27,14 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
    pnpm prisma db push
    ```
 
+## Checks
+
+```bash
+node --test test/*.mjs      # route and auth regressions, no install needed (Node 24+)
+pnpm lint && pnpm exec tsc --noEmit
+pnpm build
+```
+
 ## Getting Started
 
 First, run the development server:
