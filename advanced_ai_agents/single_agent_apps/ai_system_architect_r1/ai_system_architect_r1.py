@@ -3,7 +3,6 @@ import os
 import time
 import streamlit as st
 from openai import OpenAI
-import anthropic
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from enum import Enum
@@ -12,9 +11,22 @@ from agno.agent import Agent
 from agno.run.agent import RunOutput
 from agno.models.anthropic import Claude
 
-# Model Constants
-DEEPSEEK_MODEL: str = "deepseek-reasoner"
-CLAUDE_MODEL: str = "claude-sonnet-5-5"
+load_dotenv()
+
+# Default Model Constants (override via environment variables)
+DEFAULT_DEEPSEEK_MODEL: str = "deepseek-v4-pro"
+DEFAULT_CLAUDE_MODEL: str = "claude-sonnet-5-6"
+
+
+def get_deepseek_model() -> str:
+    return (os.getenv("DEEPSEEK_MODEL") or "").strip() or DEFAULT_DEEPSEEK_MODEL
+
+
+def get_claude_model() -> str:
+    return (
+        (os.getenv("CLAUDE_MODEL") or os.getenv("ANTHROPIC_MODEL") or "").strip()
+        or DEFAULT_CLAUDE_MODEL
+    )
 
 class ArchitecturePattern(str, Enum):
     """Architectural patterns for system design."""
@@ -70,15 +82,16 @@ class TechnicalAnalysis(BaseModel):
 
 class ModelChain:
     def __init__(self, deepseek_api_key: str, anthropic_api_key: str) -> None:
+        self.deepseek_model: str = get_deepseek_model()
+        self.claude_model_id: str = get_claude_model()
         self.client = OpenAI(
             api_key=deepseek_api_key,
-            base_url="https://api.deepseek.com" 
+            base_url="https://api.deepseek.com"
         )
-        self.claude_client = anthropic.Anthropic(api_key=anthropic_api_key)
-        
+
         # Create Claude model with system prompt
         claude_model = Claude(
-            id=CLAUDE_MODEL,
+            id=self.claude_model_id,
             api_key=anthropic_api_key,
             system_prompt="""Given the user's query and the DeepSeek reasoning:
             1. Provide a detailed analysis of the architecture decisions
@@ -87,16 +100,16 @@ class ModelChain:
             4. Format the output in clean markdown with proper sections
             5. Include diagrams descriptions in mermaid.js format"""
         )
-        
+
         # Initialize agent with configured model
         self.agent = Agent(
             model=claude_model,
             markdown=True
         )
-        
+
         self.deepseek_messages: List[Dict[str, str]] = []
         self.claude_messages: List[Dict[str, Any]] = []
-        self.current_model: str = CLAUDE_MODEL
+        self.current_model: str = self.claude_model_id
     def get_deepseek_reasoning(self, user_input: str) -> tuple[str, str]:    
         start_time = time.time()
 
@@ -185,25 +198,27 @@ class ModelChain:
 
         try:
             deepseek_response = self.client.chat.completions.create(
-                model="deepseek-reasoner",
+                model=self.deepseek_model,
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_input}
                 ],
+                extra_body={"thinking": {"type": "enabled"}},
                 max_tokens=3000,
-                stream=False   
+                stream=False
             )
 
             if not deepseek_response.choices or deepseek_response.choices[0].message is None:
                 raise ValueError("DeepSeek returned an empty or filtered response")
-            reasoning_content = deepseek_response.choices[0].message.reasoning_content
-            normal_content = deepseek_response.choices[0].message.content
-            
+            message = deepseek_response.choices[0].message
+            reasoning_content = getattr(message, "reasoning_content", None) or ""
+            normal_content = message.content or ""
+
             # Display the reasoning separately
-            with st.expander("DeepSeek Reasoning", expanded=True):
-                st.markdown(reasoning_content)
-            
-                
+            if reasoning_content:
+                with st.expander("DeepSeek Reasoning", expanded=True):
+                    st.markdown(reasoning_content)
+
             with st.expander("💭 Technical Analysis", expanded=True):
                 st.markdown(normal_content)
                 elapsed_time = time.time() - start_time
@@ -215,7 +230,7 @@ class ModelChain:
 
         except Exception as e:
             st.error(f"Error in DeepSeek analysis: {str(e)}")
-            return "Error occurred while analyzing", ""
+            return "", ""
         
     def get_claude_response(self, user_input: str, deepseek_output: tuple[str, str]) -> str:
         try:
@@ -274,9 +289,17 @@ def main() -> None:
     # Sidebar for API keys
     with st.sidebar:
         st.header("⚙️ Configuration")
-        deepseek_api_key = st.text_input("DeepSeek API Key", type="password")
-        anthropic_api_key = st.text_input("Anthropic API Key", type="password")
-        
+        deepseek_api_key = st.text_input(
+            "DeepSeek API Key",
+            value=os.getenv("DEEPSEEK_API_KEY", ""),
+            type="password",
+        ).strip()
+        anthropic_api_key = st.text_input(
+            "Anthropic API Key",
+            value=os.getenv("ANTHROPIC_API_KEY", ""),
+            type="password",
+        ).strip()
+
         if st.button("🗑️ Clear Chat History"):
             st.session_state.messages = []
             st.rerun()
@@ -308,8 +331,10 @@ def main() -> None:
         with st.chat_message("assistant"):
             with st.spinner("🤔 Thinking..."):
                 deepseek_output = chain.get_deepseek_reasoning(prompt)
-            
-            
+
+            if not any(deepseek_output):
+                return
+
             with st.spinner("✍️ Responding..."):
                 response = chain.get_claude_response(prompt, deepseek_output)
                 st.session_state.messages.append({"role": "assistant", "content": response})

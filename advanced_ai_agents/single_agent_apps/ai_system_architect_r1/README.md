@@ -1,12 +1,12 @@
 # 🤖 AI System Architect Advisor with R1
 
-An Agno agentic system that provides expert software architecture analysis and recommendations using a dual-model approach combining DeepSeek R1's Reasoning and Claude. The system provides detailed technical analysis, implementation roadmaps, and architectural decisions for complex software systems.
+An Agno agentic system that provides expert software architecture analysis and recommendations using a dual-model approach combining DeepSeek Thinking Mode (`deepseek-v4-pro`, configurable via `DEEPSEEK_MODEL`) and Claude (`claude-sonnet-5-6`, configurable via `CLAUDE_MODEL`). The system provides detailed technical analysis, implementation roadmaps, and architectural decisions for complex software systems.
 
 ## Features
 
 - **Dual AI Model Architecture**
-  - **DeepSeek Reasoner**: Provides initial technical analysis and structured reasoning about architecture patterns, tools, and implementation strategies
-  - **Claude Sonnet 5.5**: Generates detailed explanations, implementation roadmaps, and technical specifications based on DeepSeek's analysis
+  - **DeepSeek (`deepseek-v4-pro` with Thinking Mode)**: Provides initial technical analysis and structured reasoning about architecture patterns, tools, and implementation strategies (override via `DEEPSEEK_MODEL`, e.g., `deepseek-flash`)
+  - **Claude Sonnet 5.6 (`claude-sonnet-5-6`)**: Generates detailed explanations, implementation roadmaps, and technical specifications based on DeepSeek's analysis (override via `CLAUDE_MODEL`)
 
 - **Comprehensive Analysis Components**
   - Architecture Pattern Selection
@@ -40,6 +40,7 @@ An Agno agentic system that provides expert software architecture analysis and r
 2. **Configure API Keys**
    - Get DeepSeek API key from DeepSeek platform
    - Get Anthropic API key from [Anthropic Platform](https://www.anthropic.com)
+   - Optionally copy `.env.example` to `.env` to pre-fill keys or override `DEEPSEEK_MODEL` / `CLAUDE_MODEL`
 
 3. **Run the Application**
    ```bash

@@ -1,6 +1,6 @@
 # 👨🏻‍💼 AI Sales Intelligence Agent Team 
 
-A multi-agent AI pipeline that generates competitive sales battle cards in real-time, built with [Google ADK](https://google.github.io/adk-docs/) and Gemini 3.
+A multi-agent AI pipeline that generates competitive sales battle cards in real-time, built with [Google ADK](https://google.github.io/adk-docs/) and Gemini (`gemini-3.8-flash`, `gemini-3.1-pro-preview`, and `gemini-3-pro-image`, configurable via `GEMINI_FLASH_MODEL`, `GEMINI_PRO_MODEL`, and `GEMINI_IMAGE_MODEL`; see `.env.example`).
 
 **Give it a competitor + your product** → Get a complete battle card with positioning strategies, objection handling scripts, and visual comparisons.
 
@@ -106,7 +106,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `google_search` |
 | Output Key | `competitor_profile` |
 
@@ -125,7 +125,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `google_search` |
 | Output Key | `feature_analysis` |
 
@@ -144,7 +144,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | `google_search` |
 | Output Key | `positioning_intel` |
 
@@ -163,7 +163,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (synthesis) |
 | Output Key | `swot_analysis` |
 
@@ -181,7 +181,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (synthesis) |
 | Output Key | `objection_scripts` |
 
@@ -199,7 +199,7 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `generate_battle_card_html` |
 | Output Key | `battle_card_result` |
 
@@ -221,8 +221,8 @@ Artifacts: battle_card.html, comparison_chart.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
-| Tools | `generate_comparison_chart` (uses `gemini-2.0-flash-exp`) |
+| Model | `gemini-3.8-flash` |
+| Tools | `generate_comparison_chart` (uses `gemini-3-pro-image`) |
 | Output Key | `chart_result` |
 
 **Infographic Features:**
@@ -297,14 +297,14 @@ The generated HTML battle card includes:
 
 | Agent | Model | Why |
 |-------|-------|-----|
-| CompetitorResearch | `gemini-3-flash-preview` | Fast web search |
-| ProductFeature | `gemini-3-flash-preview` | Fast web search |
-| PositioningAnalyzer | `gemini-3-pro-preview` | Strategic analysis |
-| SWOT | `gemini-3-pro-preview` | Deep synthesis |
-| ObjectionHandler | `gemini-3-pro-preview` | Script quality |
-| BattleCardGenerator | `gemini-3-flash-preview` | HTML generation |
-| ComparisonChart Agent | `gemini-3-flash-preview` | Orchestration |
-| Comparison Tool | `gemini-3-pro-image-preview` | Image generation |
+| CompetitorResearch | `gemini-3.8-flash` | Fast web search |
+| ProductFeature | `gemini-3.8-flash` | Fast web search |
+| PositioningAnalyzer | `gemini-3.1-pro-preview` | Strategic analysis |
+| SWOT | `gemini-3.1-pro-preview` | Deep synthesis |
+| ObjectionHandler | `gemini-3.1-pro-preview` | Script quality |
+| BattleCardGenerator | `gemini-3.8-flash` | HTML generation |
+| ComparisonChart Agent | `gemini-3.8-flash` | Orchestration |
+| Comparison Tool | `gemini-3-pro-image` | Image generation |
 
 ---
 

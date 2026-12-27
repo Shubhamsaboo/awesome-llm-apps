@@ -11,6 +11,17 @@ load_dotenv()
 # Configure logging
 logger = logging.getLogger(__name__)
 
+DEFAULT_GEMINI_PRO_MODEL = "gemini-3.1-pro-preview"
+DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3-pro-image"
+
+
+def get_gemini_pro_model() -> str:
+    return (os.getenv("GEMINI_PRO_MODEL") or "").strip() or DEFAULT_GEMINI_PRO_MODEL
+
+
+def get_gemini_image_model() -> str:
+    return (os.getenv("GEMINI_IMAGE_MODEL") or "").strip() or DEFAULT_GEMINI_IMAGE_MODEL
+
 # ============================================================================
 # Helper Functions for Asset Version Management
 # ============================================================================
@@ -213,13 +224,13 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
         
         # Get enhanced prompt
         rewritten_prompt_response = await client.aio.models.generate_content(
-            model="gemini-3-pro-preview", 
+            model=get_gemini_pro_model(),
             contents=base_rewrite_prompt
         )
         rewritten_prompt = rewritten_prompt_response.text
         logger.info(f"Enhanced prompt: {rewritten_prompt}")
 
-        model = "gemini-3-pro-image-preview"
+        model = get_gemini_image_model()
         
         # Build content parts
         content_parts = [types.Part.from_text(text=rewritten_prompt)]
@@ -399,7 +410,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
                 if reference_image_part:
                     logger.info(f"Using reference image for editing: {ref_filename}")
 
-        model = "gemini-3-pro-image-preview"
+        model = get_gemini_image_model()
 
         # Build content parts
         content_parts = [loaded_image_part, types.Part.from_text(text=inputs.prompt)]
