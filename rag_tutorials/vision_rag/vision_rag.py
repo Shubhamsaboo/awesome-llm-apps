@@ -41,6 +41,8 @@ if 'doc_embeddings' not in st.session_state:
     st.session_state.doc_embeddings = None
 if 'processed_pdf_ids' not in st.session_state:
     st.session_state.processed_pdf_ids = set()
+if 'pending_pdf_pages' not in st.session_state:
+    st.session_state.pending_pdf_pages = {}
 
 if cohere_api_key and google_api_key:
     try:
@@ -127,96 +129,58 @@ def pil_to_base64(pil_image: PIL.Image.Image) -> str:
 
 # Compute embedding for an image
 @st.cache_data(ttl=3600, show_spinner=False)
-def compute_image_embedding(base64_img: str, _cohere_client) -> np.ndarray | None:
-    """Computes an embedding for an image using Cohere's Embed-4 model."""
-    try:
-        api_response = _cohere_client.embed(
-            model="embed-v4.0",
-            input_type="search_document",
-            embedding_types=["float"],
-            images=[base64_img],
-        )
-        
-        if api_response.embeddings and api_response.embeddings.float_:
-            return np.asarray(api_response.embeddings.float_[0])
-        else:
-            st.warning("Could not get embedding. API response might be empty.")
-            return None
-    except Exception as e:
-        st.error(f"Error computing embedding: {e}")
-        return None
+def compute_image_embedding(base64_img: str, _cohere_client) -> np.ndarray:
+    """Cache successful embeddings only. Let callers handle failures outside the cache."""
+    api_response = _cohere_client.embed(
+        model="embed-v4.0",
+        input_type="search_document",
+        embedding_types=["float"],
+        images=[base64_img],
+    )
+    vectors = api_response.embeddings and api_response.embeddings.float_
+    if not vectors or not vectors[0]:
+        raise ValueError("Cohere returned an empty image embedding.")
+    return np.asarray(vectors[0])
 
-# Process a PDF file: extract pages as images and embed them
-# Note: Caching PDF processing might be complex due to potential large file sizes and streams
-# We will process it directly for now, but show progress.
-def process_pdf_file(pdf_file, cohere_client, base_output_folder="pdf_pages") -> tuple[list[str], list[np.ndarray] | None]:
-    """Extracts pages from a PDF as images, embeds them, and saves them.
 
-    Args:
-        pdf_file: UploadedFile object from Streamlit.
-        cohere_client: Initialized Cohere client.
-        base_output_folder: Directory to save page images.
-
-    Returns:
-        A tuple containing: 
-          - list of paths to the saved page images.
-          - list of numpy array embeddings for each page, or None if embedding fails.
-    """
-    page_image_paths = []
-    page_embeddings = []
+def process_pdf_file(
+    pdf_file, cohere_client, base_output_folder="pdf_pages", *, page_indices=None
+) -> tuple[list[tuple[str, np.ndarray]], list[int]]:
+    """Return (path, embedding) pairs and the page indices to retry on the next rerun."""
+    pages = []
+    failed = []
     pdf_filename = pdf_file.name
     output_folder = os.path.join(base_output_folder, os.path.splitext(pdf_filename)[0])
     os.makedirs(output_folder, exist_ok=True)
 
-    try:
-        # Open PDF from stream
-        doc = fitz.open(stream=pdf_file.getvalue(), filetype="pdf")
-        st.write(f"Processing PDF: {pdf_filename} ({len(doc)} pages)")
+    with fitz.open(stream=pdf_file.getvalue(), filetype="pdf") as doc:
+        if page_indices is None:
+            page_indices = range(len(doc))
+        st.write(f"Processing PDF: {pdf_filename} ({len(page_indices)} pages)")
         pdf_progress = st.progress(0.0)
 
-        for i, page in enumerate(doc.pages()):
-            page_num = i + 1
+        for i, index in enumerate(page_indices):
+            page_num = index + 1
             page_img_path = os.path.join(output_folder, f"page_{page_num}.png")
-            page_image_paths.append(page_img_path)
-
-            # Render page to pixmap (image)
-            pix = page.get_pixmap(dpi=150) # Adjust DPI as needed for quality/performance
+            pix = doc[index].get_pixmap(dpi=150)
             pil_image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            
-            # Save the page image temporarily
             pil_image.save(page_img_path, "PNG")
-            
-            # Convert PIL image to base64
-            base64_img = pil_to_base64(pil_image)
-            
-            # Compute embedding for the page image
-            emb = compute_image_embedding(base64_img, _cohere_client=cohere_client)
-            if emb is not None:
-                page_embeddings.append(emb)
+
+            try:
+                emb = compute_image_embedding(pil_to_base64(pil_image), _cohere_client=cohere_client)
+            except Exception as e:
+                failed.append(index)
+                st.error(
+                    f"Could not embed page {page_num} of {pdf_filename} ({type(e).__name__}). "
+                    "This page will be retried on the next rerun."
+                )
             else:
-                st.warning(f"Could not embed page {page_num} from {pdf_filename}. Skipping.")
-                # Add a placeholder to keep lists aligned, will be filtered later
-                page_embeddings.append(None)
+                pages.append((page_img_path, emb))
+            pdf_progress.progress((i + 1) / len(page_indices))
 
-            # Update progress
-            pdf_progress.progress((i + 1) / len(doc))
+        pdf_progress.empty()
+    return pages, failed
 
-        doc.close()
-        pdf_progress.empty() # Remove progress bar after completion
-        
-        # Filter out pages where embedding failed
-        valid_paths = [path for i, path in enumerate(page_image_paths) if page_embeddings[i] is not None]
-        valid_embeddings = [emb for emb in page_embeddings if emb is not None]
-        
-        if not valid_embeddings:
-             st.error(f"Failed to generate any embeddings for {pdf_filename}.")
-             return [], None
-
-        return valid_paths, valid_embeddings
-
-    except Exception as e:
-        st.error(f"Error processing PDF {pdf_filename}: {e}")
-        return [], None
 
 # Download and embed sample images
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -424,8 +388,10 @@ if uploaded_files and co:
     upload_folder = "uploaded_img"
     os.makedirs(upload_folder, exist_ok=True)
     
-    newly_uploaded_paths = []
-    newly_uploaded_embeddings = []
+    image_paths = st.session_state.image_paths
+    current_paths = set(image_paths)
+    pdf_updates = {}
+    new_images = {}
 
     for i, uploaded_file in enumerate(uploaded_files):
         img_path = os.path.join(upload_folder, uploaded_file.name)
@@ -435,23 +401,19 @@ if uploaded_files and co:
         already_processed = (
             uploaded_file.file_id in st.session_state.processed_pdf_ids
             if file_type == "application/pdf"
-            else img_path in st.session_state.image_paths
+            else img_path in current_paths or img_path in new_images
         )
         if not already_processed:
             try:
                 # Check file type
                 if file_type == "application/pdf":
-                    # Process PDF - returns list of paths and list of embeddings
-                    pdf_page_paths, pdf_page_embeddings = process_pdf_file(uploaded_file, cohere_client=co)
-                    if pdf_page_paths and pdf_page_embeddings:
-                         # Add only paths/embeddings not already in session state
-                         current_paths_set = set(st.session_state.image_paths)
-                         unique_new_paths = [p for p in pdf_page_paths if p not in current_paths_set]
-                         if unique_new_paths:
-                             indices_to_add = [i for i, p in enumerate(pdf_page_paths) if p in unique_new_paths]
-                             newly_uploaded_paths.extend(unique_new_paths)
-                             newly_uploaded_embeddings.extend([pdf_page_embeddings[idx] for idx in indices_to_add])
-                         st.session_state.processed_pdf_ids.add(uploaded_file.file_id)
+                    file_id = uploaded_file.file_id
+                    pending = st.session_state.pending_pdf_pages.get(file_id)
+                    pages, failed = process_pdf_file(uploaded_file, co, page_indices=pending)
+                    for path, embedding in pages:
+                        if path not in current_paths:
+                            new_images[path] = embedding
+                    pdf_updates[file_id] = failed
                 elif file_type in ["image/png", "image/jpeg"]:
                     # Process regular image
                     # Save the uploaded file
@@ -460,11 +422,7 @@ if uploaded_files and co:
                     
                     # Get embedding
                     base64_img = base64_from_image(img_path)
-                    emb = compute_image_embedding(base64_img, _cohere_client=co)
-                    
-                    if emb is not None:
-                        newly_uploaded_paths.append(img_path)
-                        newly_uploaded_embeddings.append(emb)
+                    new_images[img_path] = compute_image_embedding(base64_img, _cohere_client=co)
                 else:
                      st.warning(f"Unsupported file type skipped: {uploaded_file.name} ({file_type})")
 
@@ -473,20 +431,24 @@ if uploaded_files and co:
         # Update progress regardless of processing status for user feedback
         progress_bar.progress((i + 1) / len(uploaded_files))
 
-    # Add newly processed files to session state
-    if newly_uploaded_paths:
-        st.session_state.image_paths.extend(newly_uploaded_paths)
-        if newly_uploaded_embeddings:
-            new_embeddings_array = np.vstack(newly_uploaded_embeddings)
-            if st.session_state.doc_embeddings is None or st.session_state.doc_embeddings.size == 0:
-                st.session_state.doc_embeddings = new_embeddings_array
-            else:
-                st.session_state.doc_embeddings = np.vstack((st.session_state.doc_embeddings, new_embeddings_array))
-            st.success(f"Successfully processed and added {len(newly_uploaded_paths)} new images.")
+    # A progress update can trigger a rerun. Record PDF progress only after
+    # the successful pages and their embeddings are in the session index.
+    if new_images:
+        vectors = np.vstack(list(new_images.values()))
+        if st.session_state.doc_embeddings is not None and st.session_state.doc_embeddings.size:
+            vectors = np.vstack((st.session_state.doc_embeddings, vectors))
+        st.session_state.doc_embeddings = vectors
+        image_paths.extend(new_images)
+
+    for file_id, failed in pdf_updates.items():
+        if failed:
+            st.session_state.pending_pdf_pages[file_id] = failed
         else:
-             st.warning("Failed to generate embeddings for newly uploaded images.")
-    elif uploaded_files: # If files were selected but none were new
-         st.info("Selected images already seem to be processed.")
+            st.session_state.pending_pdf_pages.pop(file_id, None)
+            st.session_state.processed_pdf_ids.add(file_id)
+
+    if new_images:
+        st.success(f"Successfully processed and added {len(new_images)} new images.")
 
 # --- Vision RAG Section (Main UI) ---
 st.markdown("---")

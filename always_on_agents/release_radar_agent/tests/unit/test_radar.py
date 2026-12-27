@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from always_on_agents.release_radar_agent.radar import (
     Dependency,
     KNOWN_NPM_GITHUB_REPOS,
@@ -33,6 +35,44 @@ def test_parse_requirements_manifest(tmp_path):
     assert dependencies[0].github_repo == "pydantic/pydantic"
     assert dependencies[1].current_version == "2.31.0"
     assert dependencies[2].github_repo == "acme/internal-tool"
+    assert dependencies[2].current_version == "3.2.1"
+
+
+@pytest.mark.parametrize("bounds", [">=2.31.0,<3.0", "<3.0, >=2.31.0"])
+def test_requirements_bound_order_keeps_newer_release(tmp_path, bounds):
+    manifest = tmp_path / "requirements.txt"
+    manifest.write_text(
+        f'requests [security]{bounds}; python_version >= "3.10"\n', encoding="utf-8"
+    )
+
+    candidates, errors = build_release_candidates(
+        parse_manifest(manifest),
+        {"psf/requests": [{"tag_name": "v2.32.0"}, {"tag_name": "v2.30.0"}]},
+    )
+
+    assert errors == []
+    assert [(c.current_version, c.release_version, c.version_delta) for c in candidates] == [
+        ("2.31.0", "2.32.0", "minor")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("specifier", "expected"),
+    [
+        (">=2.9.0,==2.31.0", "2.31.0"),
+        ("==2.31.*,>=2.31.1", "2.31.1"),
+        ("!=2.32.0,~=2.31.0", "2.31.0"),
+        ("(>=2.9.0,>2.31.0)", "2.31.0"),
+        (">=2.31,>=2.31.0", "2.31.0"),
+        ("<3.0", None),
+        ("!=2.31.0", None),
+    ],
+)
+def test_requirements_use_pin_or_strongest_lower_bound(tmp_path, specifier, expected):
+    manifest = tmp_path / "requirements.txt"
+    manifest.write_text(f"requests{specifier}\n", encoding="utf-8")
+
+    assert parse_manifest(manifest)[0].current_version == expected
 
 
 def test_parse_package_json_includes_runtime_and_dev_dependencies(tmp_path):

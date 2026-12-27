@@ -1,49 +1,51 @@
 ## 📈 AI Investment Agent
 
-### 🎓 FREE Step-by-Step Tutorial 
-**👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-ai-investment-agent-with-gpt-4o) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
+### 🎓 FREE Step-by-Step Tutorial
+**👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-ai-investment-agent-with-gpt-4o) to learn how this investment agent is structured.**
 
-This AI-powered investment agent is built with Agno's AgentOS framework that analyzes stocks and generates detailed investment reports. By using GPT-5.2 with Yahoo Finance data, this app provides valuable insights to help you make informed investment decisions.
+An investment analyst agent built with Agno's AgentOS framework, OpenAI's `gpt-6-luna` via the Responses API (override with `OPENAI_MODEL`), and Yahoo Finance tools.
 
 ### Features
-- Compare the performance of two stocks
-- Retrieve comprehensive company information
-- Get the latest company news and analyst recommendations
-- Beautiful web UI powered by AgentOS
 
-### How to get Started?
+- Compare performance, price trends, and fundamentals across stocks
+- Pull company info, news, and analyst recommendations via YFinance
+- Uses `gpt-6-luna` on the OpenAI Responses API by default (configurable via `OPENAI_MODEL`)
+- Served via Agno AgentOS
 
-1. Clone the GitHub repository
+### Quick Start
+
+1. Clone the repository and move into the app folder:
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
 cd awesome-llm-apps/advanced_ai_agents/single_agent_apps/ai_investment_agent
 ```
-2. Install the required dependencies:
+
+2. Install the dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
-3. Get your OpenAI API Key
 
-- Sign up for an [OpenAI account](https://platform.openai.com/) and obtain your API key.
-- Export your API key:
+3. Set your OpenAI API key:
+
 ```bash
 export OPENAI_API_KEY="your-api-key-here"
+# Optional: override the default model (gpt-6-luna)
+# export OPENAI_MODEL="gpt-6-luna"
 ```
 
-4. Run the AgentOS App
+4. Start AgentOS:
+
 ```bash
 python investment_agent.py
 ```
 
-5. Open your web browser and navigate to the URL provided in the console output to interact with the AI investment agent through the playground interface.
+5. Visit [http://localhost:7777/health](http://localhost:7777/health) to verify `"status": "ok"`, then connect to the [AgentOS Control Plane](https://docs.agno.com/agent-os/connect-your-os).
 
-6. Connecting Your AgentOS
+### Offline Tests
 
-To manage, monitor, and interact with your financial agent through the AgentOS Control Plane (from your browser), you need to connect your running AgentOS instance:
-
-**Step-by-step guide:**
-
-- Visit the official documentation: [Connecting Your OS](https://docs.agno.com/agent-os/connect-your-os)
-- Follow the steps in the guide to register your local AgentOS and establish the connection.
+```bash
+pip install pytest
+python -m pytest -v
+```

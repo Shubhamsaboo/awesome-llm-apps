@@ -76,9 +76,23 @@ def _normalize_name(name: str) -> str:
 
 def _extract_version(specifier: str) -> str | None:
     matches = VERSION_PATTERN.findall(specifier)
-    # Specifiers put the pinned/lower bound first ("==1.2.3", ">=1.2.3,<2.0.0"),
-    # so the last match is the exclusive upper bound, not the installed version.
     return matches[0] if matches else None
+
+
+def _requirement_version(specifier: str) -> str | None:
+    """Use a pin or the strongest lower bound as a comparison baseline."""
+    lower_bounds = []
+    for clause in specifier.strip(" ()").split(","):
+        clause = clause.strip()
+        if not clause.startswith(("==", ">", "~=")):
+            continue
+        version = _extract_version(clause)
+        if not version:
+            continue
+        if clause.startswith("==") and not clause.endswith(".*"):
+            return version
+        lower_bounds.append(version)
+    return max(lower_bounds, key=lambda v: tuple(map(int, v.split("."))), default=None)
 
 
 def _github_repo_from_spec(specifier: str) -> str | None:
@@ -101,9 +115,13 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
     known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
     github_repo = _github_repo_from_spec(specifier) or known_repos.get(lookup_name)
     version_specifier = specifier.split(";", 1)[0]
+    if is_npm or version_specifier.startswith("@") or "://" in version_specifier:
+        current_version = _extract_version(version_specifier)
+    else:
+        current_version = _requirement_version(version_specifier)
     return Dependency(
         name=normalized_name,
-        current_version=_extract_version(version_specifier),
+        current_version=current_version,
         github_repo=github_repo,
         manifest=manifest,
     )
@@ -115,7 +133,7 @@ def _parse_requirements(path: Path) -> list[Dependency]:
         line = raw_line.split(" #", 1)[0].strip()
         if not line or line.startswith(("#", "-")):
             continue
-        match = re.match(r"^([A-Za-z0-9_.-]+)(?:\[[^]]+\])?\s*(.*)$", line)
+        match = re.match(r"^([A-Za-z0-9_.-]+)(?:\s*\[[^]]+\])?\s*(.*)$", line)
         if not match:
             continue
         name, specifier = match.groups()

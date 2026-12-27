@@ -1,5 +1,8 @@
 import asyncio
+import os
 import random
+
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 
 import numpy as np
 
@@ -66,7 +69,7 @@ spanish_agent = Agent(
         "You're speaking to a human, so be polite and concise. Speak in Spanish only. "
         "Help with weather, time, and calculations as needed."
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     tools=[get_weather, get_time, calculate_tip]
 )
 
@@ -77,7 +80,7 @@ french_agent = Agent(
         "You're speaking to a human, so be polite and concise. Speak in French only. "
         "Help with weather, time, and calculations as needed."
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     tools=[get_weather, get_time, calculate_tip]
 )
 
@@ -99,7 +102,7 @@ agent = Agent(
         
         Keep responses conversational and friendly for voice interaction."""
     ),
-    model="gpt-4o-mini",
+    model=OPENAI_MODEL,
     handoffs=[spanish_agent, french_agent],
     tools=[get_weather, get_time, calculate_tip],
 )

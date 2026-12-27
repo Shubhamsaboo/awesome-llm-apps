@@ -1,7 +1,22 @@
+import os
 import chess
 import chess.svg
 import streamlit as st
 from autogen import ConversableAgent, register_function
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def openai_config_entry(api_key):
+    """Build the AutoGen config_list entry for the selected OpenAI model."""
+    entry = {"model": OPENAI_MODEL, "api_key": api_key}
+    if OPENAI_MODEL.lower().startswith("gpt-6-luna"):
+        # GPT-6 Luna reasons by default, and Chat Completions only accepts its
+        # function calls with reasoning disabled. Other models (e.g. gpt-6.2-sol)
+        # reject "none", so the override is Luna-only.
+        entry["reasoning_effort"] = "none"
+    return entry
 
 if "openai_api_key" not in st.session_state:
     st.session_state.openai_api_key = None
@@ -104,17 +119,11 @@ def check_made_move(msg):
 if st.session_state.openai_api_key:
     try:
         agent_white_config_list = [
-            {
-                "model": "gpt-4o-mini",
-                "api_key": st.session_state.openai_api_key,
-            },
+            openai_config_entry(st.session_state.openai_api_key),
         ]
 
         agent_black_config_list = [
-            {
-                "model": "gpt-4o-mini",
-                "api_key": st.session_state.openai_api_key,
-            },
+            openai_config_entry(st.session_state.openai_api_key),
         ]
 
         agent_white = ConversableAgent(
@@ -199,10 +208,10 @@ if st.session_state.openai_api_key:
             ],
         )
 
-        st.info("""
+        st.info(f"""
 This chess game is played between two AG2 AI agents:
-- **Agent White**: A GPT-4o-mini powered chess player controlling white pieces
-- **Agent Black**: A GPT-4o-mini powered chess player controlling black pieces
+- **Agent White**: A `{OPENAI_MODEL}` powered chess player controlling white pieces
+- **Agent Black**: A `{OPENAI_MODEL}` powered chess player controlling black pieces
 
 The game is managed by a **Game Master** that:
 - Validates all moves

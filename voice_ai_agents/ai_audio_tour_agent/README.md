@@ -1,72 +1,49 @@
 # 🎧 Self-Guided AI Audio Tour Agent
 
-### 🎓 FREE Step-by-Step Tutorial 
-**👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-a-self-guided-ai-audio-tour-agent) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
+Generate a spoken walking audio tour for any location, tailored to your interests, tour duration, and narrator style — powered end-to-end by the **Google Gemini API**.
 
-A conversational voice agent system that generates immersive, self-guided audio tours based on the user’s **location**, **areas of interest**, and **tour duration**. Built on a multi-agent architecture using OpenAI Agents SDK, real-time information retrieval, and expressive TTS for natural speech output.
+## How It Works
 
----
+The app has two files so it is easy to read and customize:
 
-## 🚀 Features
+- [`tour_agent.py`](tour_agent.py) — Runs the 3-step Gemini pipeline:
+  1. **Parallel grounded research (`gemini-helium` + Google Search):** Researches only the interests you selected (Architecture, History, Culture, Culinary) concurrently.
+  2. **Script assembly (`gemini-helium`):** Weaves the researched notes into a single natural, spoken walking tour with smooth transitions in your chosen guide style.
+  3. **Speech synthesis (`gemini-3.8-flash-tts`):** Converts the script into a downloadable `.wav` audio tour using Gemini TTS (`v1beta` `speech_config`), automatically splitting longer tours into clean chunks.
+- [`ai_audio_tour_agent.py`](ai_audio_tour_agent.py) — Minimal Streamlit UI for choosing your location, interests, duration (5–60 min), narrator voice, and guide style.
 
-### 🎙️ Multi-Agent Architecture
+## Models & Environment Overrides
 
-- **Orchestrator Agent**  
-  Coordinates the overall tour flow, manages transitions, and assembles content from all expert agents.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | *(entered in sidebar)* | Optional fallback key (a key entered in the sidebar overrides it for that session) |
+| `GEMINI_MODEL` | `gemini-helium` | Model used for Google Search-grounded research and script assembly |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | Gemini TTS model used to narrate the tour |
+| `GEMINI_TTS_VOICE` | `Kore` | Default prebuilt Gemini voice (`Kore`, `Aoede`, `Charon`, `Puck`, `Fenrir`, `Leda`) |
 
-- **History Agent**  
-  Delivers insightful historical narratives with an authoritative voice.
+## Quick Start
 
-- **Architecture Agent**  
-  Highlights architectural details, styles, and design elements using a descriptive and technical tone.
-
-- **Culture Agent**  
-  Explores local customs, traditions, and artistic heritage with an enthusiastic voice.
-
-- **Culinary Agent**  
-  Describes iconic dishes and food culture in a passionate and engaging tone.
-
----
-
-### 📍 Location-Aware Content Generation
-
-- Dynamic content generation based on user-input **location**
-- Real-time **web search integration** to fetch relevant, up-to-date details
-- Personalized content delivery filtered by user **interest categories**
-
----
-
-### ⏱️ Customizable Tour Duration
-
-- Selectable tour length: **15, 30, or 60 minutes**
-- Time allocations adapt to user interest weights and location relevance
-- Ensures well-paced and proportioned narratives across sections
-
----
-
-### 🔊 Expressive Speech Output
-
-- High-quality audio generated using **Gpt-4o Mini Audio**
-
-### How to get Started?
-
-1. Clone the GitHub repository
+1. Move into the app folder and install the dependencies:
 
 ```bash
-git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
 cd awesome-llm-apps/voice_ai_agents/ai_audio_tour_agent
-```
-2. Install the required dependencies:
-
-```bash
 pip install -r requirements.txt
 ```
-3. Get your OpenAI API Key
 
-- Sign up for an [OpenAI account](https://platform.openai.com/) (or the LLM provider of your choice) and obtain your API key.
+2. Get a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
 
-4. Run the Streamlit App
+3. Launch the app:
+
 ```bash
 streamlit run ai_audio_tour_agent.py
 ```
 
+4. Enter your Gemini API key in the sidebar (or export `GEMINI_API_KEY`), pick a location, interests, duration, and guide style, and click **Generate Tour**.
+
+## Offline Tests
+
+Run the unit tests without making live API calls:
+
+```bash
+python -m unittest -v test_audio_tour_agent
+```
