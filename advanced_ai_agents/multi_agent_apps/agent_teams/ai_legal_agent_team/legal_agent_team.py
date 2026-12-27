@@ -1,3 +1,6 @@
+import time
+import hashlib
+import uuid
 import streamlit as st
 from agno.agent import Agent
 from agno.run.agent import RunOutput
@@ -29,7 +32,7 @@ def build_legal_team(knowledge_base: Knowledge, model_id: Optional[str] = None) 
     legal_researcher = Agent(
         name="Legal Researcher",
         role="Legal research specialist",
-        model=OpenAIResponses(id=model_id),
+        model=OpenAIResponses(id=model_id, api_key=st.session_state.get("openai_api_key")),
         tools=[DuckDuckGoTools()],
         knowledge=knowledge_base,
         search_knowledge=True,
@@ -46,7 +49,7 @@ def build_legal_team(knowledge_base: Knowledge, model_id: Optional[str] = None) 
     contract_analyst = Agent(
         name="Contract Analyst",
         role="Contract analysis specialist",
-        model=OpenAIResponses(id=model_id),
+        model=OpenAIResponses(id=model_id, api_key=st.session_state.get("openai_api_key")),
         knowledge=knowledge_base,
         search_knowledge=True,
         instructions=[
@@ -60,7 +63,7 @@ def build_legal_team(knowledge_base: Knowledge, model_id: Optional[str] = None) 
     legal_strategist = Agent(
         name="Legal Strategist",
         role="Legal strategy specialist",
-        model=OpenAIResponses(id=model_id),
+        model=OpenAIResponses(id=model_id, api_key=st.session_state.get("openai_api_key")),
         knowledge=knowledge_base,
         search_knowledge=True,
         instructions=[
@@ -73,7 +76,7 @@ def build_legal_team(knowledge_base: Knowledge, model_id: Optional[str] = None) 
 
     return Team(
         name="Legal Team Lead",
-        model=OpenAIResponses(id=model_id),
+        model=OpenAIResponses(id=model_id, api_key=st.session_state.get("openai_api_key")),
         members=[legal_researcher, contract_analyst, legal_strategist],
         knowledge=knowledge_base,
         search_knowledge=True,
@@ -103,11 +106,7 @@ def init_session_state():
         st.session_state.legal_team = None
     if 'knowledge_base' not in st.session_state:
         st.session_state.knowledge_base = None
-    # Add a new state variable to track processed files
-    if 'processed_files' not in st.session_state:
-        st.session_state.processed_files = set()
 
-COLLECTION_NAME = "legal_documents"  # Define your collection name
 
 def init_qdrant():
     """Initialize Qdrant client with configured settings."""
@@ -116,7 +115,7 @@ def init_qdrant():
     try:
         # Create Agno's Qdrant instance which implements VectorDb
         vector_db = Qdrant(
-            collection=COLLECTION_NAME,
+            collection="legal_" + uuid.uuid4().hex,
             url=st.session_state.qdrant_url,
             api_key=st.session_state.qdrant_api_key,
             embedder=OpenAIEmbedder(
@@ -143,7 +142,7 @@ def process_document(uploaded_file, vector_db: Qdrant):
     if not st.session_state.openai_api_key:
         raise ValueError("OpenAI API key not provided")
         
-    os.environ['OPENAI_API_KEY'] = st.session_state.openai_api_key
+    temp_file_path = None
     
     try:
         # Save the uploaded file to a temporary location
@@ -163,22 +162,25 @@ def process_document(uploaded_file, vector_db: Qdrant):
             try:
                 # agno 3.x renamed Knowledge.add_content to Knowledge.insert.
                 knowledge_base.insert(path=temp_file_path)
-                st.success("✅ Documents stored successfully!")
+                if vector_db is not None:
+                    for delay in (0, 0.1, 0.25, 0.5, 1):
+                        time.sleep(delay)
+                        if vector_db.exists() and vector_db.get_count():
+                            break
+                    else:
+                        raise ValueError("No contract pages were indexed")
             except Exception as e:
                 st.error(f"Error loading documents: {str(e)}")
                 raise
         
-        # Clean up the temporary file
-        try:
-            os.unlink(temp_file_path)
-        except Exception:
-            pass
-            
         return knowledge_base
             
     except Exception as e:
         st.error(f"Document processing error: {str(e)}")
         raise Exception(f"Error processing document: {str(e)}")
+    finally:
+        if temp_file_path and os.path.exists(temp_file_path):
+            os.unlink(temp_file_path)
 
 def main():
     st.set_page_config(page_title="Legal Document Analyzer", layout="wide")
@@ -231,31 +233,31 @@ def main():
             st.header("📄 Document Upload")
             uploaded_file = st.file_uploader("Upload Legal Document", type=['pdf'])
             
+            digest = None
             if uploaded_file:
-                # Check if this file has already been processed
-                if uploaded_file.name not in st.session_state.processed_files:
-                    with st.spinner("Processing document..."):
+                identity = (qdrant_url, st.session_state.qdrant_api_key, st.session_state.openai_api_key)
+                digest = hashlib.sha256(repr(identity).encode() + uploaded_file.getvalue()).hexdigest()
+            if st.session_state.get("active_contract") != digest:
+                st.session_state.active_contract = None
+                st.session_state.legal_team = None
+                st.session_state.knowledge_base = None
+                if uploaded_file:
+                    with st.spinner("Indexing this contract..."):
                         try:
-                            # Process the document and get the knowledge base
-                            knowledge_base = process_document(uploaded_file, st.session_state.vector_db)
-                            
-                            if knowledge_base:
-                                st.session_state.knowledge_base = knowledge_base
-                                # Add the file to processed files
-                                st.session_state.processed_files.add(uploaded_file.name)
-                                
-                                # Initialize the legal agent team
-                                st.session_state.legal_team = build_legal_team(
-                                    st.session_state.knowledge_base
-                                )
-                                
-                                st.success("✅ Document processed and team initialized!")
-                                
-                        except Exception as e:
-                            st.error(f"Error processing document: {str(e)}")
-                else:
-                    # File already processed, just show a message
-                    st.success("✅ Document already processed and team ready!")
+                            database = init_qdrant()
+                            if database is None:
+                                raise ValueError("Database unavailable")
+                            knowledge = process_document(uploaded_file, database)
+                            if not knowledge:
+                                raise ValueError("No contract pages were indexed")
+                            team = build_legal_team(knowledge)
+                            st.session_state.vector_db = database
+                            st.session_state.knowledge_base = knowledge
+                            st.session_state.legal_team = team
+                            st.session_state.active_contract = digest
+                        except Exception:
+                            st.error("Indexing failed. Check your keys and retry.")
+                            st.stop()
 
             st.divider()
             st.header("🔍 Analysis Options")
@@ -337,8 +339,6 @@ def main():
             else:
                 with st.spinner("Analyzing document..."):
                     try:
-                        # Ensure OpenAI API key is set
-                        os.environ['OPENAI_API_KEY'] = st.session_state.openai_api_key
                         
                         # Combine predefined and user queries
                         if analysis_type != "Custom Query":

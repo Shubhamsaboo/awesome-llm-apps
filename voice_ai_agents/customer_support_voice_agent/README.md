@@ -69,3 +69,7 @@ An OpenAI SDK powered customer support agent application that delivers voice-pow
   - High-quality text-to-speech using OpenAI's TTS models
   - Multiple voice options for customization
   - Natural speech patterns with proper pacing and emphasis
+
+### Document storage
+
+Each new index uses a separate Qdrant collection. Reruns can reuse the active document within the same session. Changing sources or starting a new session can leave old collections on the server. Review retention and remove unused collections before storing sensitive documents.

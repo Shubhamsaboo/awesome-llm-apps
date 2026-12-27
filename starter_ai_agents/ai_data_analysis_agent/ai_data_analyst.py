@@ -1,5 +1,6 @@
 from code_blocks import match_code_blocks
 import os
+import hashlib
 import tempfile
 import csv
 import streamlit as st
@@ -59,9 +60,28 @@ with st.sidebar:
 # File upload widget
 uploaded_file = st.file_uploader("Upload a CSV or Excel file", type=["csv", "xlsx"])
 
+if uploaded_file is None:
+    previous = st.session_state.pop("prepared_upload", None)
+    if previous and os.path.isfile(previous[1][0]):
+        os.unlink(previous[1][0])
+
 if uploaded_file is not None and "openai_key" in st.session_state:
     # Preprocess and save the uploaded file
-    temp_path, columns, df = preprocess_and_save(uploaded_file)
+    digest = (os.path.splitext(uploaded_file.name)[1].lower(), hashlib.sha256(uploaded_file.getvalue()).digest())
+    previous = st.session_state.get("prepared_upload")
+    if previous and previous[0] == digest and os.path.isfile(previous[1][0]):
+        temp_path, columns, df = previous[1]
+        # Reset the working copy before loading a new in-memory database.
+        df.to_csv(temp_path, index=False, quoting=csv.QUOTE_ALL)
+    else:
+        if previous:
+            st.session_state.pop("prepared_upload")
+            if os.path.isfile(previous[1][0]):
+                os.unlink(previous[1][0])
+        uploaded_file.seek(0)
+        temp_path, columns, df = preprocess_and_save(uploaded_file)
+        if temp_path:
+            st.session_state["prepared_upload"] = (digest, (temp_path, columns, df))
     
     if temp_path and columns and df is not None:
         # Display the uploaded data as a table

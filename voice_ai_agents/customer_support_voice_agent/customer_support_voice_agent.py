@@ -81,7 +81,12 @@ def sidebar_config():
             help="Choose the voice for the audio response"
         )
         
+        if st.session_state.get("indexed_url") != st.session_state.doc_url:
+            st.session_state.setup_complete = False
         if st.button("Initialize System", type="primary"):
+            st.session_state.setup_complete = False
+            st.session_state.pop("saved_answer", None)
+            collection = "docs_" + uuid.uuid4().hex
             if all([
                 st.session_state.qdrant_url,
                 st.session_state.qdrant_api_key,
@@ -95,7 +100,7 @@ def sidebar_config():
                         st.markdown("🔄 Setting up Qdrant connection...")
                         client, embedding_model = setup_qdrant_collection(
                             st.session_state.qdrant_url,
-                            st.session_state.qdrant_api_key
+                            st.session_state.qdrant_api_key, collection
                         )
                         st.session_state.client = client
                         st.session_state.embedding_model = embedding_model
@@ -108,11 +113,13 @@ def sidebar_config():
                         )
                         st.markdown(f"✅ Crawled {len(pages)} documentation pages!")
                         
+                        if not any(page["content"].strip() for page in pages):
+                            raise ValueError("No documentation pages to index")
                         store_embeddings(
                             client,
                             embedding_model,
                             pages,
-                            "docs_embeddings"
+                            collection
                         )
                         
                         processor_agent, tts_agent = setup_agents(
@@ -121,6 +128,8 @@ def sidebar_config():
                         st.session_state.processor_agent = processor_agent
                         st.session_state.tts_agent = tts_agent
                         
+                        st.session_state.collection = collection
+                        st.session_state.indexed_url = st.session_state.doc_url
                         st.session_state.setup_complete = True
                         st.success("✅ System initialized successfully!")
                         
@@ -352,16 +361,23 @@ def run_streamlit():
         with st.status("Processing your query...", expanded=True) as status:
             try:
                 st.markdown("🔄 Searching documentation and generating response...")
-                result = asyncio.run(process_query(
-                    query,
-                    st.session_state.client,
-                    st.session_state.embedding_model,
-                    st.session_state.processor_agent,
-                    st.session_state.tts_agent,
-                    "docs_embeddings",
-                    st.session_state.openai_api_key
-                ))
+                key = (query, st.session_state.selected_voice, st.session_state.collection)
+                saved = st.session_state.get("saved_answer")
+                if saved and saved[0] == key:
+                    result = saved[1]
+                else:
+                    result = asyncio.run(process_query(
+                        query,
+                        st.session_state.client,
+                        st.session_state.embedding_model,
+                        st.session_state.processor_agent,
+                        st.session_state.tts_agent,
+                        st.session_state.collection,
+                        st.session_state.openai_api_key
+                    ))
                 
+                    if result["status"] == "success":
+                        st.session_state.saved_answer = (key, result)
                 if result["status"] == "success":
                     status.update(label="✅ Query processed!", state="complete")
                     

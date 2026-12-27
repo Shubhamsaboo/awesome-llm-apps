@@ -1,4 +1,5 @@
 import os
+import hashlib
 from typing import List, Dict, Any, Literal, Optional
 from dataclasses import dataclass
 import streamlit as st
@@ -72,9 +73,9 @@ def initialize_models():
         st.session_state.qdrant_url and 
         st.session_state.qdrant_api_key):
         
-        os.environ["OPENAI_API_KEY"] = st.session_state.openai_api_key
-        st.session_state.embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
-        st.session_state.llm = ChatOpenAI(temperature=0)
+        key = st.session_state.openai_api_key
+        st.session_state.embeddings = OpenAIEmbeddings(model="text-embedding-3-small", api_key=key)
+        st.session_state.llm = ChatOpenAI(temperature=0, api_key=key)
         
         try:
             client = QdrantClient(
@@ -150,8 +151,7 @@ def create_routing_agent() -> Agent:
             "4. Return ONLY the database name, no other text or explanation",
             "5. If you're not confident about the routing, return an empty response"
         ],
-        markdown=False,
-        show_tool_calls=False
+        markdown=False
     )
 
 def route_query(question: str) -> Optional[DatabaseType]:
@@ -273,9 +273,12 @@ def _handle_web_fallback(question: str) -> tuple[str, list]:
         
         try:
             response = fallback_agent.invoke(agent_input, config={"recursion_limit": 100})
-            if isinstance(response, dict) and "messages" in response:
-                answer = response["messages"][-1].content
-                return f"Web Search Result:\n{answer}", []
+            if not isinstance(response, dict) or not response.get("messages"):
+                raise ValueError("Empty web result")
+            answer = response["messages"][-1].content
+            if not answer:
+                raise ValueError("Empty web answer")
+            return f"Web Search Result:\n{answer}", []
                 
         except Exception:
             # Fallback to general LLM response
@@ -328,6 +331,7 @@ def main():
                 st.success("Connected to OpenAI and Qdrant successfully!")
             else:
                 st.error("Failed to initialize. Please check your credentials.")
+                st.stop()
         else:
             st.warning("Please enter all required credentials to continue")
             st.stop()
@@ -350,14 +354,23 @@ def main():
             
             if uploaded_files:
                 with st.spinner('Processing documents...'):
+                    batch = set()
                     all_texts = []
                     for uploaded_file in uploaded_files:
+                        seen = st.session_state.setdefault("stored_uploads", set())
+                        key = (st.session_state.qdrant_url, collection_type,
+                               hashlib.sha256(uploaded_file.getvalue()).digest())
+                        if key in seen or key in batch:
+                            continue
                         texts = process_document(uploaded_file)
-                        all_texts.extend(texts)
+                        if texts:
+                            batch.add(key)
+                            all_texts.extend(texts)
                     
                     if all_texts:
                         db = st.session_state.databases[collection_type]
                         db.add_documents(all_texts)
+                        seen.update(batch)
                         st.success("Documents processed and added to the database!")
     
     # Query section

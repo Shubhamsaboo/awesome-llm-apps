@@ -179,42 +179,36 @@ def load_documents(file_or_url: str, is_url: bool = True) -> list:
 st.subheader("Document Input")
 input_option = st.radio("Choose input method:", ["URL", "File Upload"])
 
-docs = None  
+import hashlib
+import uuid
 
-if input_option == "URL":
-    url = st.text_input("Enter document URL:", value=st.session_state.doc_url)
+url = st.text_input("Enter document URL:", value=st.session_state.doc_url) if input_option == "URL" else None
+uploaded_file = None if input_option == "URL" else st.file_uploader("Upload a document", type=["pdf", "txt", "md"])
+source_key = url or (hashlib.sha256(uploaded_file.getvalue()).hexdigest() if uploaded_file else None)
+identity = (st.session_state.qdrant_url, input_option, source_key)
+if st.session_state.get("ingested_source") and st.session_state.get("ingested_source") != identity:
+    st.session_state.retriever = None
+    st.session_state.ingested_source = None
+
+if source_key and st.session_state.get("retriever") is None:
     if url:
         docs = load_documents(url, is_url=True)
-else:
-    uploaded_file = st.file_uploader("Upload a document", type=['pdf', 'txt', 'md'])
-    if uploaded_file:
-        # Create a temporary file to store the upload
-        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(uploaded_file.name)[1]) as tmp_file:
-            tmp_file.write(uploaded_file.getvalue())
-            docs = load_documents(tmp_file.name, is_url=False)
-        # Clean up the temporary file
-        os.unlink(tmp_file.name)
-
-# Streamlit re-runs this whole script on every widget interaction (e.g. asking a
-# question), so ingest only when the source actually changes — otherwise every
-# question would delete the collection and re-embed the entire document.
-source_key = url if input_option == "URL" else (uploaded_file.name if uploaded_file else None)
-
-if docs and st.session_state.get("ingested_source") != source_key:
+    else:
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "document" + os.path.splitext(uploaded_file.name)[1])
+            with open(path, "wb") as output:
+                output.write(uploaded_file.getvalue())
+            docs = load_documents(path, is_url=False)
+    if not docs:
+        st.error("Could not load this source. Retry before asking questions.")
+        st.stop()
     text_splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
         chunk_size=500, chunk_overlap=100
     )
     all_splits = text_splitter.split_documents(docs)
 
     client = QdrantClient(url=st.session_state.qdrant_url, api_key=st.session_state.qdrant_api_key)
-    collection_name = "rag-qdrant"
-
-    try:
-        # Try to delete the collection if it exists
-        client.delete_collection(collection_name)
-    except Exception:
-        pass
-
+    collection_name = "rag_" + uuid.uuid4().hex
     client.create_collection(
         collection_name=collection_name,
         vectors_config=VectorParams(size=1536, distance=Distance.COSINE),
@@ -230,7 +224,7 @@ if docs and st.session_state.get("ingested_source") != source_key:
     # Add documents to the vectorstore
     vectorstore.add_documents(all_splits)
     retriever = vectorstore.as_retriever()
-    st.session_state.ingested_source = source_key
+    st.session_state.ingested_source = identity
     st.session_state.retriever = retriever
 elif st.session_state.get("retriever") is not None:
     retriever = st.session_state.retriever
