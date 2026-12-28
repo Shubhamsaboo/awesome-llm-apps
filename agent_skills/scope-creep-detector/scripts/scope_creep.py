@@ -585,7 +585,7 @@ def diff_command(args, context, pathspecs=()):
 
 def read_diff(args):
     if args.diff == "-":
-        return sys.stdin.read()
+        return sys.stdin.buffer.read().decode("utf-8", "replace")
     if args.diff:
         with open(args.diff, encoding="utf-8", errors="replace") as handle:
             return handle.read()

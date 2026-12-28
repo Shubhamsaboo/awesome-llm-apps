@@ -455,27 +455,24 @@ def check_quoted_paths():
     deps = [(item["path"], item["name"]) for item in report["new_deps"]]
     check("dependency is detected in a non-ASCII folder", deps == [("café/package.json", "kleur")], deps)
 
-    root = tempfile.mkdtemp(prefix="scope-creep-quoted-")
-    try:
-        for name, header in [
-            ("café.py", r'"a/caf\303\251.py" "b/caf\303\251.py"'),
-            ('say "hi".py', r'"a/say \"hi\".py" "b/say \"hi\".py"'),
-            ("back\\303.py", r'"a/back\\303.py" "b/back\\303.py"'),
-            # With core.quotePath=false, git leaves non-ASCII characters as they are.
-            ('日 "é".py', r'"a/日 \"é\".py" "b/日 \"é\".py"'),
-            ("Screenshot\u202fPM.png", "a/Screenshot\u202fPM.png b/Screenshot\u202fPM.png"),
-        ]:
-            write(root, "saved.diff", "diff --git %s\nold mode 100644\nnew mode 100755\n" % header)
-            result = subprocess.run(
-                [sys.executable, SCRIPT, "--diff", os.path.join(root, "saved.diff"), "--intent", "parser"],
-                capture_output=True,
-                env={**os.environ, "PYTHONIOENCODING": "ascii"},  # like output piped on Windows
-            )
-            shown = result.stdout.decode("utf-8", "replace").splitlines()[-1:]
-            expected = ["  SPLIT OR JUSTIFY: %s (no intent/path keyword overlap)" % name]
-            check("saved diff shows %r" % name, shown == expected, shown or result.stderr.decode()[-200:])
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
+    for name, header in [
+        ("café.py", r'"a/caf\303\251.py" "b/caf\303\251.py"'),
+        ('say "hi".py', r'"a/say \"hi\".py" "b/say \"hi\".py"'),
+        ("back\\303.py", r'"a/back\\303.py" "b/back\\303.py"'),
+        # With core.quotePath=false, git leaves non-ASCII characters as they are.
+        ('日 "é".py', r'"a/日 \"é\".py" "b/日 \"é\".py"'),
+        ("Screenshot\u202fPM.png", "a/Screenshot\u202fPM.png b/Screenshot\u202fPM.png"),
+    ]:
+        diff = "diff --git %s\nold mode 100644\nnew mode 100755\n" % header
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "--diff", "-", "--intent", "parser"],
+            input=diff.encode("utf-8"),
+            capture_output=True,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252"},  # as when piped on Windows
+        )
+        shown = result.stdout.decode("utf-8", "replace").splitlines()[-1:]
+        expected = ["  SPLIT OR JUSTIFY: %s (no intent/path keyword overlap)" % name]
+        check("piped diff shows %r" % name, shown == expected, shown or result.stderr.decode()[-200:])
 
 
 def main():
