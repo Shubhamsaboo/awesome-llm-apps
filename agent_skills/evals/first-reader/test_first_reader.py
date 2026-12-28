@@ -62,6 +62,21 @@ def main():
             check(f"skim stops at the first {lang} sentence without spaces",
                   first in skimmed and second not in skimmed)
 
+        draft = Path(td) / "list.md"
+        for item, shown in [
+            ("- 40% fewer pages at night", "40% fewer pages at night"),
+            ("* 3x faster cold starts", "3x faster cold starts"),
+            ("- **Zero** data loss", "**Zero** data loss"),
+            ("- -5% churn", "-5% churn"),
+            ("1. 12 engineers trained", "12 engineers trained"),
+            ("1.5x more traffic", "1.5x more traffic"),
+            ("> 2024 was the worst year", "2024 was the worst year"),
+            ("> - 7 outages", "7 outages"),
+        ]:
+            draft.write_text(item + "\n", encoding="utf-8")
+            skimmed = run("skim.py", draft).stdout
+            check(f"skim keeps the text of {item!r}", f"\n  {shown}\n" in skimmed, skimmed)
+
     # --- signals.py: fixtures must separate on the costly/portable axes ---
     sig = lambda f: json.loads(run("signals.py", f, "--json").stdout)
     h, d = sig(human), sig(hollow)
