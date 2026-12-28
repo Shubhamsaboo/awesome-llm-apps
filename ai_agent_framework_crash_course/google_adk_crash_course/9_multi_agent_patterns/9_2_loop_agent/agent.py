@@ -43,9 +43,10 @@ plan_refiner = LlmAgent(
 class IncrementIteration(BaseAgent):
     async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
         current_iteration = int(ctx.session.state.get("iteration", 0)) + 1
-        ctx.session.state["iteration"] = current_iteration
         yield Event(
             author=self.name,
+            # Changes made through state_delta are saved to the session
+            actions=EventActions(state_delta={"iteration": current_iteration}),
             content=types.Content(
                 role="model",
                 parts=[
@@ -149,19 +150,9 @@ async def iterate_spec_until_acceptance(
             app_name="loop_refinement_app",
             user_id=user_id,
             session_id=session_id,
-            state={
-                "topic": topic,
-                "iteration": 0,
-                "target_iterations": int(target_iterations),
-                # Optionally, an external process or UI could set this to True to stop early
-                "accepted": False,
-            },
+            # Optionally, an external process or UI could set this to True to stop early
+            state={"accepted": False},
         ))
-    else:
-        # Refresh topic/target if user re-runs on UI
-        if hasattr(session, "state") and isinstance(session.state, dict):
-            session.state["topic"] = topic
-            session.state["target_iterations"] = int(target_iterations)
 
     # Seed message for LLM
     user_content = types.Content(
@@ -179,7 +170,17 @@ async def iterate_spec_until_acceptance(
 
     final_text = ""
     last_plan_text = ""
-    stream = runner.run_async(user_id=user_id, session_id=session_id, new_message=user_content)
+    stream = runner.run_async(
+        user_id=user_id,
+        session_id=session_id,
+        new_message=user_content,
+        # The session is reused, so start every run with this topic and target and a fresh counter
+        state_delta={
+            "topic": topic,
+            "iteration": 0,
+            "target_iterations": int(target_iterations),
+        },
+    )
     # Support both async generators and plain iterables
     if inspect.isasyncgen(stream):
         async for event in stream:
@@ -209,6 +210,12 @@ async def iterate_spec_until_acceptance(
                     if event.is_final_response():
                         final_text = part.text
 
+    # The session fetched before the run is a copy, so read the updated one
+    session = await _maybe_await(session_service.get_session(
+        app_name="loop_refinement_app",
+        user_id=user_id,
+        session_id=session_id,
+    ))
     current_iteration = int(session.state.get("iteration", 0))
     reached = current_iteration >= int(session.state.get("target_iterations", 0))
     accepted = bool(session.state.get("accepted", False))
