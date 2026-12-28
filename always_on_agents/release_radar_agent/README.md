@@ -7,6 +7,7 @@ The app runs interactively in ADK Web or as a scheduled FastAPI service. Sample 
 ## Features
 
 - **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies. For Python version constraints, Radar compares releases against a pin or the highest dotted lower bound, leaving the baseline unknown for upper bounds or exclusions alone.
+  For npm, Radar takes the highest lower bound in each comparator set and the lowest across `||` alternatives, so `>=18.2.0 <20.0.0` and `<20.0.0 >=18.2.0` both use `18.2.0`, and `^18` uses `18.0.0`. Ranges inside `npm:`, `workspace:` and `#semver:` specs work the same way. An invalid range, or any alternative without a lower bound, leaves the baseline unknown.
 - **GitHub release scanning**: Uses the GitHub REST API with an optional token.
 - **Impact ranking**: Scores security, breaking, yanked, major-version, and deprecation signals.
 - **Withdrawal alerts**: Reports a withdrawal of the manifest's current version when the title or notes identify that release itself as withdrawn. References to an earlier yanked version stay filtered, and security and breaking-change guidance retain their existing precedence.

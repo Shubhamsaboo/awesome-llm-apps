@@ -98,6 +98,112 @@ def test_parse_package_json_includes_runtime_and_dev_dependencies(tmp_path):
     assert dependencies[0].github_repo == "facebook/react"
 
 
+@pytest.mark.parametrize(
+    ("bounds", "current"),
+    [
+        (">=18.2.0 <20.0.0", "18.2.0"),
+        ("<20.0.0 >=18.2.0", "18.2.0"),
+        ("< 20.0.0 >= 18.2.0", "18.2.0"),
+        ("^18", "18.0.0"),
+    ],
+)
+def test_npm_bound_order_keeps_react_major_alert(tmp_path, bounds, current):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {"react": bounds}}), encoding="utf-8")
+
+    brief = run_release_radar(manifest_path=manifest, live=False)
+
+    assert [
+        (r["current_version"], r["release_version"], r["version_delta"])
+        for r in brief["releases"]
+    ] == [(current, "19.0.0", "major")]
+
+
+@pytest.mark.parametrize(
+    ("specifier", "expected"),
+    [
+        (">=18.9.0 >=18.12.0 <20.0.0", "18.12.0"),
+        ("<20.0.0 >=18", "18.0.0"),
+        ("18 - 20.0.0", "18.0.0"),
+        ("<20.0.0 >18", "19.0.0"),
+        (">18.2.0 <20", "18.2.1"),
+        (">18.2.0-rc.1 <20", "18.2.0"),
+        ("<20.0.0", None),
+        (">=20.0.0 || <19.0.0 >=18.2.0", "18.2.0"),
+        (">=20.0.0 || 18.2.0 - 18.9.0", "18.2.0"),
+        ("<19.0.0 || >=20.0.0", None),
+        ("github:example/react#v18.2.0", "18.2.0"),
+        # Order-independent multi-comparator sets without <, >, || or hyphen.
+        ("^18.0.0 ~18.2.0", "18.2.0"),
+        ("~18.2.0 ^18.0.0", "18.2.0"),
+        ("^18.0.0 =18.2.0", "18.2.0"),
+        ("=18.2.0 ^18.0.0", "18.2.0"),
+        ("^18.2.0 18.3.1", "18.3.1"),
+        ("18.3.1 ^18.2.0", "18.3.1"),
+        ("~18.2.0 18.2.5", "18.2.5"),
+        ("18.2.5 ~18.2.0", "18.2.5"),
+        # Partial versions and wildcards.
+        ("^18", "18.0.0"),
+        ("~18", "18.0.0"),
+        ("18", "18.0.0"),
+        ("=18", "18.0.0"),
+        ("18.x", "18.0.0"),
+        ("18.*", "18.0.0"),
+        ("18.X <20", "18.0.0"),
+        ("18.2.x", "18.2.0"),
+        (">18.x", "19.0.0"),
+        (">18.2.x", "18.3.0"),
+        (">=18.2.0 *", "18.2.0"),
+        ("*", None),
+        ("", None),
+        ("latest", None),
+        (">=18.2.0 || *", None),
+        # Prereleases, build metadata and hyphen ranges.
+        (">=18.2.0-rc.1", "18.2.0"),
+        ("18.2.0+build.1", "18.2.0"),
+        ("18.2.0-alpha.1 - 19.0.0", "18.2.0"),
+        ("18.x - 19.x", "18.0.0"),
+        ("18\t-\t20", "18.0.0"),
+        ("* - 20", None),
+        ("- 20.0.0", None),
+        ("18.2.0 - ", None),
+        (">18 - 20", None),
+        ("18 - 19 - 20", None),
+        # Malformed comparators.
+        (">=18.2.0BAD <20.0.0", None),
+        (">=18.2.0.1 <20.0.0", None),
+        (">=18.2.0<20.0.0", None),
+        ("<20.0.0>=18.2.0", None),
+        (">=18.2.0 || bad", None),
+        # workspace:, npm: and #semver: protocols.
+        ("workspace:<20.0.0 >=18.2.0", "18.2.0"),
+        ("workspace:^18.2.0", "18.2.0"),
+        ("workspace:react@^18", "18.0.0"),
+        ("workspace:<20.0.0", None),
+        ("workspace:*", None),
+        ("workspace:^", None),
+        ("workspace:~", None),
+        ("npm:react@<20.0.0 >=18.2.0", "18.2.0"),
+        ("npm:pkg1.2@^18.2.0", "18.2.0"),
+        ("npm:@scope/pkg-1.2@<20.0.0 >=18.2.0", "18.2.0"),
+        ("npm:^18.2.0", "18.2.0"),
+        ("npm:react@<20.0.0", None),
+        ("npm:@scope/pkg-1.2", None),
+        # Git, URL and path specifiers.
+        ("github:example/react#semver:<20.0.0 >=18.2.0", "18.2.0"),
+        ("github:example/react#semver:<20.0.0", None),
+        ("example/react#v18.2.0", "18.2.0"),
+        ("https://example.com/react-18.2.0.tgz", "18.2.0"),
+        ("file:../react-18.2.0.tgz", "18.2.0"),
+    ],
+)
+def test_npm_comparison_baseline(tmp_path, specifier, expected):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"devDependencies": {"react": specifier}}), encoding="utf-8")
+
+    assert parse_manifest(manifest)[0].current_version == expected
+
+
 def test_version_delta_distinguishes_release_sizes():
     assert version_delta("1.4.2", "v2.0.0") == "major"
     assert version_delta("1.4.2", "1.5.0") == "minor"
