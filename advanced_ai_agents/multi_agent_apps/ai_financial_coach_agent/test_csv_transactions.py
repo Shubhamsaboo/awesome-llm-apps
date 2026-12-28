@@ -27,6 +27,26 @@ class TransactionCsvTests(unittest.TestCase):
         self.assertTrue(validate_csv_format(file)[0])
         self.assertEqual(file.tell(), 0)
 
+    def test_misplaced_separators_do_not_change_the_transaction_value(self):
+        for amount in ('12,50', '1,23.45', '1.2,34', '1$25', '$$25'):
+            with self.subTest(amount=amount):
+                content = f'Date,Category,Amount\n2026-01-01,Food,"{amount}"\n'.encode()
+                with self.assertRaises(ValueError):
+                    parse_csv_transactions(content)
+                file = BytesIO(content)
+                self.assertFalse(validate_csv_format(file)[0])
+                self.assertEqual(file.tell(), 0)
+
+    def test_grouped_refunds_and_plain_amounts_can_share_a_file(self):
+        content = (
+            b'Date,Category,Amount\n'
+            b'2026-01-01,Travel,"-$1,200.50"\n'
+            b'2026-01-02,Travel,"$-1,000.25"\n'
+            b'2026-01-03,Travel,2300.75\n'
+        )
+        result = parse_csv_transactions(content)
+        self.assertEqual(result['category_totals'], [{'Category': 'Travel', 'Amount': 100.0}])
+
     def test_incomplete_or_nonfinite_rows_are_rejected_consistently(self):
         rows = [
             ',Food,10', '2026-01-01,,10', '2026-01-01,   ,10',
