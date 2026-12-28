@@ -14,7 +14,7 @@ Choose one size per fresh cluster. These memory requests cover workers only.
 
 The driver saves ten signups per agent, then suspends the actor. For each follow-up it selects the opposite worker pool. It checks that the worker Pod changed, the conversation retained the batch ID and the SDK read the file with the extra Friday signup. Agent 001 should return `6 1 1 1 2` for Monday through Friday. Each agent has distinct rows and daily totals. The driver checks the actual file read as well as the answer, so even a different file with matching totals fails.
 
-Add `--gemini` to any size to make **billable Vertex AI calls**. Export `PROJECT_ID` and sign in locally with a `gcloud` account authorized for `GEMINI_MODEL` (default `gemini-helium`) at the global endpoint. The driver sends the synthetic conversation and tool output over HTTPS. The access token stays on the host. Each turn allows up to six model calls and four tool calls.
+Add `--gemini` to any size to make **billable Google Cloud calls**. Export `PROJECT_ID` and sign in locally with a `gcloud` account authorized for `GEMINI_MODEL` (default `gemini-helium`) at the global endpoint. The driver sends the synthetic conversation and tool output over HTTPS. The access token stays on the host. Each turn allows up to six model calls and four tool calls.
 
 ## Inspect or repeat a local run
 

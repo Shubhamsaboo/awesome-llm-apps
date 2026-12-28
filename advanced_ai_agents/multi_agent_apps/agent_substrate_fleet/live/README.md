@@ -16,7 +16,7 @@ Open the URL printed by `run`. Watch four batches of five, then agents 001 and 0
 
 ## Run with Gemini Helium
 
-To try a single handoff, follow the [Vertex AI setup](advanced.md#size-and-model) and use `./demo run --small --gemini` in place of `./demo run` on a fresh cluster. Vertex AI calls are billable. Expect four turns and one handoff. Agent 001 should reopen its CSV on the other worker and report `6 1 1 1 2` for Monday through Friday.
+To try a single handoff, follow the [Google Cloud setup](advanced.md#size-and-model) and use `./demo run --small --gemini` in place of `./demo run` on a fresh cluster. Google Cloud calls are billable. Expect four turns and one handoff. Agent 001 should reopen its CSV on the other worker and report `6 1 1 1 2` for Monday through Friday.
 
 ## Clean up
 

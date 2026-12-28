@@ -10,23 +10,23 @@ Follow Sofia’s agent in the replay. It saves a signup list on **worker 7**, th
 
 ## Watch the Gemini Helium replay
 
-You only need **Python 3.11+ and a browser**. The viewer reads a local recording without calling a model or starting a cluster.
+You only need **Python 3.11+ and a browser**. The viewer runs locally and replays a recorded 100-agent run without calling a model or starting a cluster.
 
 ```bash
-# From the root of this checkout:
-cd advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
+git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
+cd awesome-llm-apps/advanced_ai_agents/multi_agent_apps/agent_substrate_fleet
 python3 app.py
 ```
 
-Open [the viewer](http://127.0.0.1:8174/) and click **Replay handoff** to follow Sofia. Select any agent to inspect its timeline, or choose **Watch film** for a 24-second overview.
+Once `app.py` is running, open `http://127.0.0.1:8174/` directly in your browser's address bar (it is a local loopback server, not a hosted URL) and click **Replay handoff** to follow Sofia. Select any agent to inspect its timeline, or choose **Watch film** for a 24-second animated overview.
 
 <br clear="all">
 
 ![Fleet explorer replay paused on Sofia's second turn](assets/fleet.jpg)
 
-## What's recorded?
+## What's in the replay?
 
-The [recording](static/sample.json) follows **Gemini Helium** on Vertex AI through 100 saves and ten follow-ups. The workers ran in a kind cluster on a Google Compute Engine VM with Agent Substrate v1.1.0 and Antigravity SDK 0.1.24. Names and signups are synthetic. The host recorded worker assignments and tool events over SSH, so timings include network overhead.
+The replay captures **Gemini Helium** on Google Cloud through 100 saves and ten follow-ups. The workers ran in a kind cluster on a Google Compute Engine VM with Agent Substrate v1.1.0 and Antigravity SDK 0.1.24. Names and signups are synthetic. The host recorded worker assignments and tool events over SSH, so timings include network overhead.
 
 - All **110 turns** finished. All ten returning agents changed workers by design.
 - Sharing **20 worker slots** across 100 agents uses 80% fewer slots than dedicating one per agent. This measures capacity only.
@@ -56,9 +56,9 @@ Follow the [Linux setup guide](live/README.md), then run `./demo up` from the ex
 
 **Scripted mode** is the default. The SDK writes and reads real files without a model key or cloud account.
 
-**Gemini Helium** uses billable Vertex AI calls. After [configuring your Google Cloud project](live/advanced.md#size-and-model), add `--gemini` to any command above. To reproduce the recorded fleet size, run `./demo run --fleet --gemini`. Set `GEMINI_MODEL` to override the default `gemini-helium`.
+**Gemini Helium** uses billable Google Cloud calls. After [configuring your Google Cloud project](live/advanced.md#size-and-model), add `--gemini` to any command above. To reproduce the recorded fleet size, run `./demo run --fleet --gemini`. Set `GEMINI_MODEL` to override the default `gemini-helium`.
 
-Open the URL printed by the driver to watch **Live**. Switch to **Replay** for the included recording or **Last run** for your own results. When finished, stop the viewer with Ctrl+C and run `./demo down` to remove the demo cluster, snapshots and registry.
+Open the local URL printed by the driver in your browser to watch **Live**. Switch to **Replay** for the bundled Gemini Helium run or **Last run** for your own results. When finished, stop the viewer with Ctrl+C and run `./demo down` to remove the demo cluster, snapshots and registry.
 
 ## Offline checks
 
