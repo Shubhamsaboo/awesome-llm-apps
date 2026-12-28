@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: "24"
       - run: python .github/scripts/test_maintenance.py
-      - run: node --test advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/client/test/*.mjs generative_ui_agents/ai-mcp-app-builder/apps/web/test/*.mjs
+      - run: node --test advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/client/test/*.mjs generative_ui_agents/ai-mcp-app-builder/apps/web/test/*.mjs generative_ui_agents/ai-knowledge-explorer/tests/*.mjs
       - run: node --test plugins/open-capture/tests/{comparison-transparency,compositor,schema-timeline}.test.mjs generative_ui_agents/ai-shadcn-component-generator/apps/ui/src/lib/tree-to-jsx.test.mjs
       - run: python -m unittest discover -s voice_ai_agents/customer_support_voice_agent -p "test_*.py"
       - run: |

@@ -112,7 +112,7 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
     if os.path.isdir(upload_dir):
         for fpath in sorted(glob.glob(os.path.join(upload_dir, "*"))):
             try:
-                with open(fpath, "r") as f:
+                with open(fpath, "r", encoding="utf-8") as f:
                     content = f.read()
                 name = _upload_name(fpath)
                 all_content += f"\n\n--- {name} ---\n{content}"
