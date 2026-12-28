@@ -55,7 +55,7 @@ The application follows a two-stage RAG process:
 
 1.  **Retrieval**: 
     - When you load sample images or upload your own images/PDFs:
-        - Regular images are converted to base64 strings.
+        - Regular images are converted to base64 strings. For photos, retrieval, answering, thumbnails, and the retrieved image all use the rotation or reflection specified by the EXIF orientation tag. The uploaded file stays unchanged.
         - **PDFs are processed page by page**: Each page is rendered as an image, saved temporarily, and converted to a base64 string.
     - Cohere's `embed-v4.0` model (with `input_type="search_document"`) is used to generate a dense vector embedding for each image or PDF page image.
     - When you ask a question, the text query is embedded using the same `embed-v4.0` model (with `input_type="search_query"`).

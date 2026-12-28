@@ -4,7 +4,7 @@ from pathlib import Path
 import io
 import base64
 import PIL
-from PIL import Image
+from PIL import Image, ImageOps
 import tqdm
 import numpy as np
 import streamlit as st
@@ -96,10 +96,21 @@ def resize_image(pil_image: PIL.Image.Image) -> None:
         new_height = int(org_height * scale_factor)
         pil_image.thumbnail((new_width, new_height))
 
+def _open_oriented_image(img_path: str) -> Image.Image:
+    """Apply camera orientation before an encoder or st.image drops the EXIF tag."""
+    with Image.open(img_path) as image:
+        # Transpose in place: the Gemini SDK picks its encoder from the image's type and filename.
+        ImageOps.exif_transpose(image, in_place=True)
+    if image.format == "MPO":
+        # Phones save some .jpg photos as MPO. The first frame is a regular JPEG.
+        image.format = "JPEG"
+    return image
+
+
 # Convert images to a base64 string before sending it to the API
 def base64_from_image(img_path: str) -> str:
     """Converts an image file to a base64 encoded string."""
-    pil_image = PIL.Image.open(img_path)
+    pil_image = _open_oriented_image(img_path)
     img_format = pil_image.format if pil_image.format else "PNG"
 
     resize_image(pil_image)
@@ -322,7 +333,7 @@ def answer(question: str, img_path: str, gemini_client) -> str:
         elif not os.path.exists(img_path): missing.append(f"Image file at {img_path}")
         return f"Answering prerequisites not met ({', '.join(missing)} missing or invalid)."
     try:
-        img = PIL.Image.open(img_path)
+        img = _open_oriented_image(img_path)
         prompt = [f"""Answer the question based on the following image. Be as elaborate as possible giving extra relevant information.
 Don't use markdown formatting in the response.
 Please provide enough context for your answer.
@@ -470,7 +481,9 @@ else:
                     # Add try-except for missing files during display
                     try:
                          # Display PDF pages differently? For now, just show the image
-                         st.image(st.session_state.image_paths[i], width=100, caption=os.path.basename(st.session_state.image_paths[i]))
+                         thumbnail = _open_oriented_image(st.session_state.image_paths[i])
+                         thumbnail.thumbnail((100, thumbnail.height))
+                         st.image(thumbnail, width=100, caption=os.path.basename(st.session_state.image_paths[i]))
                     except FileNotFoundError:
                         st.error(f"Missing: {os.path.basename(st.session_state.image_paths[i])}")
         else:
@@ -509,7 +522,7 @@ if run_button:
                              page_name = parts[-1]
                              caption = f"Retrieved content for: '{question}' (Source: {pdf_name}.pdf, {page_name.replace('.png','')})"
 
-                    retrieved_image_placeholder.image(top_image_path, caption=caption, use_container_width=True)
+                    retrieved_image_placeholder.image(_open_oriented_image(top_image_path), caption=caption, use_container_width=True)
 
                     with st.spinner("Generating answer..."):
                         final_answer = answer(question, top_image_path, genai_client)
