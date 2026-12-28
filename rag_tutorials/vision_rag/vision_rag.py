@@ -97,9 +97,13 @@ def resize_image(pil_image: PIL.Image.Image) -> None:
         pil_image.thumbnail((new_width, new_height))
 
 def _open_oriented_image(img_path: str) -> Image.Image:
-    """Apply camera orientation before either encoder drops the EXIF tag."""
-    image = Image.open(img_path)
-    ImageOps.exif_transpose(image, in_place=True)
+    """Apply camera orientation before an encoder or st.image drops the EXIF tag."""
+    with Image.open(img_path) as image:
+        # Transpose in place: the Gemini SDK picks its encoder from the image's type and filename.
+        ImageOps.exif_transpose(image, in_place=True)
+    if image.format == "MPO":
+        # Phones save some .jpg photos as MPO. The first frame is a regular JPEG.
+        image.format = "JPEG"
     return image
 
 
@@ -477,7 +481,9 @@ else:
                     # Add try-except for missing files during display
                     try:
                          # Display PDF pages differently? For now, just show the image
-                         st.image(st.session_state.image_paths[i], width=100, caption=os.path.basename(st.session_state.image_paths[i]))
+                         thumbnail = _open_oriented_image(st.session_state.image_paths[i])
+                         thumbnail.thumbnail((100, thumbnail.height))
+                         st.image(thumbnail, width=100, caption=os.path.basename(st.session_state.image_paths[i]))
                     except FileNotFoundError:
                         st.error(f"Missing: {os.path.basename(st.session_state.image_paths[i])}")
         else:
@@ -516,7 +522,7 @@ if run_button:
                              page_name = parts[-1]
                              caption = f"Retrieved content for: '{question}' (Source: {pdf_name}.pdf, {page_name.replace('.png','')})"
 
-                    retrieved_image_placeholder.image(top_image_path, caption=caption, use_container_width=True)
+                    retrieved_image_placeholder.image(_open_oriented_image(top_image_path), caption=caption, use_container_width=True)
 
                     with st.spinner("Generating answer..."):
                         final_answer = answer(question, top_image_path, genai_client)
