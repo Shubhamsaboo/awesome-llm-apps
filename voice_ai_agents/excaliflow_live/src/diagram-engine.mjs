@@ -914,8 +914,11 @@ function applyRemovalsAndRenames(ctx, removeItems, renameItems) {
     for (const ref of removeItems) {
       const refLower = String(ref || '').trim().toLowerCase();
       if (refLower === 'selected' || refLower === 'this' || refLower === 'selection') {
-        for (const el of elements) {
-          if (selSet.has(el.id) && !removedIds.has(el.id)) {
+        const picked = elements.filter(el => selSet.has(el.id));
+        // "this" is whatever is clicked, else whatever is under the pointer.
+        const usePointer = refLower === 'this' && picked.length === 0;
+        for (const el of usePointer ? elements.filter(el => el.id === opts.pointerId) : picked) {
+          if (!removedIds.has(el.id)) {
             removedIds.add(el.id);
             actions.push(`Removed ${isBoxElement(el) ? firstLine(el) : el.type}`);
           }
