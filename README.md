@@ -103,12 +103,10 @@ npm start
 
 *Begin with a CSV or a trip plan, then work up to earnings calls and public records.*
 
-*   [❤️‍🩹 AI Breakup Recovery Agent](starter_ai_agents/ai_breakup_recovery_agent/) - Offers support, closure, and a daily recovery routine
 *   [📊 AI Data Analysis Agent](starter_ai_agents/ai_data_analysis_agent/) - Answers plain-English questions about any CSV or Excel file
 *   [🛫 AI Travel Agent](starter_ai_agents/ai_travel_agent/) - Plans day-by-day trips with OpenAI or a local model
 *   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - Pays for data per call from its own wallet, with no subscriptions
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Asks several LLMs the same question and combines their answers
-*   [💹 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Analyzes stocks with Grok, market data, and web search
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Researches a topic with several agents and writes a cited report
 *   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Allows, blocks, or asks a human to approve each agent action
 *   [🏚️ AI Home Renovation Agent](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/) - Turns room photos into a plan and Nano Banana Pro renders
