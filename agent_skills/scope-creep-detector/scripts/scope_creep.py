@@ -17,7 +17,6 @@ import collections
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -46,6 +45,7 @@ SYMBOL_RE = re.compile(
 HUNK_RE = re.compile(
     r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$"
 )
+HEADER_PATH_RE = re.compile(r'"(?:\\.|[^"\\])*"|\S+', re.ASCII)
 REQUIREMENTS_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
 JSON_PROPERTY_RE = re.compile(r'^\s*"([A-Za-z0-9@/_.-]+)"\s*:\s*(.+?)[,]?\s*$')
 PYPROJECT_STRING_RE = re.compile(r'^\s*["\']([A-Za-z0-9][A-Za-z0-9_.-]*)[^"\']*["\']\s*,?\s*(?:\]\s*)?(?:#.*)?$')
@@ -59,8 +59,9 @@ def clean_path(value):
         value = value.split("\t", 1)[0].rstrip()
     if value.startswith('"') and value.endswith('"'):
         try:
-            value = json.loads(value)
-        except json.JSONDecodeError:
+            # git writes a non-ASCII name as the octal bytes of its UTF-8 form: "caf\303\251"
+            value = value[1:-1].encode().decode("unicode_escape").encode("latin-1").decode()
+        except UnicodeError:
             value = value[1:-1]
     if value in {"/dev/null", "dev/null"}:
         return None
@@ -87,10 +88,7 @@ def parse_diff(text):
 
     for raw in text.splitlines():
         if raw.startswith("diff --git "):
-            try:
-                parts = shlex.split(raw)
-            except ValueError:
-                parts = raw.split()
+            parts = HEADER_PATH_RE.findall(raw)
             old_path = clean_path(parts[2]) if len(parts) > 2 else None
             new_path = clean_path(parts[3]) if len(parts) > 3 else None
             current = new_file(old_path, new_path)
@@ -587,7 +585,7 @@ def diff_command(args, context, pathspecs=()):
 
 def read_diff(args):
     if args.diff == "-":
-        return sys.stdin.read()
+        return sys.stdin.buffer.read().decode("utf-8", "replace")
     if args.diff:
         with open(args.diff, encoding="utf-8", errors="replace") as handle:
             return handle.read()
@@ -678,6 +676,8 @@ def main(argv=None):
         print("scope_creep.py: error: %s" % error, file=sys.stderr)
         return 2
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if args.json:
         json.dump(report, sys.stdout, indent=2, sort_keys=True)
         sys.stdout.write("\n")
