@@ -260,6 +260,38 @@ def test_npm_aliases_watch_the_target_package_and_keep_the_alias_label(tmp_path)
     ]
 
 
+def test_npm_protocol_only_version_specs_keep_the_dependency_key_repo(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({
+        "dependencies": {
+            "react": "npm:18.2.0",
+            "vite": "npm:~8.0.0",
+            "zod": "npm:v3.22.0",
+        },
+        "devDependencies": {
+            "@anthropic-ai/sdk": "npm:0.50.x",
+            "openai": "npm:19.0.0-rc.1",
+        },
+    }), encoding="utf-8")
+
+    dependencies = parse_manifest(manifest)
+    assert [(item.name, item.github_repo, item.current_version, item.target_package) for item in dependencies] == [
+        ("react", "facebook/react", "18.2.0", None),
+        ("vite", "vitejs/vite", "8.0.0", None),
+        ("zod", "colinhacks/zod", "3.22.0", None),
+        ("@anthropic-ai/sdk", "anthropics/anthropic-sdk-typescript", "0.50.0", None),
+        ("openai", "openai/openai-node", "19.0.0", None),
+    ]
+
+    candidates, errors = build_release_candidates(dependencies[:1], {
+        "facebook/react": [{"tag_name": "v19.0.0"}],
+    })
+    assert errors == []
+    assert [(item.dependency, item.release_version, item.version_delta) for item in candidates] == [
+        ("react", "19.0.0", "major"),
+    ]
+
+
 def test_explicit_repository_overrides_ecosystem_defaults(tmp_path):
     manifest = tmp_path / "package.json"
     manifest.write_text(json.dumps({"dependencies": {"openai": "github:example/sdk#v1.2.3"}}))

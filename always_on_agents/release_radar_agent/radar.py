@@ -47,7 +47,7 @@ NPM_COMPARATOR_PATTERN = re.compile(
 # Monorepos tag each package's release with its name, e.g. "langchain-core==1.8.5"
 # in langchain-ai/langchain or "create-vite@9.4.0" in vitejs/vite.
 PACKAGE_TAG_PATTERN = re.compile(r"^(@?[A-Za-z0-9_./-]+?)(?:==|@)v?\d")
-NPM_ALIAS_PATTERN = re.compile(r"^npm:((?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+)(?:@|$)", re.IGNORECASE)
+NPM_ALIAS_PATTERN = re.compile(r"^npm:((?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+)(@|$)", re.IGNORECASE)
 GITHUB_PATTERN = re.compile(
     r"(?:github\.com/|github:)([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE
 )
@@ -161,14 +161,26 @@ def _tag_package(tag_name: str) -> str | None:
     return _normalize_name(match.group(1)) if match else None
 
 
+def _npm_alias_target(specifier: str) -> str | None:
+    match = NPM_ALIAS_PATTERN.match(specifier.strip())
+    if not match:
+        return None
+    target, separator = match.groups()
+    # Protocol-only version specs such as "npm:18.2.0" or "npm:~18.2.0"
+    # target the dependency key itself rather than an aliased package.
+    if not separator and NPM_COMPARATOR_PATTERN.fullmatch(target):
+        return None
+    return target.lower()
+
+
 def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
     is_npm = Path(manifest).name == "package.json"
     normalized_name = _normalize_name(name)
     lookup_name = name.strip().lower() if is_npm else normalized_name
     version_specifier = specifier.split(";", 1)[0]
-    alias = NPM_ALIAS_PATTERN.match(version_specifier.strip()) if is_npm else None
-    if alias:
-        lookup_name = alias[1].lower()
+    alias_target = _npm_alias_target(version_specifier) if is_npm else None
+    if alias_target:
+        lookup_name = alias_target
     known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
     github_repo = _github_repo_from_spec(specifier) or known_repos.get(lookup_name)
     if is_npm:
@@ -182,7 +194,7 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
         current_version=current_version,
         github_repo=github_repo,
         manifest=manifest,
-        target_package=_normalize_name(lookup_name) if alias else None,
+        target_package=_normalize_name(lookup_name) if alias_target else None,
     )
 
 
