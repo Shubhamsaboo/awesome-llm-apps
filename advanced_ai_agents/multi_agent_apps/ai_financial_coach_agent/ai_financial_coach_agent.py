@@ -517,8 +517,8 @@ def display_debt_reduction(plan: Dict[str, Any]):
 def parse_csv_transactions(file_content) -> Dict[str, Any]:
     """Parse CSV file content into a list of transactions"""
     try:
-        # Otherwise an all-digit date column reaches to_datetime as nanoseconds since 1970.
-        df = pd.read_csv(StringIO(file_content.decode('utf-8')), dtype={'Date': str})
+        # Keep calendar dates and amount separators intact until validation.
+        df = pd.read_csv(StringIO(file_content.decode('utf-8')), dtype={'Date': str, 'Amount': str})
         
         # Validate required columns
         required_columns = ['Date', 'Category', 'Amount']
@@ -541,8 +541,12 @@ def parse_csv_transactions(file_content) -> Dict[str, Any]:
             raise ValueError("Date must be valid for every transaction")
         df['Date'] = dates.dt.strftime('%Y-%m-%d')
         
-        # Convert amount strings to float, handling currency symbols and commas
-        df['Amount'] = df['Amount'].replace(r'[$,]', '', regex=True).astype(float)
+        # Only strip a leading dollar sign. Removing arbitrary punctuation turns 12,50 into 1250.
+        amounts = df['Amount'].str.strip().str.replace(r'^([+-]?)\$\s*', r'\1', regex=True)
+        grouped = amounts[amounts.str.contains(',', regex=False)]
+        if not grouped.str.fullmatch(r'[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?').all():
+            raise ValueError("Use commas only for thousands and a period for decimals (e.g. 1,234.56)")
+        df['Amount'] = amounts.str.replace(',', '', regex=False).astype(float)
         if not df['Amount'].map(math.isfinite).all():
             raise ValueError("Amount must be finite for every transaction")
         
