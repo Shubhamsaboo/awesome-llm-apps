@@ -1,11 +1,12 @@
 """Exercise plan generation and persistence with offline research-agent outputs."""
 
+import asyncio
 import importlib
 import json
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
@@ -30,6 +31,19 @@ def sqlite_engine(path):
     fail with "database is locked" no matter how long the busy timeout is.
     """
     engine = create_async_engine(f"sqlite+aiosqlite:///{path}", connect_args={"timeout": 60})
+
+    # A cancelled SELECT can keep its cursor alive after the connection is
+    # discarded. Roll back its write lock before close, and let the next writer
+    # commit while the old read cursor still exists.
+    @event.listens_for(engine.sync_engine, "first_connect")
+    def enable_wal(dbapi_connection, record):
+        with closing(dbapi_connection.cursor()) as cursor:
+            cursor.execute("PRAGMA journal_mode=WAL")
+
+    @event.listens_for(engine.sync_engine, "invalidate")
+    def rollback_cancelled_query(dbapi_connection, record, error):
+        if isinstance(error, asyncio.CancelledError):
+            dbapi_connection.rollback()
 
     @event.listens_for(engine.sync_engine, "connect")
     def leave_transactions_to_sqlalchemy(dbapi_connection, record):
