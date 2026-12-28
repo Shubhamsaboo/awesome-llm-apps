@@ -228,6 +228,70 @@ def test_package_ecosystem_selects_the_correct_sdk_repository(tmp_path):
     ]
 
 
+def test_npm_aliases_watch_the_target_package_and_keep_the_alias_label(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"dependencies": {
+        "vite-legacy": "npm:vite@^8.0.0",
+        "claude-sdk": "npm:@anthropic-ai/sdk",
+        "react": "npm:unmapped-package@^1.0.0",
+    }}), encoding="utf-8")
+
+    dependencies = parse_manifest(manifest)
+    assert [item.github_repo for item in dependencies] == [
+        "vitejs/vite", "anthropics/anthropic-sdk-typescript", None,
+    ]
+    assert [item.current_version for item in dependencies] == ["8.0.0", None, "1.0.0"]
+
+    candidates, errors = build_release_candidates(dependencies, {
+        "vitejs/vite": [
+            {"tag_name": "create-vite@9.4.0"},
+            {"tag_name": "vite@9.0.0"},
+        ],
+        "anthropics/anthropic-sdk-typescript": [
+            {"tag_name": "@anthropic-ai/other@2.0.0"},
+            {"tag_name": "@anthropic-ai/sdk@1.0.0"},
+        ],
+    })
+
+    assert errors == ["No GitHub repository mapping for react."]
+    assert [(item.dependency, item.release_version) for item in candidates] == [
+        ("vite-legacy", "9.0.0"),
+        ("claude-sdk", "1.0.0"),
+    ]
+
+
+def test_npm_protocol_only_version_specs_keep_the_dependency_key_repo(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({
+        "dependencies": {
+            "react": "npm:18.2.0",
+            "vite": "npm:~8.0.0",
+            "zod": "npm:v3.22.0",
+        },
+        "devDependencies": {
+            "@anthropic-ai/sdk": "npm:0.50.x",
+            "openai": "npm:19.0.0-rc.1",
+        },
+    }), encoding="utf-8")
+
+    dependencies = parse_manifest(manifest)
+    assert [(item.name, item.github_repo, item.current_version, item.target_package) for item in dependencies] == [
+        ("react", "facebook/react", "18.2.0", None),
+        ("vite", "vitejs/vite", "8.0.0", None),
+        ("zod", "colinhacks/zod", "3.22.0", None),
+        ("@anthropic-ai/sdk", "anthropics/anthropic-sdk-typescript", "0.50.0", None),
+        ("openai", "openai/openai-node", "19.0.0", None),
+    ]
+
+    candidates, errors = build_release_candidates(dependencies[:1], {
+        "facebook/react": [{"tag_name": "v19.0.0"}],
+    })
+    assert errors == []
+    assert [(item.dependency, item.release_version, item.version_delta) for item in candidates] == [
+        ("react", "19.0.0", "major"),
+    ]
+
+
 def test_explicit_repository_overrides_ecosystem_defaults(tmp_path):
     manifest = tmp_path / "package.json"
     manifest.write_text(json.dumps({"dependencies": {"openai": "github:example/sdk#v1.2.3"}}))

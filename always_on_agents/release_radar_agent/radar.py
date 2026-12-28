@@ -47,6 +47,7 @@ NPM_COMPARATOR_PATTERN = re.compile(
 # Monorepos tag each package's release with its name, e.g. "langchain-core==1.8.5"
 # in langchain-ai/langchain or "create-vite@9.4.0" in vitejs/vite.
 PACKAGE_TAG_PATTERN = re.compile(r"^(@?[A-Za-z0-9_./-]+?)(?:==|@)v?\d")
+NPM_ALIAS_PATTERN = re.compile(r"^npm:((?:@[a-z0-9._~-]+/)?[a-z0-9._~-]+)(@|$)", re.IGNORECASE)
 GITHUB_PATTERN = re.compile(
     r"(?:github\.com/|github:)([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)", re.IGNORECASE
 )
@@ -58,6 +59,7 @@ class Dependency:
     current_version: str | None
     github_repo: str | None
     manifest: str
+    target_package: str | None = None
 
 
 @dataclass(frozen=True)
@@ -159,13 +161,28 @@ def _tag_package(tag_name: str) -> str | None:
     return _normalize_name(match.group(1)) if match else None
 
 
+def _npm_alias_target(specifier: str) -> str | None:
+    match = NPM_ALIAS_PATTERN.match(specifier.strip())
+    if not match:
+        return None
+    target, separator = match.groups()
+    # Protocol-only version specs such as "npm:18.2.0" or "npm:~18.2.0"
+    # target the dependency key itself rather than an aliased package.
+    if not separator and NPM_COMPARATOR_PATTERN.fullmatch(target):
+        return None
+    return target.lower()
+
+
 def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
     is_npm = Path(manifest).name == "package.json"
     normalized_name = _normalize_name(name)
     lookup_name = name.strip().lower() if is_npm else normalized_name
+    version_specifier = specifier.split(";", 1)[0]
+    alias_target = _npm_alias_target(version_specifier) if is_npm else None
+    if alias_target:
+        lookup_name = alias_target
     known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
     github_repo = _github_repo_from_spec(specifier) or known_repos.get(lookup_name)
-    version_specifier = specifier.split(";", 1)[0]
     if is_npm:
         current_version = _npm_version(version_specifier)
     elif version_specifier.startswith("@") or "://" in version_specifier:
@@ -177,6 +194,7 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
         current_version=current_version,
         github_repo=github_repo,
         manifest=manifest,
+        target_package=_normalize_name(lookup_name) if alias_target else None,
     )
 
 
@@ -379,12 +397,13 @@ def build_release_candidates(
         if not dependency.github_repo:
             errors.append(f"No GitHub repository mapping for {dependency.name}.")
             continue
+        package_name = dependency.target_package or dependency.name
         for release in release_data_by_repo.get(dependency.github_repo, []):
             if release.get("draft") or release.get("prerelease"):
                 continue
             tag_name = str(release.get("tag_name") or release.get("name") or "")
             tag_package = _tag_package(tag_name)
-            if tag_package and tag_package != dependency.name:
+            if tag_package and tag_package != package_name:
                 continue
             release_version = _extract_version(tag_name)
             if not release_version:
