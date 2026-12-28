@@ -73,7 +73,7 @@ REWRITE = re.compile(
 )
 
 
-def sh(args, cwd=None):
+def sh(args, cwd=None, strip=True):
     """Run a command, return stdout or '' on any failure. Never raises."""
     try:
         # Decode git output as UTF-8. With text=True and no encoding, Python uses
@@ -81,9 +81,18 @@ def sh(args, cwd=None):
         # on non-Latin-1 bytes in commit messages (emoji, em-dashes, …).
         out = subprocess.run(args, cwd=cwd, capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=30)
-        return out.stdout.strip() if out.returncode == 0 else ""
+        if out.returncode != 0:
+            return ""
+        return out.stdout.strip() if strip else out.stdout
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def git_paths(args, cwd):
+    """Run a git command that lists paths. With -z, git does not quote non-ASCII names."""
+    # With log.showSignature set, git prints signature checks between the paths.
+    out = sh(["git", "-c", "log.showSignature=false", *args, "-z"], cwd=cwd, strip=False)
+    return [p for p in out.split("\0") if p]
 
 
 def path_words(path):
@@ -198,13 +207,13 @@ def read_repo(path, my_emails):
             if my_emails else len(commits))
     remote = sh(["git", "remote", "get-url", "origin"], cwd=path)
 
-    files = sh(["git", "ls-files"], cwd=path).splitlines()
+    files = git_paths(["ls-files"], path)
     file_names = {Path(f).name for f in files}
     top_dirs = {f.split("/")[0] for f in files if "/" in f}
 
     # files touched by the last 3 commits — where it died
     last_touched = [path_words(f) for f in
-                    sh(["git", "log", "-3", "--name-only", "--format="], cwd=path).splitlines()]
+                    git_paths(["log", "-3", "--name-only", "--format="], path)]
 
     has_deploy = any(is_deploy_file(f) for f in files)
     has_tests = any(TEST_HINTS.search(path_words(f)) for f in files)
@@ -213,9 +222,7 @@ def read_repo(path, my_emails):
 
     # how much of the history is config-shuffling vs actual code
     # (--format= keeps the output to file paths only, one per touch)
-    touches = [l for l in
-               sh(["git", "log", "--name-only", "--format=", "--no-merges"], cwd=path).splitlines()
-               if l.strip()]
+    touches = git_paths(["log", "--name-only", "--format=", "--no-merges"], path)
     config_touches = sum(1 for l in touches if Path(l).name in CONFIG_FILES)
     total_touches = len(touches)
 

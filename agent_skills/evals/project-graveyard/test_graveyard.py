@@ -25,6 +25,7 @@ What it proves (each caught a real bug during development, or guards one):
   - a hint inside another word (AuthorCard.tsx, "support to", sign_update) is no evidence
   - LogIn, CheckOut, stripeclient/stripewebhook, Paddle billing/webhook, and emoji/WIP rewrites are caught
   - deploy config in a subfolder counts, while fixture/vendor/node_modules/testdata/example copies do not
+  - paths with non-ASCII characters are read like any other
   - --json report structure
 """
 
@@ -147,14 +148,27 @@ def build_lookalikes(root):
         "emoji-spiral": [("init", ["main.py"]), ("♻️ switch to Polars", ["a.py"]),
                          ("🚧 WIP port to Rust", ["b.py"])],
         "web-and-api": [("init", ["README.md", "api/main.py"]), ("Deploy", ["web/vercel.json"])],
+        "non-ascii": [("init", ["サイト/package.json", "サイト/tsconfig.json"]),
+                      ("Deploy", ["サイト/vercel.json", "サイト/app.spec.ts", "README-日本語.md"])],
         "sample-deploys": [("init", ["README.md", "app.py"]),
                            ("Add fixtures", ["fixtures/vercel.json", "vendor/pkg/vercel.json",
                                              "node_modules/pkg/fly.toml", "testdata/render.yaml",
-                                             "examples/netlify.toml"])],
+                                             "examples/netlify.toml", " vercel.json"])],
     }.items():
         d = repo(root, name)
         for day, (msg, files) in enumerate(history):
             commit(d, days_ago(200 - day), msg, files)
+
+    d = repo(root, "signed")
+    commit(d, days_ago(200), "init", ["package.json"])
+    raw = subprocess.run(["git", "cat-file", "commit", "HEAD"], cwd=d, capture_output=True, text=True).stdout
+    header, message = raw.split("\n\n", 1)
+    header = header.split("\ngpgsig ")[0]  # commit.gpgSign may be on
+    made_up = "gpgsig -----BEGIN SSH SIGNATURE-----\n made up\n -----END SSH SIGNATURE-----"
+    signed = subprocess.run(["git", "hash-object", "-t", "commit", "-w", "--stdin"], cwd=d, text=True,
+                            input="%s\n%s\n\n%s" % (header, made_up, message), capture_output=True).stdout.strip()
+    subprocess.run(["git", "update-ref", "HEAD", signed], cwd=d, check=True)
+    subprocess.run(["git", "config", "log.showSignature", "true"], cwd=d, check=True)
 
 
 def main():
@@ -212,9 +226,16 @@ def main():
         check("emoji/WIP rewrite prefixes are detected",
               causes["emoji-spiral"] == ["rewrite_spiral"], str(causes["emoji-spiral"]))
         tested = sorted(name for name, r in dead.items() if r["has_tests"])
-        check("Testimonials.tsx, latest.json and SPEC.md are not tests", tested == ["members", "shop"], str(tested))
+        check("Testimonials.tsx, latest.json and SPEC.md are not tests",
+              tested == ["members", "non-ascii", "shop"], str(tested))
+        check("a deploy config and a README with a non-ASCII path are found",
+              dead["non-ascii"]["has_deploy"] and dead["non-ascii"]["has_readme"])
+        check("config files with a non-ASCII path count as config",
+              dead["non-ascii"]["config_ratio"] == 0.4, str(dead["non-ascii"]["config_ratio"]))
+        check("log.showSignature does not hide a config file",
+              dead["signed"]["config_ratio"] == 1.0, str(dead["signed"]["config_ratio"]))
         check("deploy config in a subfolder is found", dead["web-and-api"]["has_deploy"])
-        check("fixture/vendor/node_modules/testdata/example deploy configs are ignored",
+        check("fixture/vendor/node_modules/testdata/example deploy configs and ' vercel.json' are ignored",
               not dead["sample-deploys"]["has_deploy"])
 
         print("redaction:")
