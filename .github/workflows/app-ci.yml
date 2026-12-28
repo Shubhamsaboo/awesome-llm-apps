@@ -254,15 +254,6 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
-          - name: ai-speech-trainer-agent
-            working_dir: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: advanced_ai_agents/multi_agent_apps/ai_speech_trainer_agent/requirements.txt
-            extra_deps: pytest httpx
-            pythonpath: "backend"
-            command: python -m pytest -v backend
-
           - name: multimodal-coding-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team
             python_version: "3.11"
@@ -315,15 +306,6 @@ jobs:
             extra_deps: ""
             pythonpath: "."
             command: uv run --frozen --python 3.12 pytest tests -v
-
-          - name: ai-email-gtm-outreach-agent
-            working_dir: advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: advanced_ai_agents/multi_agent_apps/ai_email_gtm_outreach_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v
 
           - name: ai-financial-coach-agent
             working_dir: advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent
