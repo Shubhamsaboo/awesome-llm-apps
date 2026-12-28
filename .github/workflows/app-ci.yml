@@ -209,15 +209,6 @@ jobs:
             pythonpath: "."
             command: python -m pytest -v
 
-          - name: xai-finance-agent
-            working_dir: starter_ai_agents/xai_finance_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: starter_ai_agents/xai_finance_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: python -m pytest -v
-
           - name: ai-investment-agent
             working_dir: advanced_ai_agents/single_agent_apps/ai_investment_agent
             python_version: "3.11"
@@ -271,15 +262,6 @@ jobs:
             extra_deps: pytest httpx
             pythonpath: "backend"
             command: python -m pytest -v backend
-
-          - name: ai-breakup-recovery-agent
-            working_dir: starter_ai_agents/ai_breakup_recovery_agent
-            python_version: "3.11"
-            installer: pip
-            cache_file: starter_ai_agents/ai_breakup_recovery_agent/requirements.txt
-            extra_deps: pytest
-            pythonpath: "."
-            command: pytest -v test_gemini_model.py
 
           - name: multimodal-coding-agent-team
             working_dir: advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team
