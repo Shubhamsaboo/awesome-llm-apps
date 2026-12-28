@@ -440,6 +440,44 @@ def check_api_renames():
     check("a method renamed in one of two classes is detected", renames == [("function", "foo", "bar")], renames)
 
 
+def check_quoted_paths():
+    print("paths that git quotes:")
+    before = {"café/package.json": long_package_json(2, False), "docs/it's.md": "one\n"}
+    after = {
+        "café/package.json": long_package_json(2, True),
+        "docs/it's.md": "two\n",
+        "docs/日本語.md": "one\n",
+        "docs/empty-é.md": "",  # only the "diff --git" line names an empty file
+    }
+    report = report_change(before, after, "staged")
+    paths = sorted(item["path"] for item in report["likely_creep"])
+    check("paths are reported as they are on disk", paths == sorted(after), paths)
+    deps = [(item["path"], item["name"]) for item in report["new_deps"]]
+    check("dependency is detected in a non-ASCII folder", deps == [("café/package.json", "kleur")], deps)
+
+    root = tempfile.mkdtemp(prefix="scope-creep-quoted-")
+    try:
+        for name, header in [
+            ("café.py", r'"a/caf\303\251.py" "b/caf\303\251.py"'),
+            ('say "hi".py', r'"a/say \"hi\".py" "b/say \"hi\".py"'),
+            ("back\\303.py", r'"a/back\\303.py" "b/back\\303.py"'),
+            # With core.quotePath=false, git leaves non-ASCII characters as they are.
+            ('日 "é".py', r'"a/日 \"é\".py" "b/日 \"é\".py"'),
+            ("Screenshot\u202fPM.png", "a/Screenshot\u202fPM.png b/Screenshot\u202fPM.png"),
+        ]:
+            write(root, "saved.diff", "diff --git %s\nold mode 100644\nnew mode 100755\n" % header)
+            result = subprocess.run(
+                [sys.executable, SCRIPT, "--diff", os.path.join(root, "saved.diff"), "--intent", "parser"],
+                capture_output=True,
+                env={**os.environ, "PYTHONIOENCODING": "ascii"},  # like output piped on Windows
+            )
+            shown = result.stdout.decode("utf-8", "replace").splitlines()[-1:]
+            expected = ["  SPLIT OR JUSTIFY: %s (no intent/path keyword overlap)" % name]
+            check("saved diff shows %r" % name, shown == expected, shown or result.stderr.decode()[-200:])
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def main():
     root = tempfile.mkdtemp(prefix="scope-creep-eval-")
     try:
@@ -586,6 +624,9 @@ def main():
 
         print()
         check_api_renames()
+
+        print()
+        check_quoted_paths()
 
         print()
         if all(checks):
