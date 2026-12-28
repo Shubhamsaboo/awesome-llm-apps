@@ -4,19 +4,31 @@ import re
 from textwrap import dedent
 
 
-_PYTHON_BLOCK = re.compile(
-    r"^ {0,3}(?P<fence>(?P<mark>`|~)(?P=mark){2,})[ \t]*(?:python|py)[ \t]*\r?\n"
-    r"(?P<code>.*?)^ {0,3}(?P=fence)(?P=mark)*[ \t]*(?=\r?$)",
-    re.MULTILINE | re.DOTALL | re.IGNORECASE,
+_FENCE = re.compile(
+    r"^ {0,3}(?P<fence>`{3,}|~{3,})(?P<info>[^\r\n]*)(?:\r?\n|$)",
+    re.MULTILINE,
 )
 
 
 def match_code_blocks(llm_response: str) -> str:
-    """Join every complete Python block in response order for one sandbox run."""
+    """Join complete Python blocks in response order for review."""
     if not isinstance(llm_response, str):
         return ""
-    return "\n\n".join(
-        dedent(match.group("code")).strip("\r\n")
-        for match in _PYTHON_BLOCK.finditer(llm_response)
-        if match.group("code").strip()
-    )
+
+    snippets = []
+    opening = None
+    for match in _FENCE.finditer(llm_response):
+        fence = match["fence"]
+        info = match["info"].strip(" \t")
+        if opening is None:
+            # Track all languages so quoted Python fences remain literal text.
+            if fence.startswith("`") and "`" in info:
+                continue
+            opening = match
+        elif not info and fence.startswith(opening["fence"]):
+            if opening["info"].strip(" \t").lower() in ("python", "py"):
+                code = llm_response[opening.end():match.start()]
+                if code.strip():
+                    snippets.append(dedent(code).strip("\r\n"))
+            opening = None
+    return "\n\n".join(snippets)

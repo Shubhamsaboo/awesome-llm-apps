@@ -22,6 +22,20 @@ class CodeBlockTests(unittest.TestCase):
         source = 'for value in values:\n    print("```", value)'
         self.assertEqual(match_code_blocks('```python\n'+source+'\n```'), source)
 
+    def test_quoted_python_is_excluded_from_the_download(self):
+        for wrapper in ('````markdown', '~~~text', '````'):
+            with self.subTest(wrapper=wrapper):
+                response = '\n'.join([
+                    '```python', 'values = [1, 2]', '```',
+                    wrapper, '```python', 'values = []', '```', wrapper[0] * 5,
+                    '```py', 'plot(values)', '```',
+                ])
+                self.assertEqual(match_code_blocks(response), 'values = [1, 2]\n\nplot(values)')
+
+    def test_unclosed_outer_block_keeps_its_contents_literal(self):
+        response = '````markdown\n```python\nexample = 1\n```'
+        self.assertEqual(match_code_blocks(response), '')
+
     def test_indented_list_fences_remove_shared_code_indentation(self):
         response = '1. Load:\n   ```python\n   values = [1, 2]\n   for value in values:\n       print(value)\n   ```'
         self.assertEqual(match_code_blocks(response), 'values = [1, 2]\nfor value in values:\n    print(value)')
