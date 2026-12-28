@@ -128,6 +128,32 @@ class WebFallbackTests(unittest.TestCase):
         self.assertEqual(result["documents"], [LOCAL])
         self.assertIn(QUESTION, self.answers[0])
 
+    def last_search_message(self):
+        """The last thing shown in (or done to) the web search status line."""
+        name, args, _ = self.ui.empty.return_value.method_calls[-1]
+        return name, *args
+
+    def test_failed_search_stays_visible(self):
+        self.post.return_value.status_code = 401
+        self.post.return_value.json.return_value = {"detail": {"error": "Unauthorized"}}
+        with patch("time.sleep"):
+            self.ask(LOCAL, IRRELEVANT)
+        message = self.last_search_message()
+        self.assertEqual(message[0], "error")
+        self.assertIn("API key is invalid", message[1])
+
+    def test_empty_search_stays_visible(self):
+        self.post.return_value.json.return_value = {"results": []}
+        self.ask(IRRELEVANT)
+        self.assertEqual(self.last_search_message(), ("warning", "No search results found"))
+
+    def test_progress_is_cleared_when_search_succeeds_or_is_skipped(self):
+        self.ask(IRRELEVANT)
+        self.assertEqual(self.last_search_message(), ("empty",))
+        self.rewrite = "  "
+        self.ask(IRRELEVANT)
+        self.assertEqual(self.last_search_message(), ("empty",))
+
     def test_multiline_and_prefixed_grade_json_rejects_irrelevant_doc(self):
         orig_model = self.model
         def multiline_model(prompt):

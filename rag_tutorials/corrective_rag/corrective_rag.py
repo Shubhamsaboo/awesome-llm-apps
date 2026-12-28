@@ -80,7 +80,7 @@ client = QdrantClient(
     api_key=st.session_state.qdrant_api_key
 )
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10))
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=4, max=10), reraise=True)
 def execute_tavily_search(client, query):
     response = client.search(query=query, max_results=3, search_depth="advanced")
     return response.get("results", [])
@@ -99,6 +99,7 @@ def web_search(state):
     
     try:
         if not query:
+            progress_placeholder.empty()
             return {"keys": {"documents": documents, "question": question}}
 
         # Validate Tavily API key
@@ -143,14 +144,13 @@ def web_search(state):
         )
         documents.append(web_document)
         
-        progress_placeholder.success(f"Successfully added {len(web_results)} search results")
-        
+        # Clear the status only on success, so warnings and errors above stay visible.
+        progress_placeholder.empty()
+
     except Exception as error:
         error_msg = f"Web search error: {str(error)}"
         print(error_msg)
         progress_placeholder.error(error_msg)
-    finally:
-        progress_placeholder.empty()
     return {"keys": {"documents": documents, "question": question}}
 
 
