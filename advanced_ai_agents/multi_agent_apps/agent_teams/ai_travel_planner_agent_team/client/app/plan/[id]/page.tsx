@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { format } from "date-fns";
+import { parseTravelDate } from "@/lib/travel-dates";
 import { useParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -147,7 +148,7 @@ const formatDate = (dateString?: string, inputType?: string) => {
     return dateString || "Flexible dates";
   }
   try {
-    return format(new Date(dateString), "MMM dd, yyyy");
+    return format(parseTravelDate(dateString), "MMM dd, yyyy");
   } catch {
     return dateString;
   }
@@ -862,7 +863,7 @@ export default function TripDetailsPage() {
                             {dayPlan.date && (
                               <Badge variant="outline" className="ml-auto">
                                 <CalendarDays className="mr-1 h-3 w-3" />
-                                {new Date(dayPlan.date).toLocaleDateString(
+                                {parseTravelDate(dayPlan.date).toLocaleDateString(
                                   undefined,
                                   {
                                     year: "numeric",
