@@ -125,8 +125,9 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
             try:
                 with open(fpath, "r", encoding="utf-8") as f:
                     content = f.read()
-                name = _source_name(_upload_name(fpath), content, source_content)
-                all_content += f"\n\n--- {name} ---\n{content}"
+                upload_name = _upload_name(fpath)
+                all_content += f"\n\n--- {upload_name} ---\n{content}"
+                name = _source_name(upload_name, content, source_content)
                 doc_names.append(name)
                 source_content[name] = content
                 consumed_uploads.append(fpath)

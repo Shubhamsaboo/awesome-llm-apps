@@ -97,8 +97,14 @@ def test_second_pasted_article_is_kept_and_used_for_expansion(extraction, monkey
     assert second in prompts[-1] and first not in prompts[-1]
 
 
-def test_uploads_that_share_a_name_keep_their_own_text(extraction):
+def test_uploads_that_share_a_name_keep_their_own_text(extraction, monkeypatch):
+    prompts = []
+    reply = SimpleNamespace(content='{"nodes": []}')
+    monkeypatch.setattr(tools, "_get_llm", lambda: SimpleNamespace(
+        invoke=lambda prompt: prompts.append(prompt) or reply))
     state = extraction({"1234-notes.md": "Monday", "1235-notes.md": "Tuesday"})
     state = extraction({"1236-notes.md": "Wednesday"}, state=state)
     assert [(d["name"], d["content"]) for d in state["documents"]] == [
         ("notes.md", "Monday"), ("notes (2).md", "Tuesday"), ("notes (3).md", "Wednesday")]
+    # The model still sees the real file name, so an edited file gets no second module node.
+    assert "--- notes.md ---\nWednesday" in prompts[-1]
