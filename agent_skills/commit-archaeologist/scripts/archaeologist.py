@@ -77,8 +77,9 @@ def normalize_inputs(repo_arg, file_arg):
         raise ArchaeologistError("file must be inside the repository")
 
     relative = os.path.relpath(candidate, root).replace(os.sep, "/")
-    tracked = git(root, ["ls-files", "--error-unmatch", "--", relative], required=False)
-    if not tracked.strip():
+    # History and blame use HEAD. ls-files checks the index and accepts directory prefixes.
+    kind = git(root, ["cat-file", "-t", "HEAD:" + relative], required=False)
+    if kind.strip() != "blob":
         raise ArchaeologistError("file is not tracked at HEAD: %s" % relative)
     return root, relative
 
