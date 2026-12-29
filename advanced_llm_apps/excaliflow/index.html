@@ -5570,7 +5570,11 @@
     }
 
     function pushHistory(customSnap = null) {
-      const snap = customSnap || snapshotScene();
+      if (state.drag?.historyStart) cancelPointerDrag();
+      recordSnapshot(customSnap || snapshotScene());
+    }
+
+    function recordSnapshot(snap) {
       const stack = state.history.undoStack;
       if (stack.length > 0 && stack[stack.length - 1] === snap) return;
       stack.push(snap);
@@ -5579,18 +5583,21 @@
       updateHeaderButtons({ userEdit: true });
     }
 
-    function discardRedundantUndoSnapshot() {
-      const stack = state.history.undoStack;
-      if (stack.length > 0 && stack[stack.length - 1] === snapshotScene()) {
-        stack.pop();
-        pendingUserEdit = false;
-        updateHeaderButtons();
-        return true;
-      }
-      return false;
+    function captureDragHistory() {
+      return { history: state.history, scene: snapshotScene() };
+    }
+
+    function finishDragHistory(drag) {
+      const start = drag.historyStart;
+      if (!start || start.history !== state.history) return;
+      // A selection click must not clear Redo or evict the oldest Undo entry.
+      const changed = start.scene !== snapshotScene();
+      if (changed) recordSnapshot(start.scene);
+      syncUIWithSelection({ userEdit: changed });
     }
 
     function undo() {
+      if (state.drag?.historyStart) cancelPointerDrag();
       const currentSnap = snapshotScene();
       while (state.history.undoStack.length > 0 && state.history.undoStack[state.history.undoStack.length - 1] === currentSnap) {
         state.history.undoStack.pop();
@@ -5609,6 +5616,7 @@
     }
 
     function redo() {
+      if (state.drag?.historyStart) cancelPointerDrag();
       if (state.history.redoStack.length === 0) return;
       state.history.undoStack.push(snapshotScene());
       const next = state.history.redoStack.pop();
@@ -6137,8 +6145,13 @@
       cloneElementsWithBindings(selected, 0, 0);
     }
 
-    function pointerDownWorld(wx, wy, opts = {}) {
+    function commitPendingEdits() {
+      if (state.drag?.historyStart) cancelPointerDrag();
       if (state.editingId) commitInlineEditor();
+    }
+
+    function pointerDownWorld(wx, wy, opts = {}) {
+      commitPendingEdits();
       closeAllDropdowns();
 
       // Clicking directly inside an active Ghost Tab preview accepts it
@@ -6175,16 +6188,15 @@
       }
 
       if (tool === 'eraser') {
-        pushHistory();
+        state.drag = { mode: 'eraser', historyStart: captureDragHistory() };
         const hit = hitTestElement(wx, wy);
         if (hit) deleteElementById(hit.id);
-        state.drag = { mode: 'eraser' };
         markStaticDirty(true);
         return;
       }
 
       if (tool === 'freedraw') {
-        pushHistory();
+        const historyStart = captureDragHistory();
         const el = createElement('freedraw', {
           x: wx,
           y: wy,
@@ -6195,7 +6207,7 @@
         state.elements.push(el);
         state.selectedIds.clear();
         state.selectedIds.add(el.id);
-        state.drag = { mode: 'freedraw', element: el };
+        state.drag = { mode: 'freedraw', element: el, historyStart };
         markStaticDirty(true);
         return;
       }
@@ -6237,7 +6249,7 @@
       }
 
       if (tool === 'arrow') {
-        pushHistory();
+        const historyStart = captureDragHistory();
         const startShape = findMagneticShape(wx, wy, null);
         const startBinding = startShape ? computeBindingForShape(startShape, { x: wx, y: wy }) : null;
         const startPt = startShape
@@ -6255,7 +6267,7 @@
         state.elements.push(arrow);
         state.selectedIds.clear();
         state.selectedIds.add(arrow.id);
-        state.drag = { mode: 'arrow-handle', arrow, handle: 'end', isNewArrow: true };
+        state.drag = { mode: 'arrow-handle', arrow, handle: 'end', isNewArrow: true, historyStart };
         return;
       }
 
@@ -6265,9 +6277,9 @@
       if (resizeHit) {
         const el = state.elements.find(e => e.id === resizeHit.elementId);
         if (el) {
-          pushHistory();
           state.drag = {
             mode: 'resize',
+            historyStart: captureDragHistory(),
             element: el,
             dir: resizeHit.dir,
             cursor: resizeHit.cursor,
@@ -6303,13 +6315,12 @@
       // 2. Check 1-Click Arrow Endpoint / Curve Handle Grabbing (18px / zoom radius across ALL arrows)
       const handleHit = hitTestArrowHandle(wx, wy);
       if (handleHit) {
-        pushHistory();
         const arrow = state.elements.find(e => e.id === handleHit.elementId);
         if (arrow) {
           state.selectedIds.clear();
           state.selectedIds.add(arrow.id);
           syncUIWithSelection();
-          state.drag = { mode: 'arrow-handle', arrow, handle: handleHit.handle,
+          state.drag = { mode: 'arrow-handle', arrow, handle: handleHit.handle, historyStart: captureDragHistory(),
             elbowPath: arrow.curveType === 'elbow' ? getArrowGeometry(arrow).waypoints.map(p => ({ ...p })) : null };
           updateInteractiveCursor();
           return;
@@ -6322,7 +6333,7 @@
         if (isNodeElement(hitEl) && state.flowEnabled && !shiftKey && !altKey) {
           triggerNodePulse(hitEl.id);
         }
-        pushHistory();
+        const historyStart = captureDragHistory();
 
         if (hitEl.type === 'arrow' && !altKey) {
           const geom = getArrowGeometry(hitEl);
@@ -6337,7 +6348,7 @@
             state.selectedIds.clear();
             state.selectedIds.add(hitEl.id);
             syncUIWithSelection();
-            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: nearStart ? 'start' : 'end' };
+            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: nearStart ? 'start' : 'end', historyStart };
             updateInteractiveCursor();
             return;
           }
@@ -6346,7 +6357,7 @@
             state.selectedIds.clear();
             state.selectedIds.add(hitEl.id);
             syncUIWithSelection();
-            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: 'end' };
+            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: 'end', historyStart };
             updateInteractiveCursor();
             return;
           }
@@ -6355,7 +6366,7 @@
             state.selectedIds.clear();
             state.selectedIds.add(hitEl.id);
             syncUIWithSelection();
-            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: 'start' };
+            state.drag = { mode: 'arrow-handle', arrow: hitEl, handle: 'start', historyStart };
             updateInteractiveCursor();
             return;
           }
@@ -6372,7 +6383,7 @@
                 const distance = Math.hypot(x - wx, y - wy);
                 return !best || distance < best.distance ? { ...h, distance } : best;
               }, null) : null;
-              state.drag = { mode: 'arrow-handle', arrow: hitEl,
+              state.drag = { mode: 'arrow-handle', arrow: hitEl, historyStart,
                 handle: segment ? `segment:${segment.index}` : 'curve',
                 elbowPath: segment ? geom.waypoints.map(p => ({ ...p })) : null };
             }
@@ -6412,6 +6423,7 @@
           initialPositions.has(el.endBinding?.elementId)).map(el => [el.id, sanitizeElbowPoints(el.elbowPoints)]));
         state.drag = {
           mode: 'move',
+          historyStart,
           startX: wx,
           startY: wy,
           initialPositions,
@@ -6800,14 +6812,25 @@
       }
     }
 
-    function pointerUpWorld(wx, wy) {
-      if (!state.drag) return;
+    function endPointerDrag() {
       const d = state.drag;
       state.drag = null;
       state.snapPreview = null;
       state.alignGuides = [];
       updateInteractiveCursor();
       markInteractiveDirty();
+      return d;
+    }
+
+    function cancelPointerDrag() {
+      if (!state.drag) return;
+      state.splitTargetArrowId = null;
+      finishDragHistory(endPointerDrag());
+    }
+
+    function pointerUpWorld(wx, wy) {
+      if (!state.drag) return;
+      const d = endPointerDrag();
 
       if (d.mode === 'draw-shape') {
         const el = d.element;
@@ -6822,19 +6845,8 @@
         return;
       }
 
-      if (d.mode === 'arrow-handle') {
-        if (!state.toolLocked && state.activeTool === 'arrow') {
-          setTool('select');
-        }
-        const unchanged = discardRedundantUndoSnapshot();
-        syncUIWithSelection(unchanged ? {} : { userEdit: true });
-        return;
-      }
-
-      if (d.mode === 'freedraw' || d.mode === 'eraser') {
-        const unchanged = discardRedundantUndoSnapshot();
-        syncUIWithSelection(unchanged ? {} : { userEdit: true });
-        return;
+      if (d.mode === 'arrow-handle' && !state.toolLocked && state.activeTool === 'arrow') {
+        setTool('select');
       }
 
       if (d.mode === 'port-wire') {
@@ -6898,9 +6910,8 @@
           if (node) trySplitArrowWithNode(node);
         }
         state.splitTargetArrowId = null;
-        const unchanged = discardRedundantUndoSnapshot();
-        syncUIWithSelection(unchanged ? {} : { userEdit: true });
       }
+      finishDragHistory(d);
     }
 
     function deleteElementById(id) {
@@ -8193,7 +8204,7 @@
     }
 
     function createCanvasTab(opts = {}) {
-      if (state.editingId) commitInlineEditor();
+      commitPendingEdits();
       ensureInitialTab();
       syncActiveTabFromState();
       const nextIndex = state.tabs.length + 1;
@@ -8226,7 +8237,7 @@
     }
 
     function duplicateCanvasTab(tabId = state.activeTabId) {
-      if (state.editingId) commitInlineEditor();
+      commitPendingEdits();
       ensureInitialTab();
       syncActiveTabFromState();
       const sourceIdx = state.tabs.findIndex(t => t.id === tabId);
@@ -8279,7 +8290,7 @@
 
     function switchCanvasTab(tabId) {
       if (!tabId || tabId === state.activeTabId) return false;
-      if (state.editingId) commitInlineEditor();
+      commitPendingEdits();
       ensureInitialTab();
       syncActiveTabFromState();
       const targetIdx = state.tabs.findIndex(t => t.id === tabId);
@@ -8315,7 +8326,7 @@
     }
 
     function closeCanvasTab(tabId) {
-      if (state.editingId) commitInlineEditor();
+      commitPendingEdits();
       ensureInitialTab();
       const idx = state.tabs.findIndex(t => t.id === tabId);
       if (idx === -1) return false;
@@ -8855,14 +8866,6 @@
         pointerUpWorld(pt.x, pt.y);
       });
 
-      const cancelPointerDrag = () => {
-        if (!state.drag) return;
-        state.drag = null;
-        state.snapPreview = null;
-        state.alignGuides = [];
-        updateInteractiveCursor();
-        markInteractiveDirty();
-      };
       interactiveCanvas.addEventListener('pointercancel', cancelPointerDrag);
       interactiveCanvas.addEventListener('lostpointercapture', cancelPointerDrag);
 

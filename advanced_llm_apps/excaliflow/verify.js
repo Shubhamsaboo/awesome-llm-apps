@@ -396,13 +396,34 @@ app.setTool('select');
 app.state.selectedIds.clear();
 app.state.selectedIds.add('node_A');
 app.state.history.undoStack = [];
+
+// Undo a duplicate, then click the original without moving it.
+const beforeDuplicate = JSON.stringify(app.state.elements);
+app.handleKeyDown({ key: 'd', ctrlKey: true });
+const duplicatedScene = JSON.stringify(app.state.elements);
+assert.notStrictEqual(duplicatedScene, beforeDuplicate);
+app.undo();
+assert.strictEqual(JSON.stringify(app.state.elements), beforeDuplicate);
 const undoCountBeforeClick = app.state.history.undoStack.length;
-// Click on node_A without moving it
 app.pointerDownWorld(boxA.x + 20, boxA.y + 20);
 app.pointerUpWorld(boxA.x + 20, boxA.y + 20);
 assert.strictEqual(app.state.history.undoStack.length, undoCountBeforeClick, 'Clicking a node without moving must not leave a no-op snapshot on undoStack');
+assert(app.state.selectedIds.has(boxA.id), 'The click should select the original node');
+app.redo();
+assert.strictEqual(JSON.stringify(app.state.elements), duplicatedScene, 'Redo after selection must restore the duplicate');
+
+// A real drag after Undo starts a new history branch and is itself undoable.
+app.undo();
+app.pointerDownWorld(boxA.x + 20, boxA.y + 20);
+app.pointerMoveWorld(boxA.x + 70, boxA.y + 50);
+app.pointerUpWorld(boxA.x + 70, boxA.y + 50);
+assert.notStrictEqual(JSON.stringify(app.state.elements), beforeDuplicate);
+assert.strictEqual(app.state.history.redoStack.length, 0, 'A new drag must invalidate Redo');
+app.undo();
+assert.strictEqual(JSON.stringify(app.state.elements), beforeDuplicate, 'One Undo should revert the entire drag');
 
 // Drag from node_A right quick-connect port onto empty canvas (800, 500)
+app.state.selectedIds.add(boxA.id);
 const rightPortX = boxA.x + boxA.width + 18;
 const rightPortY = boxA.y + boxA.height / 2;
 const elemCountBeforeWire = app.state.elements.length;
@@ -416,7 +437,7 @@ const cloned = app.cloneElementsWithBindings([boxA, boxC, arrowAB], 40, 40);
 assert.strictEqual(cloned.length, 3, 'Should clone 3 elements');
 const clonedArrow = cloned.find(c => c.type === 'arrow');
 assert(clonedArrow.startBinding.elementId !== 'node_A' && clonedArrow.endBinding.elementId !== 'node_C', 'Cloned arrow bindings must remap to cloned node IDs');
-console.log('[PASS] 6. Port-wire drag to empty canvas, no-op click undo guard, and subgraph binding clone verified');
+console.log('[PASS] 6. Port-wire drag to empty canvas, selection and drag history, and subgraph binding clone verified');
 
 // 7. Verify Untrusted JSON Import Validation, Excalidraw points[] Arrow Import, and server.js Security Guards
 const importedOk = app.importExcalidrawJson(JSON.stringify({
