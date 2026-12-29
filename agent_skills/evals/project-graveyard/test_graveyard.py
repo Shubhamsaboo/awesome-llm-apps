@@ -178,9 +178,12 @@ def main():
     try:
         build_graveyard(root)
         d = repo(foreign_root, "payroll-internal-work", "boss@corp.example")
-        commit(d, days_ago(90), "init", ["README.md"])
+        commit(d, days_ago(90), "init", ["README.md", "apps/web/index.html"])
 
         print("classification:")
+        out = run(os.path.join(d, "apps"))
+        check("scanning below a repo root does not call tracked projects unversioned",
+              "No git repos found under:" in out and "no git at all" not in out, out)
         out = run(root, "--days", "45")
         check("census separates alive/finished/dead",
               "alive: 1   finished: 1   dead: 3" in out, out.splitlines()[2] if out else "no output")

@@ -169,6 +169,9 @@ def find_unversioned(roots, repo_paths):
         root = Path(os.path.expanduser(root))
         if not root.is_dir():
             continue
+        # find_repos walks down, so it won't see a worktree that starts above root.
+        if sh(["git", "rev-parse", "--is-inside-work-tree"], cwd=root) == "true":
+            continue
         base_depth = len(root.parts)
         for dirpath, dirs, files in os.walk(root):
             p = Path(dirpath)

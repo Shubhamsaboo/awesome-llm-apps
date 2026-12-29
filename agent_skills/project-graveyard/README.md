@@ -50,6 +50,8 @@ Standalone, no agent required:
 python3 project-graveyard/scripts/graveyard.py ~/dev ~/projects
 ```
 
+Pass a monorepo's root to include its history. Scanning just its `apps/` directory still finds nested repositories and keeps the monorepo's packages out of the unversioned list.
+
 ## Scope and privacy
 
 Everything runs locally: one plain-Python file, stdlib only, zero network calls, read-only. It reads git metadata (commit dates, messages, filenames), never your code's contents. Name folders and it scans only those; given none, it checks a fixed list of usual project spots (`DEFAULT_ROOTS`, line 30 of the script), never "everything on your machine." Want to post your report? `--redact` swaps project names for `project-1..n` and leaves out other repo names and remote URLs.
