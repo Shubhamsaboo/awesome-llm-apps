@@ -6,6 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import pytest
+from agno.models.message import Message
+from agno.run.agent import RunOutput
+from agno.run.base import RunStatus
 from streamlit.testing.v1 import AppTest
 
 
@@ -144,7 +147,17 @@ def test_failed_delivery_does_not_claim_success(recruiter):
     assert app.session_state["review"]["sent"] == "Rejection"
 
 
-def test_recruiter_can_override_recommendation_and_schedule_separately(recruiter):
+def agent_run(tool, result, status=RunStatus.completed):
+    message = Message(role="tool", tool_name=tool, content=result, tool_call_error=False)
+    return RunOutput(content="done", status=status, messages=[message])
+
+
+BOOKED = "schedule_meeting", '{"join_url": "https://zoom.example/j/1"}'
+SENT = "email_user", "email sent successfully"
+
+
+@pytest.mark.parametrize("status", [RunStatus.completed, RunStatus.error])
+def test_recruiter_can_override_recommendation_and_schedule_separately(recruiter, status):
     app, run, send, _ = recruiter
     choose(app, "Invite to interview")
     send.assert_not_called()
@@ -152,10 +165,34 @@ def test_recruiter_can_override_recommendation_and_schedule_separately(recruiter
     send.assert_called_once()
     run.assert_called_once()
     assert not has_button(app, "Send invitation email")
+    # A model call can still fail after the meeting is booked or the email is sent.
+    run.side_effect = [agent_run(*BOOKED, status), agent_run(*SENT, status)]
     button(app, "Schedule interview and email details").click().run()
     app.run()
     assert run.call_count == 3  # Analyzer, scheduler, interview details
+    assert "Interview request processed" in app.info[0].value
     assert not has_button(app, "Schedule interview and email details")
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        [agent_run("schedule_meeting", '{"error": "Failed to obtain access token"}')],
+        [RunOutput(content="You exceeded your current quota", status=RunStatus.error)],
+        [agent_run(*BOOKED), agent_run("email_user", "error: offline")],
+        [agent_run(*BOOKED), RunOutput(content="I could not send it", status=RunStatus.completed)],
+    ],
+    ids=["zoom-refused", "model-failed", "email-failed", "email-not-sent"],
+)
+def test_failed_scheduling_is_not_reported_as_done(recruiter, runs):
+    app, run, _, _ = recruiter
+    choose(app, "Invite to interview")
+    button(app, "Send invitation email").click().run()
+    run.side_effect = runs + [agent_run(*SENT)]
+    button(app, "Schedule interview and email details").click().run()
+    assert app.warning and "Could not confirm scheduling" in app.warning[0].value
+    assert not app.info
+    assert run.call_count == 1 + len(runs)  # No candidate email without a meeting
 
 
 @pytest.mark.parametrize(

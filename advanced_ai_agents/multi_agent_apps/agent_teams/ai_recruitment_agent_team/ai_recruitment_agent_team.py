@@ -1,5 +1,6 @@
 from typing import Literal, Tuple, Dict, Optional
 from analysis_result import parse_analysis_result
+import json
 import os
 import time
 from uuid import uuid4
@@ -228,6 +229,11 @@ def analyze_resume(
     return parse_analysis_result(response)
 
 
+def tool_results(run: RunOutput, name: str) -> list:
+    """Read results from the messages: run.tools is empty when a model call fails after the tool ran."""
+    return [m.content for m in run.messages or [] if m.role == "tool" and m.tool_name == name and not m.tool_call_error]
+
+
 def schedule_interview(candidate_email: str, role: str) -> bool:
     """
     Schedule interviews during business hours (9 AM - 5 PM IST).
@@ -257,7 +263,12 @@ def schedule_interview(candidate_email: str, role: str) -> bool:
             """
         )
 
-        email_agent.run(
+        # Agno returns model and Zoom failures in the result instead of raising them.
+        meetings = [json.loads(result) for result in tool_results(meeting_response, "schedule_meeting")]
+        if not any(meeting.get("join_url") for meeting in meetings):
+            raise RuntimeError("No Zoom meeting was created")
+
+        confirmation = email_agent.run(
             f"""Send an interview confirmation email with these details:
             - Role: {role} position
             - Meeting Details: {meeting_response}
@@ -269,8 +280,7 @@ def schedule_interview(candidate_email: str, role: str) -> bool:
             - Encourage the candidate to prepare for the interview
             """
         )
-        
-        return True
+        return "email sent successfully" in tool_results(confirmation, "email_user")
     except Exception as exc:
         logger.error(f"Interview scheduling failed ({type(exc).__name__})")
         return False
