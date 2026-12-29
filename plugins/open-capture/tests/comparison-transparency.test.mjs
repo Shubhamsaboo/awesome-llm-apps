@@ -44,6 +44,28 @@ test('partly transparent screenshots blend with the background after height matc
   assert.deepEqual(right, blend([0, 192, 255, 64]));
 });
 
+test('height matching keeps hidden RGB out of visible edges on either panel', () => {
+  // Both halves should match the background, even at the scaled boundary.
+  const background = [32, 64, 96, 255];
+  const hiddenRed = [255, 0, 0, 0];
+  const pixels = new Uint8Array(32 * 32 * 4);
+  for (let i = 0; i < 32 * 32; i++) {
+    pixels.set(i % 32 < 16 ? background : hiddenRed, i * 4);
+  }
+  const small = encodePng(pixels, 32, 32);
+  const large = solidPng(64, background);
+  const options = { background: '#204060', padding: 8, gap: 12, headerHeight: 40 };
+  const y = options.padding + options.headerHeight + 32;
+  for (const { left, right, x } of [
+    { left: small, right: large, x: options.padding },
+    { left: large, right: small, x: options.padding + 64 + options.gap },
+  ]) {
+    const image = decodePng(stitchComparisonPng(left, right, options).pngBuffer);
+    assert.deepEqual(pixel(image, x + 31, y), background);
+    assert.deepEqual(pixel(image, x + 32, y), background);
+  }
+});
+
 test('opaque screenshots retain their original colors', () => {
   const { left, right } = compare([224, 128, 32, 255], [0, 192, 255, 255]);
   assert.deepEqual(left, [224, 128, 32, 255]);

@@ -98,34 +98,25 @@ export function annotatePngBuffer(pngBuffer, annotations = {}) {
   return { pngBuffer: outBuf, width, height };
 }
 
-function blitRgbaOverOpaque(dst, dstW, src, srcW, srcH, dx, dy) {
+function flattenOverBackground(rgba, background) {
+  for (let i = 0; i < rgba.length; i += 4) {
+    const alpha = rgba[i + 3];
+    if (alpha === 255) continue;
+    for (let channel = 0; channel < 3; channel++) {
+      rgba[i + channel] = Math.round(
+        (rgba[i + channel] * alpha + background[channel] * (255 - alpha)) / 255
+      );
+    }
+    rgba[i + 3] = 255;
+  }
+}
+
+function blitOpaque(dst, dstW, src, srcW, srcH, dx, dy) {
   const rowBytes = srcW * 4;
   for (let y = 0; y < srcH; y++) {
     const srcOff = y * rowBytes;
     const dstOff = ((dy + y) * dstW + dx) * 4;
-    let opaque = true;
-    for (let x = 3; x < rowBytes; x += 4) {
-      if (src[srcOff + x] !== 255) {
-        opaque = false;
-        break;
-      }
-    }
-    if (opaque) {
-      dst.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
-      continue;
-    }
-    for (let x = 0; x < rowBytes; x += 4) {
-      const alpha = src[srcOff + x + 3];
-      if (alpha === 0) continue;
-      for (let channel = 0; channel < 3; channel++) {
-        const index = dstOff + x + channel;
-        dst[index] = Math.round(
-          (src[srcOff + x + channel] * alpha + dst[index] * (255 - alpha)) / 255
-        );
-      }
-      // The comparison canvas is opaque; source transparency reveals its background.
-      dst[dstOff + x + 3] = 255;
-    }
+    dst.set(src.subarray(srcOff, srcOff + rowBytes), dstOff);
   }
 }
 
@@ -202,7 +193,7 @@ export function stitchComparisonPng(beforePngBuf, afterPngBuf, options = {}) {
   const afterLabel = options.afterLabel ?? options.after_label ?? 'After';
   const accentBefore = options.accentBefore ?? '#ef6b73';
   const accentAfter = options.accentAfter ?? '#58c98a';
-  const [bgR, bgG, bgB] = parseHexColor(options.background ?? '#0d1017', 255);
+  const background = parseHexColor(options.background ?? '#0d1017', 255);
 
   const computeLayout = (h) => {
     const lW =
@@ -270,6 +261,10 @@ export function stitchComparisonPng(beforePngBuf, afterPngBuf, options = {}) {
 
   const { leftW, rightW, uiScale, pad, gap, headerH, canvasW, canvasH } = layout;
 
+  // Composite the decoded pixels before bicubic filtering can mix hidden RGB into visible edges.
+  flattenOverBackground(before.rgba, background);
+  flattenOverBackground(after.rgba, background);
+
   let leftRgba = before.rgba;
   if (before.height !== targetH || before.width !== leftW) {
     leftRgba = resampleBicubicRGBA(
@@ -297,6 +292,7 @@ export function stitchComparisonPng(beforePngBuf, afterPngBuf, options = {}) {
   const canvas = new Uint8Array(canvasW * canvasH * 4);
 
   // Fill background
+  const [bgR, bgG, bgB] = background;
   for (let i = 0; i < canvas.length; i += 4) {
     canvas[i] = bgR;
     canvas[i + 1] = bgG;
@@ -309,8 +305,8 @@ export function stitchComparisonPng(beforePngBuf, afterPngBuf, options = {}) {
   const imgY = pad + headerH;
 
   // Blit images
-  blitRgbaOverOpaque(canvas, canvasW, leftRgba, leftW, targetH, leftX, imgY);
-  blitRgbaOverOpaque(canvas, canvasW, rightRgba, rightW, targetH, rightX, imgY);
+  blitOpaque(canvas, canvasW, leftRgba, leftW, targetH, leftX, imgY);
+  blitOpaque(canvas, canvasW, rightRgba, rightW, targetH, rightX, imgY);
 
   // Subtle borders around images
   strokeRoundedRect(canvas, canvasW, canvasH, leftX, imgY, leftW, targetH, 2, 1, [255, 255, 255, 34]);
