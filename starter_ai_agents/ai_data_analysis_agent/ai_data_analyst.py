@@ -1,5 +1,6 @@
 from code_blocks import match_code_blocks
 import os
+import re
 import hashlib
 import tempfile
 import csv
@@ -9,6 +10,18 @@ from agno.agent import Agent
 from agno.models.openai import OpenAIResponses
 from agno.tools.duckdb import DuckDbTools
 from agno.tools.pandas import PandasTools
+
+def holds_dates(name, values):
+    """Tell a date column from one such as "candidate" or "updated", which only has "date" in its name."""
+    if re.search(r'(?<![a-z])dates?(?![a-z])', name.lower()):
+        return True
+    if pd.api.types.is_numeric_dtype(values):
+        # Numbers are dates only as YYYYMMDD. Shorter ones, such as the id 202511, would also match the format.
+        dates = pd.to_datetime(values.where(values >= 10_000_000), format='%Y%m%d', errors='coerce')
+    else:
+        dates = pd.to_datetime(values, errors='coerce')
+    return dates.count() * 10 >= values.count()  # Typos and placeholders do not rule a date column out.
+
 
 # Function to preprocess and save the uploaded file
 def preprocess_and_save(file):
@@ -26,6 +39,8 @@ def preprocess_and_save(file):
         
         # Parse dates and numeric columns
         for col in df.columns:
+            if 'date' in col.lower() and not holds_dates(col, df[col]):
+                continue
             if 'date' in col.lower():
                 df[col] = pd.to_datetime(df[col], errors='coerce')
             elif df[col].dtype == 'object':
