@@ -646,5 +646,26 @@ describe("media-engine", () => {
       const gifHeader = (await fsp.readFile(outGif)).subarray(0, 6).toString("ascii");
       assert.equal(gifHeader, "GIF89a");
     });
+
+    it("renderScreenplay refuses to write over the source recording", async () => {
+      const recording = path.join(tmpDir, "demo.webm");
+      const hardLink = path.join(tmpDir, "demo-link.webm");
+      await fsp.copyFile(syntheticShortPath, recording);
+      await fsp.link(recording, hardLink);
+      const original = await fsp.readFile(recording);
+      const plan = {
+        version: 1,
+        recording: { path: recording },
+        edit: { clips: [{ start_ms: 0, end_ms: 500, speed: 1 }], cover: { at_ms: 100 } },
+        render: { width: 160, height: 90, fps: 10 },
+      };
+
+      for (const output of [recording, hardLink]) {
+        const error = await renderScreenplay(plan, output).then(() => null, (err) => err);
+        const kept = fs.existsSync(output) && original.equals(fs.readFileSync(output));
+        assert.ok(kept, `the recording was lost by rendering to ${path.basename(output)}`);
+        assert.match(String(error), /must not overwrite the source recording/);
+      }
+    });
   });
 });

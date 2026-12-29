@@ -149,6 +149,13 @@ export async function renderScreenplay(screenplayPathOrObj, outputPath, options 
   const { normalized, recordingPath, explicitRenderFormat } = await loadScreenplayInput(
     screenplayPathOrObj
   );
+  // Rendering over the recording destroys it, usually before it has been read.
+  const [source, target] = await Promise.all(
+    [recordingPath, resolvedOutput].map((p) => fsp.stat(p, { bigint: true }).catch(() => null))
+  );
+  if (source && target && source.dev === target.dev && source.ino === target.ino) {
+    throw new Error(`Render output must not overwrite the source recording: ${recordingPath}`);
+  }
   const videoMeta = await inspectVideo(recordingPath);
   const timeline = buildTimeline(normalized, videoMeta);
 
