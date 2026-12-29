@@ -318,14 +318,13 @@ export function resolveNodes(ref, elements, opts = {}) {
     return picked.length > 0 ? picked : nodes.filter(n => n.id === opts.pointerId);
   }
 
-  const byId = nodes.find(n => n.id === target || n.id.toLowerCase() === lower);
-  if (byId) return [byId];
+  let named = nodes.filter(n => (n.text || '').toLowerCase() === lower);
+  if (named.length === 0) named = nodes.filter(n => (n.text || '').split('\n')[0].trim().toLowerCase() === lower);
 
-  const byExact = nodes.find(n => (n.text || '').toLowerCase() === lower);
-  if (byExact) return [byExact];
-
-  const byFirstLine = nodes.find(n => (n.text || '').split('\n')[0].trim().toLowerCase() === lower);
-  if (byFirstLine) return [byFirstLine];
+  // A renamed box keeps the id made from its old name, so "Redis" must not find it while another box shows "Redis".
+  const byId = nodes.find(n => n.id === target) || nodes.find(n => n.id.toLowerCase() === lower);
+  if (byId && (byId.id === target || named.length === 0 || named.includes(byId))) return [byId];
+  if (named.length > 0) return [named[0]];
 
   if (lower === 'last' || lower === 'latest' || lower === 'last box' || lower === 'last added') {
     return [nodes[nodes.length - 1]];
@@ -389,9 +388,11 @@ function resolveZone(ref, elements) {
   const target = String(ref).trim().toLowerCase();
   if (!target) return null;
   const zones = elements.filter(e => e && e.type === 'zone');
+  const named = zones.filter(z => (z.text || '').toLowerCase() === target);
+  const byId = zones.find(z => z.id.toLowerCase() === target);
   return (
-    zones.find(z => z.id.toLowerCase() === target) ||
-    zones.find(z => (z.text || '').toLowerCase() === target) ||
+    (named.includes(byId) ? byId : named[0]) ||
+    byId ||
     zones.find(z => (z.text || '').toLowerCase().includes(target)) ||
     null
   );
