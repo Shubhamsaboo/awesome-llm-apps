@@ -23,6 +23,8 @@ PYTHON_NAME_RE = re.compile(
 URL_REQUIREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 EGG_NAME_RE = re.compile(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)")
 EXACT_PIN_RE = re.compile(r"(?:^|,)\s*==\s*([^,;\s]+)")
+# Only a full version is a pin: npm reads 18, 18.2 and 18.x as ranges. A build (+...) does not count.
+NPM_EXACT_RE = re.compile(r"^(?:=\s*)?v?([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)(?:\+[0-9A-Za-z.-]+)?$")
 NPM_UNPINNED_RE = re.compile(r"^(?:|\*|latest|[xX](?:\.[xX*]){0,2})$")
 PYTHON_MARKER_RE = re.compile(
     r"^python_(full_)?version\s*(==|!=|<=|>=|<|>)\s*['\"](\d+(?:\.\d+){1,2})['\"]$",
@@ -271,9 +273,8 @@ def exact_pin(entry):
     """Return an exact version, or None for ranges and direct references."""
     spec = entry["spec"].strip()
     if entry["ecosystem"] == "npm":
-        if re.match(r"^[0-9]+(?:\.[0-9A-Za-z-]+){0,3}$", spec):
-            return spec
-        return None
+        match = NPM_EXACT_RE.match(spec)
+        return match.group(1) if match else None
     match = EXACT_PIN_RE.search(spec)
     if match and "*" not in match.group(1):
         return match.group(1)

@@ -210,6 +210,33 @@ def check_package_json(root):
     )
 
 
+def check_package_json_ranges(root):
+    """npm reads 18 and 18.x as ranges, so only two different full versions are a conflict."""
+    pairs = {
+        "major": ("18", "18.2.0", False),
+        "minor": ("18.2", "18.2.0", False),
+        "x-range": ("18.x", "18.2.0", False),
+        "same-version": ("=1.2.3", "v1.2.3", False),
+        "equals": ("=1.2.3", "1.2.4", True),
+        "prerelease": ("1.0.0-beta.1.2", "1.0.0", True),
+    }
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "dependencies": {name: pair[0] for name, pair in pairs.items()},
+                "devDependencies": {name: pair[1] for name, pair in pairs.items()},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for name, (left, right, conflict) in pairs.items():
+        kind = "conflicting-constraints" if conflict else "duplicate-constraint"
+        check("npm %s and %s are a %s" % (left, right, kind), finding(report, kind, name) is not None)
+
+
 def check_package_json_peer_dependencies(root):
     manifest = root / "package.json"
     manifest.write_text(
@@ -303,6 +330,7 @@ def main():
         check_platform_markers(root)
         check_url_requirements(root)
         check_package_json(root)
+        check_package_json_ranges(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
 
