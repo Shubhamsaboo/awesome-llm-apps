@@ -126,6 +126,21 @@ test("excluded descendants do not suppress their readable selected parent", asyn
   assert.match(page.detail(), /some content omitted/);
 });
 
+test("short nested labels do not hide a readable passage", async () => {
+  const page = pageFixture();
+  const cell = page.element("Standard delivery takes three days. UK only");
+  page.element("UK only", { parent: cell });
+  const quote = page.element("Note: Keep your receipt for 30 days.");
+  page.element("Note:", { parent: quote });
+  page.element("Keep your receipt for 30 days.", { parent: quote });
+  page.load();
+
+  assert.deepEqual(await page.search(), [
+    { id: "b0", text: cell.textContent },
+    { id: "b1", text: "Keep your receipt for 30 days." },
+  ]);
+});
+
 test("large pages stop containment checks at the passage limit", async () => {
   const page = pageFixture();
   for (let i = 0; i < 12000; i++)

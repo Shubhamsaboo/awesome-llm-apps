@@ -147,7 +147,7 @@ needle/
 
 ## Development
 
-The offline tests run the extension content script against page fixtures, including nested passages and long pages. They do not require an AI Gateway key.
+Offline tests cover long pages and nested passages without an AI Gateway key. For example, a table cell with delivery terms stays searchable when its only nested paragraph says “UK only”.
 
 ```sh
 npm test

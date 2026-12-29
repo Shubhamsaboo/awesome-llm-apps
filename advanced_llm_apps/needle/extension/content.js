@@ -39,14 +39,23 @@
         el.getClientRects().length &&
         getComputedStyle(el).visibility !== "hidden",
     );
+    const minLength = 12;
     blocks = [];
     for (let i = 0; i < selected.length; i++) {
       const el = selected[i];
-      // DOM preorder puts a selected descendant immediately after its ancestor.
-      // Checking the next element avoids scanning the whole page for every block.
-      if (selected[i + 1] && el.contains(selected[i + 1])) continue;
+      // Descendants are contiguous in DOM order. Skip short labels so only
+      // a descendant that can stand on its own displaces this passage.
+      let hasPassage = false;
+      while (selected[i + 1] && el.contains(selected[i + 1])) {
+        if (selected[i + 1].textContent.trim().length >= minLength) {
+          hasPassage = true;
+          break;
+        }
+        i++;
+      }
+      if (hasPassage) continue;
       const text = el.textContent.trim();
-      if (text.length < 12) continue;
+      if (text.length < minLength) continue;
       if (text.length > 2200) {
         truncated = true;
         continue;
