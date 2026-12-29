@@ -123,8 +123,8 @@ class IngestionRecoveryTests(unittest.TestCase):
     def test_a_failed_pdf_batch_is_retried_as_a_batch(self):
         app = self.app()
         self.uploads = [
-            SimpleNamespace(name="first.pdf", getvalue=lambda: b"offline loader fixture"),
-            SimpleNamespace(name="second.pdf", getvalue=lambda: b"offline loader fixture"),
+            SimpleNamespace(name="first.pdf", getvalue=lambda: b"first loader fixture"),
+            SimpleNamespace(name="second.pdf", getvalue=lambda: b"second loader fixture"),
         ]
         self.fail_next = True
         app.run()
@@ -144,6 +144,48 @@ class IngestionRecoveryTests(unittest.TestCase):
         self.assertEqual(len(self.stores), 1)
         self.assertEqual(app.session_state.processed_documents, [URL])
         self.assertIs(app.session_state.vector_store, previous)
+
+    def test_duplicate_hash_is_skipped_and_modified_pdf_is_ingested(self):
+        app = self.app()
+        self.uploads = [
+            SimpleNamespace(name="report.pdf", getvalue=lambda: b"version 1"),
+        ]
+        app.run()
+        self.assertEqual(len(self.stores), 1)
+        self.assertEqual(len(app.session_state.processed_file_hashes), 1)
+        self.assertEqual(app.session_state.processed_documents, ["report.pdf"])
+
+        # Same bytes under another filename hit the hash set and skip ingestion.
+        self.uploads = [
+            SimpleNamespace(name="report_copy.pdf", getvalue=lambda: b"version 1"),
+        ]
+        app.run()
+        self.assertEqual(len(self.stores), 1)
+        self.assertEqual(len(app.session_state.processed_file_hashes), 1)
+
+        # Updated bytes under the same filename have a new hash and get ingested.
+        self.uploads = [
+            SimpleNamespace(name="report.pdf", getvalue=lambda: b"version 2"),
+        ]
+        app.run()
+        self.assertEqual(len(self.stores), 2)
+        self.assertEqual(len(app.session_state.processed_file_hashes), 2)
+        self.assertEqual(app.session_state.processed_documents, ["report.pdf"])
+
+    def test_failed_ingestion_does_not_record_hash_before_retry(self):
+        app = self.app()
+        self.uploads = [
+            SimpleNamespace(name="report.pdf", getvalue=lambda: b"version 1"),
+        ]
+        self.fail_next = True
+        app.run()
+        self.assertEqual(app.session_state.processed_file_hashes, set())
+        self.assertEqual(app.session_state.processed_documents, [])
+
+        app.run()
+        self.assertEqual(len(self.stores), 2)
+        self.assertEqual(len(app.session_state.processed_file_hashes), 1)
+        self.assertEqual(app.session_state.processed_documents, ["report.pdf"])
 
 
 if __name__ == "__main__":

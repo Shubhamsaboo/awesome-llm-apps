@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import List
 import streamlit as st
 import bs4
+import hashlib
 from agno.agent import Agent
 from agno.models.ollama import Ollama
 from langchain_community.document_loaders import PyPDFLoader, WebBaseLoader
@@ -52,6 +53,9 @@ if 'vector_store' not in st.session_state:
     st.session_state.vector_store = None
 if 'processed_documents' not in st.session_state:
     st.session_state.processed_documents = []
+
+if 'processed_file_hashes' not in st.session_state:
+    st.session_state.processed_file_hashes = set()
 if 'history' not in st.session_state:
     st.session_state.history = []
 if 'exa_api_key' not in st.session_state:
@@ -327,22 +331,32 @@ if st.session_state.rag_enabled:
                 st.write(f"Processing {len(uploaded_files)} PDF file(s)...")
                 all_texts = []
                 pending_files = []
+                pending_hashes = set()
                 for file in uploaded_files:
-                    if file.name not in st.session_state.processed_documents and file.name not in pending_files:
-                        with st.spinner(f"Processing {file.name}... "): 
+                    file_hash = hashlib.sha256(file.getvalue()).hexdigest()
+                    if (file_hash not in st.session_state.processed_file_hashes 
+                        and file_hash not in pending_hashes
+                        ):
+                        with st.spinner(f"Processing {file.name}... "):
                             texts = process_pdf(file)
-                            if texts: 
+                            if texts:
                                 all_texts.extend(texts)
-                                pending_files.append(file.name)
+                                pending_hashes.add(file_hash)
+                                if file.name not in pending_files:
+                                    pending_files.append(file.name)
                     else:
                         st.write(f"📄 {file.name} already processed.")
-                
+
                 if all_texts:
                     with st.spinner("Creating vector store..."):
                         vector_store = create_vector_store(qdrant_client, all_texts)
                         if vector_store is not None:
                             st.session_state.vector_store = vector_store
-                            st.session_state.processed_documents.extend(pending_files)
+                            st.session_state.processed_file_hashes.update(pending_hashes)
+                            for name in pending_files:
+                                if name not in st.session_state.processed_documents:
+                                    st.session_state.processed_documents.append(name)
+
 
             if url_input:
                 if url_input not in st.session_state.processed_documents:
