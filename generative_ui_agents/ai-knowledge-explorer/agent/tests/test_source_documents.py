@@ -108,3 +108,29 @@ def test_uploads_that_share_a_name_keep_their_own_text(extraction, monkeypatch):
         ("notes.md", "Monday"), ("notes (2).md", "Tuesday"), ("notes (3).md", "Wednesday")]
     # The model still sees the real file name, so an edited file gets no second module node.
     assert "--- notes.md ---\nWednesday" in prompts[-1]
+
+
+def test_expansion_uses_every_document_that_names_the_node(extraction, monkeypatch):
+    node = {"id": "n", "type": "concept", "description": "", "detail": "", "sourceDocuments": ["a.md"]}
+    docs = [{"name": name, "content": content} for name, content in {
+        "a.md": "own text", "b.md": "about langgraph.", "c.md": "about LangGraphs", "d.md": "uses C++ (17)",
+        "auth.py": "version 1", "auth (2).py": "version 2"}.items()]
+    prompts = []
+    monkeypatch.setattr(tools, "_get_llm", lambda: SimpleNamespace(
+        invoke=lambda prompt: prompts.append(prompt) or SimpleNamespace(content='{"detail": "More"}')))
+
+    def sources(label):
+        state = {"nodes": [{**node, "label": label}], "documents": docs}
+        tools.expand_node.func("n", SimpleNamespace(state=state, tool_call_id="expand-test"))
+        return [d["name"] for d in docs if f"[{d['name']}]: {d['content']}" in prompts[-1]]
+
+    assert sources("LangGraph") == ["a.md", "b.md"]
+    assert sources("auth.py") == ["a.md", "auth.py", "auth (2).py"]
+    assert sources("C++ (17)") == ["a.md", "d.md"]
+
+
+def test_same_file_twice_is_stored_once_and_taken_names_are_skipped(extraction):
+    state = extraction({"1-notes.md": "One", "2-notes.md": "One", "3-notes (2).md": "Two", "4-notes.md": "Three"})
+    names = ["notes.md", "notes (2).md", "notes (3).md"]
+    assert [d["name"] for d in state["documents"]] == names
+    assert state["nodes"][0]["sourceDocuments"] == names

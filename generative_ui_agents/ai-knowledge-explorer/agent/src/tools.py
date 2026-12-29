@@ -103,6 +103,13 @@ def _source_name(name: str, content: str, sources: dict[str, str]) -> str:
     return candidate
 
 
+def _names(doc: dict, label: str) -> bool:
+    """Whether a document's text or original file name contains the label as a whole word."""
+    original_name = re.sub(r" \(\d+\)(?=(\.[^.]*)?$)", "", doc["name"])
+    word = rf"(?<![A-Za-z0-9_]){re.escape(label)}(?![A-Za-z0-9_])"
+    return bool(label.strip() and re.search(word, f"{original_name}\n{doc['content']}", re.IGNORECASE))
+
+
 @tool
 def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
     """Extract entities and relationships from uploaded documents or source code files. ALWAYS call this tool when the user adds files. Do not extract knowledge yourself."""
@@ -154,7 +161,7 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
             )]
         })
 
-    doc_names = [n for n in doc_names if n]
+    doc_names = list(dict.fromkeys(n for n in doc_names if n))
 
     existing_labels = {n["label"].lower() for n in existing_nodes}
 
@@ -399,7 +406,8 @@ def expand_node(node_id: str, runtime: ToolRuntime[Any]) -> Command:
             )]
         })
 
-    source_docs = [d for d in docs if d["name"] in target.get("sourceDocuments", [])]
+    # A document added before or after this node may cover it too.
+    source_docs = [d for d in docs if d["name"] in target.get("sourceDocuments", []) or _names(d, target["label"])]
     doc_context = "\n".join(f"[{d['name']}]: {d['content']}" for d in source_docs) if source_docs else "No source documents available."
 
     is_code_node = target['type'] in ("module", "class", "function", "variable")
