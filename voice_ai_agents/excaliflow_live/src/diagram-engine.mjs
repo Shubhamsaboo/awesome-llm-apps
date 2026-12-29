@@ -277,6 +277,12 @@ function createBoxElement({
   };
 }
 
+/** An id is made from the first label and never changes. False once the element has been renamed. */
+function idFitsLabel(el) {
+  const slug = slugId(el.text, 'node');
+  return el.id === slug || (el.id.startsWith(`${slug}_`) && /^\d+$/.test(el.id.slice(slug.length + 1)));
+}
+
 /**
  * Resolves a node reference to one or more box elements.
  */
@@ -321,10 +327,13 @@ export function resolveNodes(ref, elements, opts = {}) {
   let named = nodes.filter(n => (n.text || '').toLowerCase() === lower);
   if (named.length === 0) named = nodes.filter(n => (n.text || '').split('\n')[0].trim().toLowerCase() === lower);
 
-  // A renamed box keeps the id made from its old name, so "Redis" must not find it while another box shows "Redis".
+  // A renamed box keeps the id made from its old name, so an id must not beat a box that shows the name now.
   const byId = nodes.find(n => n.id === target) || nodes.find(n => n.id.toLowerCase() === lower);
-  if (byId && (byId.id === target || named.length === 0 || named.includes(byId))) return [byId];
+  if (byId && (named.includes(byId) || (byId.id === target && !named.some(n => n.text === target)))) return [byId];
   if (named.length > 0) return [named[0]];
+  const renamedNow = nodes.find(n => n.id === opts.renamed?.get(lower));
+  if (renamedNow) return [renamedNow];
+  if (byId && idFitsLabel(byId)) return [byId];
 
   if (lower === 'last' || lower === 'latest' || lower === 'last box' || lower === 'last added') {
     return [nodes[nodes.length - 1]];
@@ -356,6 +365,7 @@ export function resolveNodes(ref, elements, opts = {}) {
 
   const bySubstr = nodes.find(n => (n.text || '').toLowerCase().includes(lower));
   if (bySubstr) return [bySubstr];
+  if (byId) return [byId];
 
   const reverseCandidates = nodes
     .map(n => ({ node: n, fl: (n.text || '').split('\n')[0].trim().toLowerCase() }))
@@ -388,12 +398,12 @@ function resolveZone(ref, elements) {
   const target = String(ref).trim().toLowerCase();
   if (!target) return null;
   const zones = elements.filter(e => e && e.type === 'zone');
-  const named = zones.filter(z => (z.text || '').toLowerCase() === target);
   const byId = zones.find(z => z.id.toLowerCase() === target);
   return (
-    (named.includes(byId) ? byId : named[0]) ||
-    byId ||
+    zones.find(z => (z.text || '').toLowerCase() === target) ||
+    (byId && idFitsLabel(byId) ? byId : null) ||
     zones.find(z => (z.text || '').toLowerCase().includes(target)) ||
+    byId ||
     null
   );
 }
@@ -948,9 +958,12 @@ function applyRemovalsAndRenames(ctx, removeItems, renameItems) {
     }
   }
 
-  for (const rn of renameItems) {
+  // Find every box before renaming any, so two boxes can swap names.
+  const found = renameItems.map(rn => resolveNodes(rn?.target, elements, opts));
+  for (const [i, rn] of renameItems.entries()) {
     if (!rn || !rn.target || rn.label === undefined) continue;
-    for (const target of resolveNodes(rn.target, elements, opts)) {
+    for (const target of found[i].length > 0 ? found[i] : resolveNodes(rn.target, elements, opts)) {
+      opts.renamed.set(firstLine(target).trim().toLowerCase(), target.id);
       target.text = String(rn.label).trim().slice(0, 80);
       const size = estimateNodeSize(target.type, target.text, target.fontSize);
       const prevW = target.width || 0;
@@ -1015,10 +1028,10 @@ function applyNodeAdditionsAndDuplicates(ctx, addItems, duplicateItems, connectI
           pendingAddEdges.splice(p, 1);
         }
       }
-      pendingRemoveEdges.push({ from: resolvedFromRef, to: resolvedToRef });
+      pendingRemoveEdges.push({ from: resolvedFromRef, to: resolvedToRef, fromId: fromNode?.id, toId: toNode?.id });
     }
-    if (item.from) pendingAddEdges.push({ from: resolvedFromRef, to: id, ...(inheritedEdgeStyle || {}) });
-    if (item.to) pendingAddEdges.push({ from: id, to: resolvedToRef, ...(inheritedEdgeStyle || {}) });
+    if (item.from) pendingAddEdges.push({ from: resolvedFromRef, to: id, fromId: fromNode?.id, toId: id, ...(inheritedEdgeStyle || {}) });
+    if (item.to) pendingAddEdges.push({ from: id, to: resolvedToRef, fromId: id, toId: toNode?.id, ...(inheritedEdgeStyle || {}) });
 
     if (sameBox) continue;
 
@@ -1128,10 +1141,12 @@ function applyNodeAdditionsAndDuplicates(ctx, addItems, duplicateItems, connectI
 
 function applyEdgeMutations(ctx, pendingRemoveEdges, pendingAddEdges, flipItems) {
   const { elements, opts, usedIds, addedIds, actions, boardCurveDefault, defaultRoughness } = ctx;
+  // Links queued by applyNodeAdditionsAndDuplicates carry the ids it already found; names are looked up here.
+  const boxFor = (id, ref) => (id && elements.find(e => e.id === id)) || resolveNode(ref, elements, opts);
   for (const re of pendingRemoveEdges) {
     if (!re || !re.from || !re.to) continue;
-    const fromEl = resolveNode(re.from, elements, opts);
-    const toEl = resolveNode(re.to, elements, opts);
+    const fromEl = boxFor(re.fromId, re.from);
+    const toEl = boxFor(re.toId, re.to);
     if (!fromEl || !toEl) continue;
     for (const arrow of findArrowsBetween(elements, fromEl.id, toEl.id)) {
       const idx = elements.indexOf(arrow);
@@ -1145,8 +1160,8 @@ function applyEdgeMutations(ctx, pendingRemoveEdges, pendingAddEdges, flipItems)
 
   for (const ae of pendingAddEdges) {
     if (!ae || !ae.from || !ae.to) continue;
-    const fromEl = resolveNode(ae.from, elements, opts);
-    const toEl = resolveNode(ae.to, elements, opts);
+    const fromEl = boxFor(ae.fromId, ae.from);
+    const toEl = boxFor(ae.toId, ae.to);
     if (!fromEl || !toEl || fromEl.id === toEl.id) continue;
     if (findArrowsBetween(elements, fromEl.id, toEl.id).length > 0) continue;
     const id = ensureUniqueId(`edge_${fromEl.id}_${toEl.id}`, usedIds);
@@ -1506,9 +1521,10 @@ function applyZoneMutations(ctx, removeZones, updateZones, addZones) {
     }
   }
 
-  for (const uz of updateZones) {
+  const found = updateZones.map(uz => resolveZone(uz?.target, elements));
+  for (const [i, uz] of updateZones.entries()) {
     if (!uz || !uz.target) continue;
-    const z = resolveZone(uz.target, elements);
+    const z = found[i] || resolveZone(uz.target, elements);
     if (!z) {
       reasons.push(`Zone "${uz.target}" not found`);
       continue;
@@ -1593,7 +1609,7 @@ export function applySimpleUpdate(currentElements = [], args = {}, opts = {}) {
 
   const ctx = {
     elements,
-    opts,
+    opts: { ...opts, renamed: new Map() }, // old name -> id of each box renamed in this call
     usedIds: new Set(elements.map(e => e.id).filter(Boolean)),
     addedIds: [],
     placedIds: new Set(),
