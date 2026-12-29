@@ -19,6 +19,7 @@ from pathlib import Path
 from PIL import Image
 
 import chromadb
+from chromadb.utils.batch_utils import create_batches
 from google import genai
 from google.genai import types
 
@@ -238,12 +239,14 @@ class VideoStore:
                 })
                 documents.append(f"Frame {frame['frame_num']} at {frame['timestamp']:.1f}s from {filename}")
 
-            self.collection.add(
-                ids=ids,
-                embeddings=embeddings,
-                documents=documents,
-                metadatas=metadatas,
-            )
+            # Chroma limits rows per write independently of the embedding batch size.
+            for batch_ids, vectors, metadata, docs in create_batches(
+                api=self.chroma, ids=ids, embeddings=embeddings,
+                metadatas=metadatas, documents=documents,
+            ):
+                self.collection.add(
+                    ids=batch_ids, embeddings=vectors, metadatas=metadata, documents=docs,
+                )
         except BaseException:
             # Embedding or indexing failed after the frames were written.
             self._discard_ingestion(video_id)
