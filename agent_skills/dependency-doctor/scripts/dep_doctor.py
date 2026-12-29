@@ -9,6 +9,7 @@ PyPI lookups for exact Python pins so fully yanked releases can be reported.
 # SPDX-License-Identifier: Apache-2.0
 
 import argparse
+import codecs
 from collections import Counter, defaultdict
 from itertools import combinations
 import json
@@ -189,9 +190,14 @@ def load_package_json(text):
 
 def load_manifest(path):
     """Select a parser from the manifest name."""
+    # pip and npm skip a byte order mark; pyproject.toml must not have one.
+    encoding = "utf-8" if path.name == "pyproject.toml" else "utf-8-sig"
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
+        data = path.read_bytes()
+        if path.suffix == ".txt" and data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+            encoding = "utf-16"  # Windows PowerShell writes `pip freeze > requirements.txt` like this
+        text = data.decode(encoding)
+    except (OSError, UnicodeDecodeError) as error:
         raise ValueError("could not read %s: %s" % (path, error)) from error
 
     if path.name == "package.json":

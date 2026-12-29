@@ -8,6 +8,7 @@ standard library and never enables the optional online PyPI check.
 
 # SPDX-License-Identifier: Apache-2.0
 
+import codecs
 import json
 import subprocess
 import sys
@@ -123,6 +124,27 @@ def check_requirements(root):
         "requirements directives are ignored",
         all(item.get("package") != "shared-requirements.txt" for item in report.get("findings", [])),
     )
+
+
+def check_byte_order_marks(root):
+    """pip reads UTF-8 and UTF-16 with a byte order mark, npm reads UTF-8 with one."""
+    requirements = "requests\r\nflask\r\n"
+    package_json = '{"dependencies": {"requests": "*", "flask": "*"}}\n'
+    for name, text, encoding, mark in (
+        ("requirements.txt", requirements, "utf-8", codecs.BOM_UTF8),
+        ("requirements.txt", requirements, "utf-16-le", codecs.BOM_UTF16_LE),
+        ("requirements.txt", requirements, "utf-16-be", codecs.BOM_UTF16_BE),
+        ("package.json", package_json, "utf-8", codecs.BOM_UTF8),
+    ):
+        manifest = root / encoding / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark + text.encode(encoding))
+        report = run_json(manifest)
+        check(
+            "%s with a %s byte order mark is read whole" % (name, encoding),
+            finding(report, "unpinned", "requests") and finding(report, "unpinned", "flask"),
+            str(report["findings"]),
+        )
 
 
 def check_pyproject(root):
@@ -298,6 +320,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
         root = Path(temp_dir)
         check_requirements(root)
+        check_byte_order_marks(root)
         check_pyproject(root)
         check_version_marker(root)
         check_platform_markers(root)
