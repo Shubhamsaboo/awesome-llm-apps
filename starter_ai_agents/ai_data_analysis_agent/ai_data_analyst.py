@@ -27,7 +27,15 @@ def preprocess_and_save(file):
         # Parse dates and numeric columns
         for col in df.columns:
             if 'date' in col.lower():
-                df[col] = pd.to_datetime(df[col], errors='coerce')
+                # Numeric YYYYMMDD values otherwise become nanoseconds since 1970.
+                values = df[col].dropna()
+                compact = (
+                    not values.empty
+                    and pd.api.types.is_numeric_dtype(values)
+                    and values.between(10_000_000, 99_999_999).all()
+                    and (values % 1 == 0).all()
+                )
+                df[col] = pd.to_datetime(df[col], format='%Y%m%d' if compact else None, errors='coerce')
             elif df[col].dtype == 'object':
                 try:
                     df[col] = pd.to_numeric(df[col])

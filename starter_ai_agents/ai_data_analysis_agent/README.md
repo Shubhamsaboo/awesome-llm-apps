@@ -9,6 +9,7 @@ An AI data analysis Agent built using the Agno Agent framework and OpenAI's GPT-
 
 - 📤 **File Upload Support**: 
   - Upload CSV and Excel files with column names in the first row. Year labels such as `2024` and `2025` stay column names in previews, charts and queries.
+  - For compact dates, use eight-digit numbers throughout a date column such as `visit_date`. For example, `20241231` means December 31, 2024. Blank cells and invalid dates stay empty.
   - Automatic data type detection and schema inference
   - Support for multiple file formats
 
