@@ -35,12 +35,14 @@ if submitted:
             with st.spinner("Researching and planning..."):
                 agents = build_agents(provider, api_key)
                 research, plan = plan_trip(*agents, destination, num_days, start, interests)
-            st.session_state["result"] = (destination, start, research, plan)
+            # Keep event IDs stable when downloading the same plan again.
+            calendar_data = to_ics(plan, start)
+            st.session_state["result"] = (destination, start, research, plan, calendar_data)
         except Exception as error:
             st.error(f"Could not plan this trip. {error}")
 
 if "result" in st.session_state:
-    destination, start, research, plan = st.session_state["result"]
+    destination, start, research, plan, calendar_data = st.session_state["result"]
     st.header(destination)
     st.write(plan.summary)
     for offset, day in enumerate(plan.days):
@@ -49,4 +51,4 @@ if "result" in st.session_state:
         st.markdown(f"**Morning:** {day.morning}\n\n**Afternoon:** {day.afternoon}\n\n**Evening:** {day.evening}")
     with st.expander("Research notes and sources"):
         st.markdown(research)
-    st.download_button("Download calendar (.ics)", to_ics(plan, start), "itinerary.ics", "text/calendar")
+    st.download_button("Download calendar (.ics)", calendar_data, "itinerary.ics", "text/calendar")

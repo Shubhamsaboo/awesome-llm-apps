@@ -31,7 +31,7 @@ Choose **Ollama (local)** in the sidebar. No API key is needed. The model runs o
 
 1. **Researcher** searches the web (OpenAI) or Wikivoyage (Ollama) and returns short notes with links.
 2. **Planner** has no tools. It turns the notes into an `Itinerary`, a Pydantic model with one entry per day.
-3. Plain Python checks the number of days, adds the dates and writes the `.ics` file.
+3. Plain Python checks the number of days, adds the dates and writes the `.ics` file. Each trip gets its own calendar event IDs, even when two trips start on the same date. Downloading the same plan again keeps those IDs.
 
 Read [`itinerary.py`](itinerary.py) for the agents and calendar, then [`travel_agent.py`](travel_agent.py) for the Streamlit page. Check opening hours and prices before you book.
 
