@@ -238,6 +238,23 @@ def code_that_reads_a_credential_is_not_one():
 
 
 @case
+def lookups_in_comments_and_code_blocks_are_not_credentials():
+    block = ('```python\napi_key = os.environ["OPENAI_API_KEY"]\ntoken = os.getenv("HF_TOKEN")\n```\n\n'
+             "```js\nconst token = process.env.GITHUB_TOKEN;\n```\n\n")
+    b = CLEAN["BRIEF.md"].replace("## Open questions", block + "## Open questions")
+    assert codes(bundle({"BRIEF.md": b})) == []
+    py = '# api_key = os.environ["OPENAI_API_KEY"]\nn = 1  # token = os.getenv("HF_TOKEN")\n'
+    assert codes(with_file("src/client.py", py)) == []
+    js = "// const token = process.env.GITHUB_TOKEN;\n/* apiKey: import.meta.env.VITE_API_KEY */\n"
+    assert codes(with_file("src/client.js", js)) == []
+    # a literal value in the same places is still one
+    only(bundle({"BRIEF.md": b.replace('os.environ["OPENAI_API_KEY"]', FAKE)}), "SECRET")
+    for line in ("# token: %s.%s" % (FAKE, FAKE), "# password: correct.horse.battery", "# password: %s(x" % FAKE,
+                 "# api_key = 'process.env.%s'" % FAKE):
+        only(with_file("src/client.py", line + "\n"), "SECRET")
+
+
+@case
 def words_and_labels_are_not_credentials():
     for body in ('{"Password": "Passwort", "Enter your password": "Passwort eingeben"}\n', '{"token": "Covid-19", "tag": "B-DIS"}\n',
                  "POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nEXA_API_KEY=%s\n" % ("postgres", "change-me-to-32-characters", "replace-me")):

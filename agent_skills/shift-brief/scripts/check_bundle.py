@@ -35,6 +35,8 @@ CODE_FILE = re.compile(r"(?i)\.(py|ipynb|[cm]?[jt]sx?|java|kt|scala|go|rs|rb|php
 JWT_LIKE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")
 ATTR_REF = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
 CALL_TARGET = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$")
+ENV_REF = re.compile(r"^(?:[A-Za-z_]+\.)*env\.[A-Za-z_]\w*$")  # process.env.API_KEY, import.meta.env.VITE_API_KEY
+DOTTED_CALL = re.compile(r"^[A-Za-z_]+(?:\.[A-Za-z_]+)+$")  # os.environ[, os.getenv(
 COMMENT_PREFIX = re.compile(r'^\s*["\']?\s*(?:#|//|/\*|\*\s|--\s)')
 SECRETS = [  # skillscan:allow (patterns from references/sanitize.md)
     (r"(?i)\bbearer\s+(?=[A-Za-z_\-./+]*[0-9])[A-Za-z0-9_\-./+]{16,}", "bearer token"),
@@ -124,6 +126,9 @@ def assigns_credential(line, in_code):
         if PLACEHOLDER.search(m.group(0)):
             continue
         is_jwt = bool(JWT_LIKE.match(value))
+        # A lookup is not the value, wherever it stands: also in a comment or in a code block of a document.
+        if not quote and not is_jwt and (ENV_REF.match(value) or call and DOTTED_CALL.match(value)):
+            continue
         in_code_expr = bool(in_code) and not _in_comment(line, m.start())
         in_inline_code = not in_code and _in_backticks(line, m.start(), m.end())
         if call and not quote and not is_jwt:
