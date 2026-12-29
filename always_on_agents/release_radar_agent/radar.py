@@ -97,7 +97,11 @@ def _requirement_version(specifier: str) -> str | None:
             continue
         version = _extract_version(clause)
         if not version:
-            continue
+            # PEP 440 compares a bare major like 2 as 2.0.0.
+            major = re.fullmatch(r"(==|>=?)\s*[vV]?([0-9]+)(\.\*)?", clause)
+            if not major or (major[3] and major[1] != "=="):
+                continue
+            version = f"{major[2]}.0.0"
         if clause.startswith("==") and not clause.endswith(".*"):
             return version
         lower_bounds.append(version)
