@@ -23,6 +23,9 @@ PYTHON_NAME_RE = re.compile(
 URL_REQUIREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 EGG_NAME_RE = re.compile(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)")
 EXACT_PIN_RE = re.compile(r"(?:^|,)\s*==\s*([^,;\s]+)")
+JSON_TOKEN_RE = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[{}\[\]]')
+TOML_TABLE_RE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$")
+TOML_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)[A-Za-z0-9_.\s-]*=")
 NPM_UNPINNED_RE = re.compile(r"^(?:|\*|latest|[xX](?:\.[xX*]){0,2})$")
 PYTHON_MARKER_RE = re.compile(
     r"^python_(full_)?version\s*(==|!=|<=|>=|<|>)\s*['\"](\d+(?:\.\d+){1,2})['\"]$",
@@ -85,23 +88,46 @@ def parse_python_requirement(value, line, ecosystem="python"):
     return new_entry(name, spec, line, ecosystem, marker)
 
 
+def declaring_lines(text):
+    """Number the lines of a pyproject.toml that can declare a dependency."""
+    table = ""
+    in_dependencies = False
+    for number, line in enumerate(text.splitlines(), 1):
+        header = TOML_TABLE_RE.match(line)
+        if header:
+            table = re.sub(r"[\s\"']", "", header.group(1))
+            in_dependencies = table in {"project.optional-dependencies", "tool.poetry.dependencies"}
+            continue
+        key = TOML_KEY_RE.match(line)
+        if table == "project" and key:
+            in_dependencies = key.group(1) in {"dependencies", "optional-dependencies"}
+        if in_dependencies:
+            yield number, line
+
+
 def line_locator(text):
-    """Return a function that locates repeated package names in source order."""
-    lines = text.splitlines()
+    """Return a function that locates repeated package names in source order.
+
+    A name can be in the description, the keywords or a script too, so the lines
+    that declare dependencies come first.
+    """
+    lines = list(enumerate(text.splitlines(), 1))
+    declaring = list(declaring_lines(text))
     cursors = defaultdict(int)
     match_cache = {}
 
-    def locate(name):
+    def locate(requirement):
+        name = re.split(r"[^A-Za-z0-9._-]", requirement.strip(), maxsplit=1)[0]
         key = name.lower()
         if key not in match_cache:
             package_pattern = re.compile(
-                r"(?<![A-Za-z0-9_.@/-])%s(?![A-Za-z0-9_.@/-])" % re.escape(name),
+                r"(?:^\s*|[\"'])%s(?![A-Za-z0-9._-])" % re.escape(name),
                 re.IGNORECASE,
             )
             match_cache[key] = [
-                number
-                for number, source_line in enumerate(lines, 1)
-                if package_pattern.search(source_line)
+                number for number, line in declaring if package_pattern.search(line)
+            ] or [
+                number for number, line in lines if package_pattern.search(line)
             ]
         matches = match_cache[key]
         index = cursors[key]
@@ -111,6 +137,24 @@ def line_locator(text):
         return matches[-1] if matches else 1
 
     return locate
+
+
+def package_json_lines(text):
+    """Map each (section, package) of a package.json to the line of its key."""
+    lines = {}
+    path = []
+    key = None
+    for match in JSON_TOKEN_RE.finditer(text):
+        string, colon = match.groups()
+        if colon:
+            key = json.loads(string)
+            if len(path) == 2:
+                lines[path[1], key] = text.count("\n", 0, match.start()) + 1
+        elif not string and match.group(0) in "{[":
+            path.append(key)
+        elif not string:
+            path.pop()
+    return lines
 
 
 def load_requirements(text):
@@ -169,7 +213,7 @@ def load_package_json(text):
     except json.JSONDecodeError as error:
         raise ValueError("could not parse package.json: %s" % error) from error
 
-    locate = line_locator(text)
+    lines = package_json_lines(text)
     entries = []
     sections = (
         "dependencies",
@@ -183,7 +227,7 @@ def load_package_json(text):
             continue
         for name, value in dependencies.items():
             spec = value if isinstance(value, str) else ""
-            entries.append(new_entry(name, spec, locate(name), "npm", section=section))
+            entries.append(new_entry(name, spec, lines[section, name], "npm", section=section))
     return entries
 
 

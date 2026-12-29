@@ -293,6 +293,72 @@ def check_package_name_punctuation(root):
           finding(run_json(requirements), "conflicting-constraints", "example-name") is not None)
 
 
+def check_line_numbers(root):
+    """A finding points to the dependency, not to another place with the same name."""
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "name": "demo",
+                "description": "A react dashboard",
+                "keywords": ["vite"],
+                "scripts": {"lint": "eslint .", "build": "vite build"},
+                "devDependencies": {"eslint": "latest", "vite": "*", "zod": "3.1.0"},
+                "dependencies": {"react": "*", "zod": "3.0.0"},
+                "overrides": {"react": {"scheduler": "*"}},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    source = manifest.read_text(encoding="utf-8").splitlines()
+    report = run_json(manifest)
+    for package, line in (("react", '"react": "*"'), ("eslint", '"eslint": "latest"'), ("vite", '"vite": "*"')):
+        item = finding(report, "unpinned", package) or {}
+        check(
+            "package.json line of %s" % package,
+            line in source[item.get("line", 1) - 1],
+            "line %s" % item.get("line"),
+        )
+    conflict = finding(report, "conflicting-constraints", "zod") or {}
+    zod = [number for number, line in enumerate(source, 1) if '"zod"' in line]
+    check(
+        "package.json lines of a conflict follow the sections",
+        "lines %d, %d." % (zod[1], zod[0]) in conflict.get("why", "") and conflict.get("line") == zod[0],
+        str(conflict),
+    )
+
+    manifest = root / "pyproject.toml"
+    manifest.write_text(
+        '[project]\n'
+        'name = "demo"\n'
+        'description = "A fastapi service"\n'
+        'keywords = [\n'
+        '  "httpx",\n'
+        ']\n'
+        'dependencies = [\n'
+        '  "colorama; sys_platform == \\"win32\\"",\n'
+        '  "fastapi",  # the web framework\n'
+        '  "uvicorn[standard]",\n'
+        ']\n'
+        'scripts = { httpx = "demo:main" }\n'
+        '\n'
+        '[project.optional-dependencies]\n'
+        'client = ["httpx"]\n'
+        '\n'
+        '[tool.black]\n'
+        'line-length = 100\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'black = "*"\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for package, line in (("colorama", 8), ("fastapi", 9), ("uvicorn", 10), ("httpx", 15), ("black", 21)):
+        item = finding(report, "unpinned", package) or {}
+        check("pyproject.toml line of %s" % package, item.get("line") == line, "line %s" % item.get("line"))
+
+
 def main():
     print("dependency-doctor eval:")
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
@@ -305,6 +371,7 @@ def main():
         check_package_json(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
+        check_line_numbers(root)
 
     print()
     passed = sum(CHECKS)
