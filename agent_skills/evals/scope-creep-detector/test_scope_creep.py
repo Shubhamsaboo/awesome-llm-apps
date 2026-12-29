@@ -35,6 +35,35 @@ def check(name, ok, detail=""):
     print("  %s %s%s" % ("PASS" if ok else "FAIL", name, suffix))
 
 
+def check_git_settings(root):
+    """The report must not depend on how the user's git prints a diff."""
+    print("git settings:")
+
+    def staged_report(repo):
+        command = [sys.executable, SCRIPT, "--repo", repo, "--staged", "--intent", "parser", "--json"]
+        return subprocess.run(command, capture_output=True, text=True).stdout
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=root, check=True)
+
+    write(root, "b/notes.txt", "a folder with the name of a diff prefix\n")
+    git("add", "--all")
+    git("rm", "-q", "--cached", ".gitattributes")
+    git("update-index", "--add", "--cacheinfo", "160000,%s,vendor/lib" % ("1" * 40))  # a submodule
+    repos = root, os.path.join(root, "src")
+    expected = [staged_report(repo) for repo in repos]
+    paths = [item["path"] for item in json.loads(expected[0])["likely_creep"]]
+    staged = {".gitattributes", ".github/workflows/ci.yml", "b/notes.txt", "vendor/lib"}
+    check("staged report has the new, changed and deleted paths", staged <= set(paths), paths)
+    for key, value in (
+        ("diff.mnemonicPrefix", "true"), ("diff.noprefix", "true"), ("diff.srcPrefix", "old/"), ("diff.dstPrefix", "new/"),
+        ("diff.relative", "true"), ("diff.submodule", "log"), ("color.ui", "always"), ("color.diff", "always"),
+    ):
+        git("config", key, value)
+        check("%s=%s does not change the report" % (key, value), [staged_report(repo) for repo in repos] == expected)
+        git("config", "--unset", key)
+
+
 def write(root, path, content):
     target = os.path.join(root, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -279,6 +308,10 @@ def main():
             stats.get("oversized_hunks", []),
         )
 
+        print()
+        check_git_settings(root)
+
+        print()
         plain_diff = os.path.join(root, "plain.diff")
         write(
             root,

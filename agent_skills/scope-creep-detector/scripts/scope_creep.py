@@ -425,9 +425,21 @@ def classify(files, intent, hunk_threshold):
     }
 
 
+# parse_diff() reads the default form of a diff. Many people set diff.mnemonicPrefix (paths start
+# with i/ and w/), colors that stay on in a pipe, or diff.submodule=log (no diff of a submodule).
+GIT_DEFAULTS = [
+    part
+    for setting in (
+        "diff.mnemonicPrefix=false", "diff.noprefix=false", "diff.srcPrefix=a/", "diff.dstPrefix=b/",
+        "diff.relative=false", "diff.submodule=short", "color.diff=false",
+    )
+    for part in ("-c", setting)
+]
+
+
 def run_git(repo, args):
     result = subprocess.run(
-        ["git", "-C", repo, *args],
+        ["git", *GIT_DEFAULTS, "-C", repo, *args],
         capture_output=True,
         text=True,
         # Decode git output as UTF-8. With text=True and no encoding, Python uses
