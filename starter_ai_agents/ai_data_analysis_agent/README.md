@@ -60,3 +60,17 @@ An AI data analysis Agent built using the Agno Agent framework and OpenAI's GPT-
 ## Plot your data
 
 Open **Plot the uploaded data** after uploading a CSV or XLSX file. Choose a numeric column and plot it by row, date or group. Ask for Python in the answer to download the snippets in order for review. The download never runs generated code.
+
+## Identifier Preservation
+
+CSV and Excel uploads preserve leading zeros in recognized
+identifier columns, such as student_id, employee_id,
+product_id, zip_code, and postcode.
+
+Identifier columns are loaded as text in Pandas and DuckDB,
+while ordinary numerical columns retain their existing
+numerical processing.
+
+For Excel files, identifiers must be stored as text.
+Leading zeros applied only through Excel cell formatting
+are not recovered.
