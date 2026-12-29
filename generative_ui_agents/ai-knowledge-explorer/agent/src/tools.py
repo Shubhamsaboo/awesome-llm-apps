@@ -93,6 +93,16 @@ def _upload_name(path: str) -> str:
     return re.sub(r"^\d+-", "", os.path.basename(path))
 
 
+def _source_name(name: str, content: str, sources: dict[str, str]) -> str:
+    """Number a source whose name is already taken by different text."""
+    stem, ext = os.path.splitext(name)
+    candidate, n = name, 2
+    while sources.get(candidate, content) != content:
+        candidate = f"{stem} ({n}){ext}"
+        n += 1
+    return candidate
+
+
 @tool
 def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
     """Extract entities and relationships from uploaded documents or source code files. ALWAYS call this tool when the user adds files. Do not extract knowledge yourself."""
@@ -106,7 +116,8 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
     upload_dir = os.path.join(tempfile.gettempdir(), "knowledge-explorer-uploads")
     all_content = ""
     doc_names = []
-    source_content = {}
+    existing_docs = runtime.state.get("documents", [])
+    source_content = {d["name"]: d["content"] for d in existing_docs}
     consumed_uploads = []
 
     if os.path.isdir(upload_dir):
@@ -114,10 +125,10 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
             try:
                 with open(fpath, "r", encoding="utf-8") as f:
                     content = f.read()
-                name = _upload_name(fpath)
+                name = _source_name(_upload_name(fpath), content, source_content)
                 all_content += f"\n\n--- {name} ---\n{content}"
                 doc_names.append(name)
-                source_content.setdefault(name, content)
+                source_content[name] = content
                 consumed_uploads.append(fpath)
             except Exception as e:
                 print(f"[knowledge-explorer] Skipping unreadable file {fpath!a}: {e!a}")
@@ -129,8 +140,9 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
             if hasattr(msg, "content") and isinstance(msg.content, str) and len(msg.content) > 100:
                 if hasattr(msg, "type") and msg.type == "human":
                     all_content = msg.content
-                    doc_names = ["pasted content"]
-                    source_content["pasted content"] = msg.content
+                    name = _source_name("pasted content", msg.content, source_content)
+                    doc_names = [name]
+                    source_content[name] = msg.content
                     break
 
     if not all_content.strip():
@@ -263,7 +275,6 @@ RULES:
     new_edges = _additional_edges(
         _items(data, "edges"), label_to_id, existing_edges, "related_to", 1)
 
-    existing_docs = runtime.state.get("documents", [])
     existing_doc_names = {d["name"] for d in existing_docs}
     updated_docs = list(existing_docs)
     for name in doc_names:

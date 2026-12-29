@@ -18,11 +18,11 @@ def extraction(monkeypatch, tmp_path):
         )),
     )
 
-    def run(files=None, messages=None):
+    def run(files=None, messages=None, state=None):
         for name, content in (files or {}).items():
             (upload_dir / name).write_text(content, encoding="utf-8")
         runtime = SimpleNamespace(
-            state={"messages": messages or []}, tool_call_id="source-test"
+            state={**(state or {}), "messages": messages or []}, tool_call_id="source-test"
         )
         return tools.extract_knowledge.func(runtime).update
 
@@ -71,3 +71,34 @@ def test_expansion_receives_full_extracted_source(extraction, monkeypatch):
     runtime = SimpleNamespace(state=state, tool_call_id="expand-test")
     tools.expand_node.func(state["nodes"][0]["id"], runtime)
     assert content in prompts[0]
+
+
+def test_second_pasted_article_is_kept_and_used_for_expansion(extraction, monkeypatch):
+    first, second = "First pasted article. " * 10, "Second pasted article. " * 10
+    replies = iter(['{"nodes": [{"label": "One"}]}', '{"nodes": [{"label": "Two"}]}', '{"nodes": []}', '{"detail": "More"}'])
+    prompts = []
+
+    def invoke(prompt):
+        prompts.append(prompt)
+        return SimpleNamespace(content=next(replies))
+
+    monkeypatch.setattr(tools, "_get_llm", lambda: SimpleNamespace(invoke=invoke))
+    messages = [SimpleNamespace(type="human", content=first)]
+    state = extraction(messages=messages)
+    messages.append(SimpleNamespace(type="human", content=second))
+    state = extraction(messages=messages, state=state)
+    # Running again on the same text must not add another copy.
+    state = extraction(messages=messages, state=state)
+    assert [(d["name"], d["content"]) for d in state["documents"]] == [
+        ("pasted content", first), ("pasted content (2)", second)]
+
+    node = next(n for n in state["nodes"] if n["label"] == "Two")
+    tools.expand_node.func(node["id"], SimpleNamespace(state=state, tool_call_id="expand-test"))
+    assert second in prompts[-1] and first not in prompts[-1]
+
+
+def test_uploads_that_share_a_name_keep_their_own_text(extraction):
+    state = extraction({"1234-notes.md": "Monday", "1235-notes.md": "Tuesday"})
+    state = extraction({"1236-notes.md": "Wednesday"}, state=state)
+    assert [(d["name"], d["content"]) for d in state["documents"]] == [
+        ("notes.md", "Monday"), ("notes (2).md", "Tuesday"), ("notes (3).md", "Wednesday")]
