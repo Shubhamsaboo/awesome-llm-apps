@@ -105,6 +105,7 @@ npm start
 
 *   [📊 AI Data Analysis Agent](starter_ai_agents/ai_data_analysis_agent/) - Answers plain-English questions about any CSV or Excel file
 *   [🛫 AI Travel Agent](starter_ai_agents/ai_travel_agent/) - Plans day-by-day trips with OpenAI or a local model
+*   [🎬 AI Subtitle Pacing Agent](starter_ai_agents/subtitle_pacing_agent/) - Shortens fast subtitles while keeping the original timing and numbers
 *   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - Pays for data per call from its own wallet, with no subscriptions
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Asks several LLMs the same question and combines their answers
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Researches a topic with several agents and writes a cited report

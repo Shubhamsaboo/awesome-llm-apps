@@ -1,0 +1,15 @@
+1
+00:00:00,200 --> 00:00:02,200
+The station is still dark.
+
+2
+00:00:02,500 --> 00:00:04,500
+We need to make sure we get to platform 12 before the train leaves.
+
+3
+00:00:05,000 --> 00:00:06,500
+There are only 5 minutes left until departure!
+
+4
+00:00:07,000 --> 00:00:09,000
+Run!
