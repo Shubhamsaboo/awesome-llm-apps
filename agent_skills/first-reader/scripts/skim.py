@@ -16,6 +16,8 @@ import argparse
 import re
 from pathlib import Path
 
+from feed import is_fence_close, is_fence_open
+
 # Reading speeds:
 # English: ~238 words per minute (Brysbaert 2019)
 # Japanese/Chinese (CJK): ~500 characters per minute
@@ -27,11 +29,35 @@ MOBILE_LINES_PER_SCREEN = 14
 FIRST_WORDS = 9
 FIRST_CHARS_CJK = 30
 
+HEADING_RE = re.compile(r" {0,3}#{1,6}[ \t]+.*")
 LIST_MARKER_RE = re.compile(r"^[\s>]*(?:(?:[-*+]|\d+\.)\s+)?")
 
 
 def paragraphs(text):
-    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+    """A heading stands on its own even without surrounding blank lines."""
+    lines = []
+    fence = None
+    after_heading = False
+    for line in text.splitlines():
+        if fence:
+            indent, marker = fence
+            if is_fence_close(line, marker, indent):
+                fence = None
+        elif opened := is_fence_open(line):
+            fence = opened
+        elif HEADING_RE.fullmatch(line):
+            lines.extend(("", line, ""))
+            after_heading = True
+            continue
+        else:
+            if not line.strip():
+                after_heading = False
+            lines.append(line)
+            continue
+        # Keep existing code excerpts, but don't reveal a whole example under a heading.
+        if not after_heading:
+            lines.append(line)
+    return [p.strip() for p in re.split(r"\n\s*\n", "\n".join(lines)) if p.strip()]
 
 
 def first_sentence(p, lang="en"):
@@ -109,8 +135,8 @@ def main():
     print("-" * 60)
     body_count = 0
     for p in paras:
-        if re.match(r"#{1,6}\s", p):
-            print(p.splitlines()[0])
+        if HEADING_RE.fullmatch(p):
+            print(p)
             continue
         if p.startswith(("- ", "* ", "1.", "> ")):
             for line in p.splitlines()[:6]:

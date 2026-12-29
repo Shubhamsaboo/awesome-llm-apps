@@ -62,6 +62,39 @@ def main():
             check(f"skim stops at the first {lang} sentence without spaces",
                   first in skimmed and second not in skimmed)
 
+        draft = Path(td) / "headings.md"
+        blocks = ["# Garden notes", "The first tulip\nopened. The rest are closed.",
+                  "## Next steps", "- Water the seedlings\n- Label the pots",
+                  "## Weather", "Rain is likely. Bring a coat.",
+                  "### Tomorrow", "We will check the beds before the sun comes up."]
+        excerpt = ("# Garden notes\nThe first tulip opened.\n## Next steps\n"
+                   "  Water the seedlings\n  Label the pots\n## Weather\nRain is likely.\n"
+                   "### Tomorrow\nWe will check the beds before the sun comes ...\n")
+        for gap in ("\n", "\n\n"):
+            draft.write_text(gap.join(blocks), encoding="utf-8")
+            skimmed = run("skim.py", draft).stdout
+            check(f"skim keeps headings and excerpts with separator {gap!r}", excerpt in skimmed, skimmed)
+
+        code = "```python\n# A comment\nprint('hello')\n```"
+        draft.write_text(f"# Example\n{code}\n## End", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim ignores headings inside code fences",
+              "## End" in skimmed and "# A comment" not in skimmed, skimmed)
+        draft.write_text(code, encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("a comment alone does not turn a code sample into a heading",
+              "```python # A comment print('hello') ```" in skimmed, skimmed)
+
+        draft.write_text(f"{code}\n## Notes\nWe have news.", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim keeps the code sample before a heading",
+              "```python # A comment print('hello') ```\n## Notes\nWe have news." in skimmed, skimmed)
+
+        draft.write_text("A wrapped sentence\n#hashtag\n####### still continues. More text.", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim leaves non-heading hashes in the paragraph",
+              "A wrapped sentence #hashtag ####### still continues.\n" in skimmed, skimmed)
+
         draft = Path(td) / "list.md"
         for item, shown in [
             ("- 40% fewer pages at night", "40% fewer pages at night"),
