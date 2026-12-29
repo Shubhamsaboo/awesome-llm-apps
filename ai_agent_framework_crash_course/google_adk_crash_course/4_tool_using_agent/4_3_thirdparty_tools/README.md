@@ -65,7 +65,7 @@ This sub-example includes two practical implementations:
 4_3_thirdparty_tools/
 ├── README.md                    # This file - third-party tools guide
 ├── requirements.txt             # Dependencies for third-party tools
-├── ../env.example              # Environment variables template (shared)
+├── .env.example                # Environment variables template (shared)
 ├── langchain_agent/            # LangChain integration
 │   ├── __init__.py
 │   └── agent.py               # Agent with LangChain tools
@@ -87,13 +87,12 @@ By the end of this sub-example, you'll understand:
 
 1. **Set up environment**:
    ```bash
-   cd 4_3_thirdparty_tools
-   
-   # Copy the environment template
-   cp ../env.example .env
-   
-   # Edit .env and add your Google AI API key
-   # Get your API key from: https://aistudio.google.com/
+   # Start in the repository root.
+   cd ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_3_thirdparty_tools
+
+   # If prompted, answer n to keep your existing file.
+   cp -i .env.example .env
+   # Edit .env and add your Google AI API key from https://aistudio.google.com/
    ```
 
 2. **Install Dependencies**: Install required packages
