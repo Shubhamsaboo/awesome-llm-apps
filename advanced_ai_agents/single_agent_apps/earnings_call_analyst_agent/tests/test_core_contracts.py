@@ -99,11 +99,28 @@ def test_insight_event_reveal_order_uses_start_time_then_severity():
     assert [event.id for event in sorted(events)] == ["high", "medium", "later"]
 
 
-def test_realign_event_times_snaps_quote_to_caption_segment():
+@pytest.mark.parametrize(
+    ("quote", "nearby", "actual"),
+    [
+        (
+            "Revenue grew twelve percent",
+            "Welcome to the earnings call.",
+            "Revenue grew twelve percent in the quarter.",
+        ),
+        ("Revenue grew 5%", "Revenue grew 50% in Europe.", "Revenue grew 5% overall."),
+        ("Revenue grew 5%", "Revenue grew 5.5% last year.", "Revenue grew 5% this year."),
+        ("EPS was $1.2", "EPS was $1.25 last year.", "EPS was $1.2 this year."),
+        ("Sales hit $5", "Sales hit $5,000 in March.", "Sales hit $5 on launch day."),
+        ("Growth was -5%", "Growth was +5% last year.", "Growth was -5% this year."),
+        ("5%", "Margins reached 15%.", "Growth was 5%."),
+        ("5%", "EPS was $5.", "Growth was 5%."),
+    ],
+)
+def test_realign_event_times_snaps_quote_to_caption_segment(quote, nearby, actual):
     chunks = chunk_transcript(
         [
-            TranscriptSegment(start=0, duration=4, text="Welcome to the earnings call."),
-            TranscriptSegment(start=12, duration=5, text="Revenue grew twelve percent in the quarter."),
+            TranscriptSegment(start=0, duration=4, text=nearby),
+            TranscriptSegment(start=12, duration=5, text=actual),
             TranscriptSegment(start=21, duration=4, text="Operating margin also improved."),
         ],
         window_seconds=60,
@@ -115,7 +132,7 @@ def test_realign_event_times_snaps_quote_to_caption_segment():
         agent="numbers_reconciler",
         severity="medium",
         headline="Revenue growth called out",
-        quote="Revenue grew twelve percent",
+        quote=quote,
         confidence=0.8,
     )
 

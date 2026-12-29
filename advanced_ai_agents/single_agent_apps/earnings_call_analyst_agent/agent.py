@@ -247,12 +247,12 @@ def _realign_event_times(
 def _best_quote_segment(
     quote: str, fallback_time: float, segments: list[TranscriptSegment]
 ) -> TranscriptSegment | None:
-    quote_tokens = _token_set(quote)
-    if not quote_tokens:
+    normalized_quote = _normalize_text(quote)
+    if not normalized_quote:
         return min(segments, key=lambda segment: abs(segment.start - fallback_time), default=None)
 
     best: tuple[float, TranscriptSegment] | None = None
-    normalized_quote = _normalize_text(quote)
+    quote_tokens = _token_set(quote)
     ordered_quote_tokens = [
         token
         for token in re.findall(r"[a-z0-9]+", quote.lower())
@@ -266,7 +266,8 @@ def _best_quote_segment(
         segment_tokens = _token_set(segment.text)
         overlap = len(quote_tokens & segment_tokens) / max(1, len(quote_tokens))
         prefix_overlap = len(prefix_tokens & segment_tokens) / max(1, len(prefix_tokens))
-        substring_bonus = 0.75 if normalized_quote and normalized_quote in normalized_segment else 0
+        # Only match whole tokens, including short figures excluded from the overlap score.
+        substring_bonus = 0.75 if f" {normalized_quote} " in f" {normalized_segment} " else 0
         start_bonus = 0.9 if first_token and first_token in segment_tokens else 0
         start_bonus += 0.45 if second_token and second_token in segment_tokens else 0
         time_penalty = min(0.35, abs(segment.start - fallback_time) / 900)
@@ -288,4 +289,6 @@ def _token_set(text: str) -> set[str]:
 
 
 def _normalize_text(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+    # Keep signed percentages, decimals and grouped amounts together (e.g. -5.5%, 1,200).
+    figure = r"[+-]?\d+(?:[.,]\d+)*(?:%|[a-z]+)?"
+    return " ".join(re.findall(rf"{figure}|[^\W_]+", text.lower()))
