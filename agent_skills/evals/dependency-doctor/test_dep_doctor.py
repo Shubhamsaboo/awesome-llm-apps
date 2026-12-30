@@ -416,6 +416,69 @@ def check_package_json(root):
     )
 
 
+def check_package_json_ranges(root):
+    """npm reads 18 and 18.x as ranges, so only two different full versions are a conflict.
+
+    Each row is checked against node-semver's loose grammar, which npm applies
+    to a registry spec: semver.valid(spec, true) is the pinned version or null.
+    """
+    pairs = {
+        "major": ("18", "18.2.0", False),
+        "minor": ("18.2", "18.2.0", False),
+        "x-range": ("18.x", "18.2.0", False),
+        "star": ("*", "1.2.4", False),
+        "caret": ("^1.2.3", "1.2.4", False),
+        "tilde": ("~1.2.3", "1.2.4", False),
+        "comparators": (">=1.0.0 <2.0.0", "1.2.4", False),
+        "hyphen-range": ("1.2.3 - 2.0.0", "1.2.4", False),
+        "or-range": ("1.2.3 || 2.0.0", "1.2.4", False),
+        "workspace": ("workspace:^", "1.2.4", False),
+        "alias": ("npm:pkg@^1.0.0", "1.2.4", False),
+        "same-version": ("=1.2.3", "v1.2.3", False),
+        "equals-v": ("= v1.2.3", "1.2.3", False),
+        "build": ("1.2.3+build.5", "1.2.3", False),
+        "two-builds": ("1.2.3+build.5", "1.2.3+build.6", False),
+        "same-prerelease": ("v1.2.3-rc.1", "1.2.3-rc.1", False),
+        "prerelease-leading-zero": ("=1.2.3-rc.01", "1.2.3-rc.1", False),
+        "core-leading-zero": ("01.02.03", "1.2.3", False),
+        "empty-prerelease-identifier": ("1.2.3-rc..1", "1.2.3", False),
+        "trailing-prerelease-dot": ("1.2.3-rc.", "1.2.4", False),
+        "empty-prerelease": ("1.2.3-", "1.2.4", False),
+        "empty-build": ("1.2.3+", "1.2.4", False),
+        "empty-build-identifier": ("1.2.3+a..b", "1.2.4", False),
+        "four-parts": ("1.2.3.4", "1.2.3", False),
+        "bad-identifier": ("1.2.3-rc_1", "1.2.4", False),
+        "unsafe-integer": ("9007199254740992.0.0", "1.0.0", False),
+        "prerelease-without-hyphen": ("1.2.3beta", "1.2.4", False),
+        "equals": ("=1.2.3", "1.2.4", True),
+        "prerelease": ("1.0.0-beta.1.2", "1.0.0", True),
+        "two-prereleases": ("1.2.3-rc.1", "1.2.3-rc.2", True),
+        "prerelease-case": ("1.2.3-RC.1", "1.2.3-rc.1", True),
+        "numeric-and-text-identifier": ("1.2.3-1", "1.2.3-1a", True),
+        "build-on-different-versions": ("1.2.3+build.5", "1.2.4+build.5", True),
+    }
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "dependencies": {name: pair[0] for name, pair in pairs.items()},
+                "devDependencies": {name: pair[1] for name, pair in pairs.items()},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for name, (left, right, conflict) in pairs.items():
+        kind = "conflicting-constraints" if conflict else "duplicate-constraint"
+        other = "duplicate-constraint" if conflict else "conflicting-constraints"
+        check(
+            "npm %s and %s are a %s" % (left, right, kind),
+            finding(report, kind, name) is not None and finding(report, other, name) is None,
+            str([item for item in report["findings"] if item["package"] == name]),
+        )
+
+
 def check_package_json_peer_dependencies(root):
     manifest = root / "package.json"
     manifest.write_text(
@@ -514,6 +577,7 @@ def main():
         check_platform_markers(root)
         check_url_requirements(root)
         check_package_json(root)
+        check_package_json_ranges(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
 

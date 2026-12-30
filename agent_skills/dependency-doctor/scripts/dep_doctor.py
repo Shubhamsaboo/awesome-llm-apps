@@ -441,13 +441,56 @@ def is_peer_dev_pair(left, right):
     }
 
 
+# npm classifies a registry spec with semver.valid(spec, loose=true) before it
+# tries a range, so this follows node-semver's LOOSE grammar: any run of "v",
+# "=" and spaces, three numeric parts, an optional prerelease and an optional
+# build. Every dot-separated identifier must be non-empty; 18, 18.2 and 18.x are
+# ranges. One loose form is declined on purpose: a prerelease with no hyphen
+# (1.2.3beta), which strict semver rejects.
+NPM_PRERELEASE_ID = r"(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*|[0-9]+)"
+NPM_BUILD_ID = r"[0-9A-Za-z-]+"
+NPM_VERSION_RE = re.compile(
+    r"[v= \t]*([0-9]+)\.([0-9]+)\.([0-9]+)"
+    r"(?:-(%(pre)s(?:\.%(pre)s)*))?"
+    r"(?:\+%(build)s(?:\.%(build)s)*)?" % {"pre": NPM_PRERELEASE_ID, "build": NPM_BUILD_ID}
+)
+NPM_MAX_LENGTH = 256
+NPM_MAX_SAFE_INTEGER = 2 ** 53 - 1
+
+
+def npm_exact_version(spec):
+    """Return the version npm pins a spec to, in node-semver's normal form, or None.
+
+    The normal form drops the "v" and "=" prefix, leading zeros of numeric parts
+    and the build, which node-semver ignores when it compares two versions.
+    """
+    if len(spec) > NPM_MAX_LENGTH:
+        return None
+    match = NPM_VERSION_RE.fullmatch(spec)
+    if not match:
+        return None
+    core = [int(part) for part in match.group(1, 2, 3)]
+    if max(core) > NPM_MAX_SAFE_INTEGER:
+        return None
+    version = "%d.%d.%d" % tuple(core)
+    if match.group(4):
+        identifiers = []
+        for identifier in match.group(4).split("."):
+            if identifier.isdigit():
+                if int(identifier) >= NPM_MAX_SAFE_INTEGER:
+                    # node-semver compares these as lossy floats; do not guess.
+                    return None
+                identifier = str(int(identifier))
+            identifiers.append(identifier)
+        version += "-" + ".".join(identifiers)
+    return version
+
+
 def exact_pin(entry):
     """Return an exact version, or None for ranges and direct references."""
     spec = entry["spec"].strip()
     if entry["ecosystem"] == "npm":
-        if re.match(r"^[0-9]+(?:\.[0-9A-Za-z-]+){0,3}$", spec):
-            return spec
-        return None
+        return npm_exact_version(spec)
     match = EXACT_PIN_RE.search(spec)
     if match and "*" not in match.group(1):
         return match.group(1)
