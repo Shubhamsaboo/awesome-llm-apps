@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import unicodedata
 import uuid
 from typing import Any
 
@@ -103,11 +104,48 @@ def _source_name(name: str, content: str, sources: dict[str, str]) -> str:
     return candidate
 
 
+# Scripts written without spaces between words, where a neighbouring character
+# does not make a label part of a longer word ("人工知能AI技術", "AI는").
+_UNSPACED_SCRIPTS = ("CJK", "HIRAGANA", "KATAKANA", "HANGUL", "THAI", "LAO", "KHMER", "MYANMAR")
+
+
+def _continues_word(char: str) -> bool:
+    """Whether a character next to a label makes the label part of a longer word."""
+    if char == "_" or char.isdecimal() or unicodedata.category(char).startswith("M"):
+        return True
+    return char.isalnum() and not unicodedata.name(char, "").startswith(_UNSPACED_SCRIPTS)
+
+
 def _names(doc: dict, label: str) -> bool:
-    """Whether a document's text or original file name contains the label as a whole word."""
+    """Whether a document's text or original file name mentions the label as a whole term.
+
+    "AI" is not a mention inside "MAIN" or "éAIé", and "C" is not one inside "C++" or "C#".
+    """
+    label = unicodedata.normalize("NFC", label).strip()
+    if not label:
+        return False
     original_name = re.sub(r" \(\d+\)(?=(\.[^.]*)?$)", "", doc["name"])
-    word = rf"(?<![A-Za-z0-9_]){re.escape(label)}(?![A-Za-z0-9_])"
-    return bool(label.strip() and re.search(word, f"{original_name}\n{doc['content']}", re.IGNORECASE))
+    text = unicodedata.normalize("NFC", f"{original_name}\n{doc['content']}")
+    # The lookahead finds every occurrence, including ones that overlap a rejected one.
+    for match in re.finditer(f"(?=({re.escape(label)}))", text, re.IGNORECASE):
+        start, end = match.span(1)
+        if start and _continues_word(text[start - 1]):
+            continue
+        if end < len(text) and (text[end] in "+#" or _continues_word(text[end])):
+            continue
+        return True
+    return False
+
+
+def _effective_sources(node: dict, docs: list[dict]) -> tuple[list[dict], list[str]]:
+    """Documents to read for a node, and the source names the node and its children keep.
+
+    The names keep the node's recorded order, then add each further document that
+    mentions the node in upload order, once.
+    """
+    recorded = node.get("sourceDocuments", [])
+    source_docs = [d for d in docs if d["name"] in recorded or _names(d, node["label"])]
+    return source_docs, list(dict.fromkeys([*recorded, *(d["name"] for d in source_docs)]))
 
 
 @tool
@@ -407,7 +445,7 @@ def expand_node(node_id: str, runtime: ToolRuntime[Any]) -> Command:
         })
 
     # A document added before or after this node may cover it too.
-    source_docs = [d for d in docs if d["name"] in target.get("sourceDocuments", []) or _names(d, target["label"])]
+    source_docs, source_names = _effective_sources(target, docs)
     doc_context = "\n".join(f"[{d['name']}]: {d['content']}" for d in source_docs) if source_docs else "No source documents available."
 
     is_code_node = target['type'] in ("module", "class", "function", "variable")
@@ -498,7 +536,12 @@ Existing node labels: {json.dumps([n['label'] for n in nodes])}"""
     updated_nodes = []
     for n in nodes:
         if n["id"] == node_id:
-            updated_nodes.append({**n, "detail": data.get("detail", n.get("detail", ""))})
+            # The detail was written from every document in the prompt, so credit them all.
+            updated_nodes.append({
+                **n,
+                "detail": data.get("detail", n.get("detail", "")),
+                "sourceDocuments": source_names,
+            })
         else:
             updated_nodes.append(n)
 
@@ -515,7 +558,7 @@ Existing node labels: {json.dumps([n['label'] for n in nodes])}"""
                 "type": sub.get("type", "concept"),
                 "description": sub.get("description", ""),
                 "detail": "",
-                "sourceDocuments": target.get("sourceDocuments", []),
+                "sourceDocuments": list(source_names),
             })
 
     new_edges = _additional_edges(

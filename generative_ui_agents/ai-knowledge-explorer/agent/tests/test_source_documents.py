@@ -134,3 +134,109 @@ def test_same_file_twice_is_stored_once_and_taken_names_are_skipped(extraction):
     names = ["notes.md", "notes (2).md", "notes (3).md"]
     assert [d["name"] for d in state["documents"]] == names
     assert state["nodes"][0]["sourceDocuments"] == names
+
+
+def expand(state, label, reply, monkeypatch):
+    """Expand the node with this label and return the new state and the prompt the model saw."""
+    prompts = []
+    monkeypatch.setattr(tools, "_get_llm", lambda: SimpleNamespace(
+        invoke=lambda prompt: prompts.append(prompt) or SimpleNamespace(content=reply)))
+    node = next(n for n in state["nodes"] if n["label"] == label)
+    update = tools.expand_node.func(node["id"], SimpleNamespace(state=state, tool_call_id="expand-test")).update
+    return {**state, **update}, prompts[-1]
+
+
+def test_sub_concept_keeps_every_article_its_parent_was_expanded_from(extraction, monkeypatch):
+    first = "Tea is a drink brewed from the leaves of Camellia sinensis. " * 3
+    second = "Assam tea is grown in India and is known for its malty character. " * 3
+    replies = iter(['{"nodes": [{"label": "Tea"}]}', '{"nodes": [{"label": "India"}]}'])
+    monkeypatch.setattr(tools, "_get_llm", lambda: SimpleNamespace(
+        invoke=lambda prompt: SimpleNamespace(content=next(replies))))
+    messages = [SimpleNamespace(type="human", content=first)]
+    state = extraction(messages=messages)
+    messages.append(SimpleNamespace(type="human", content=second))
+    state = extraction(messages=messages, state=state)
+    tea = next(n for n in state["nodes"] if n["label"] == "Tea")
+    assert tea["sourceDocuments"] == ["pasted content"]
+
+    # Neither article contains the words "Taste Profile", so only the recorded sources can carry them over.
+    reply = '{"detail": "Tea, including malty Assam.", "sub_nodes": [{"label": "Taste Profile"}], "sub_edges": []}'
+    state, prompt = expand(state, "Tea", reply, monkeypatch)
+    assert first in prompt and second in prompt
+    both = ["pasted content", "pasted content (2)"]
+    assert {n["label"]: n["sourceDocuments"] for n in state["nodes"]} == {
+        "Tea": both, "India": ["pasted content (2)"], "Taste Profile": both}
+
+    state, prompt = expand(state, "Taste Profile", '{"detail": "Malty.", "sub_nodes": [{"label": "Maltiness"}]}', monkeypatch)
+    assert first in prompt and second in prompt
+    assert next(n for n in state["nodes"] if n["label"] == "Maltiness")["sourceDocuments"] == both
+    # Expanding again changes nothing: no duplicate names and no new order.
+    state, _ = expand(state, "Tea", '{"detail": "Again."}', monkeypatch)
+    assert next(n for n in state["nodes"] if n["label"] == "Tea")["sourceDocuments"] == both
+
+
+def test_expanded_sources_keep_recorded_order_then_upload_order_without_duplicates(monkeypatch):
+    docs = [{"name": name, "content": content} for name, content in {
+        "a.md": "Mentions Kettle here.", "b.md": "Nothing relevant.", "c.md": "A kettle again.",
+        "d.md": "Unrelated."}.items()]
+    node = {"id": "n", "label": "Kettle", "type": "concept", "description": "", "detail": "",
+            "sourceDocuments": ["removed.md", "b.md", "a.md"]}
+    other = {**node, "id": "o", "label": "Other", "sourceDocuments": ["d.md"]}
+    state = {"nodes": [node, other], "edges": [], "documents": docs}
+    reply = '{"detail": "More", "sub_nodes": [{"label": "Spout"}, {"label": "Lid"}]}'
+    state, prompt = expand(state, "Kettle", reply, monkeypatch)
+    expected = ["removed.md", "b.md", "a.md", "c.md"]
+    sources = {n["label"]: n["sourceDocuments"] for n in state["nodes"]}
+    assert sources == {"Kettle": expected, "Other": ["d.md"], "Spout": expected, "Lid": expected}
+    assert "[d.md]" not in prompt
+    # Each node owns its list, so a later change to one cannot leak into another.
+    by_label = {n["label"]: n for n in state["nodes"]}
+    assert by_label["Spout"]["sourceDocuments"] is not by_label["Lid"]["sourceDocuments"]
+    assert by_label["Spout"]["sourceDocuments"] is not by_label["Kettle"]["sourceDocuments"]
+    assert node["sourceDocuments"] == ["removed.md", "b.md", "a.md"]
+
+
+def test_failed_expansion_leaves_recorded_sources_alone(monkeypatch):
+    docs = [{"name": "a.md", "content": "own"}, {"name": "b.md", "content": "Kettle"}]
+    node = {"id": "n", "label": "Kettle", "type": "concept", "description": "", "detail": "", "sourceDocuments": ["a.md"]}
+    state, _ = expand({"nodes": [node], "edges": [], "documents": docs}, "Kettle", "not JSON", monkeypatch)
+    assert state["nodes"] == [node] and node["sourceDocuments"] == ["a.md"]
+
+
+@pytest.mark.parametrize(
+    ("label", "text", "mentioned"),
+    [
+        ("AI", "L'AI è qui. AI's future, ai.", True),
+        ("AI", "éAIé", False),
+        ("AI", "e\u0301AIe\u0301", False),  # the same word with combining accents
+        ("AI", "MAIN AI_first rAIn", False),
+        ("C", "Written in C.", True),
+        ("C", "C, C++ and C#", True),
+        ("C", "C++ and C# only", False),
+        ("C++", "uses C++ (17)", True),
+        ("C++", "C+++", False),
+        ("C#", "Ported to C#.", True),
+        ("A+", "Rated A++", False),
+        ("GPT-4", "GPT-4o", False),
+        ("GPT-4", "Uses GPT-4.", True),
+        ("ИИ", "ВИИЧ", False),
+        ("ИИ", "про ИИ.", True),
+        ("café", "cafe\u0301 culture", True),
+        ("cafe", "café culture", False),
+        # Chinese, Japanese and Korean text has no spaces around an embedded term.
+        ("AI", "人工知能AI技術", True),
+        ("AI", "AI는 중요하다", True),
+        ("茶", "紅茶は", True),
+        ("ab", "aab abb", False),
+        ("aa", "aaa aa", True),
+        ("  ", "anything at all", False),
+    ],
+)
+def test_node_label_is_matched_as_a_whole_term(label, text, mentioned):
+    assert tools._names({"name": "notes.md", "content": text}, label) is mentioned
+
+
+def test_file_name_is_matched_as_a_whole_term():
+    assert tools._names({"name": "C.md", "content": ""}, "C")
+    assert not tools._names({"name": "C++.md", "content": ""}, "C")
+    assert tools._names({"name": "auth (2).py", "content": ""}, "auth.py")
