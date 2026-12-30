@@ -379,6 +379,42 @@ def stop_hook_fails_open_on_garbage():
     assert p.returncode == 0 and p.stdout == ""
 
 
+def with_walk(fake, fn):
+    real, R.os.walk = R.os.walk, fake
+    try:
+        return fn()
+    finally:
+        R.os.walk = real
+
+
+@case
+def division_in_a_command_is_not_the_disk_root():
+    def fake(top, *a, **k):
+        raise AssertionError(f"walked {top!r}, which is not an input of the command")
+    for cmd in ("awk '{s+=$1} END {print s / NR}' scores.csv", "python -c 'print(2487 // 3)' scores.csv"):
+        r = {"id": "r1", "value": "0.829", "kind": "cmd", "command": cmd, "quote": "0.829"}
+        d = project([r], files={"scores.csv": "0.829\n"})
+        R.append_log(d, "Bash", {"command": cmd}, "0.829")
+        scores, now = os.path.join(d, "scores.csv"), R.time.time()
+        os.utime(scores, (now - 60, now - 60))
+        assert with_walk(fake, lambda: bad_ids(d)) == {}
+        os.utime(scores, (now + 60, now + 60))
+        assert "scores.csv" in with_walk(fake, lambda: bad_ids(d))["r1"]  # the real input still expires it
+
+
+@case
+def a_big_folder_is_not_listed_to_the_end():
+    d = project([], files={"data/a.csv": "1\n"})
+    data = os.path.join(d, "data")
+
+    def fake(top, *a, **k):
+        yield data, [], ["a.csv"] * 500
+        raise AssertionError("kept listing files after the first 500")
+    later = R.time.time() + 60
+    assert with_walk(fake, lambda: R.changed_since(d, "python eval.py data", later)) == []
+    assert with_walk(fake, lambda: R.changed_since(d, "python eval.py data", 0)) == ["data"]
+
+
 @case
 def log_hook_records_bash_stdout():
     d = tempfile.mkdtemp()
