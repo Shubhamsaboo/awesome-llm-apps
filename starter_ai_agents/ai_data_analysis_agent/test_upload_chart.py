@@ -1,5 +1,6 @@
 """Exercise the upload and chart path without calling a model."""
 
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 
@@ -149,3 +150,23 @@ def test_other_numbers_in_a_date_column_are_kept(monkeypatch, tmp_path, extensio
     assert app.dataframe[0].value["visit_date"].tolist() == numbers
     kept = connection.sql("SELECT visit_date, typeof(visit_date) FROM uploaded_data ORDER BY visits DESC")
     assert kept.fetchall() == [(numbers[0], "BIGINT"), (numbers[1], "BIGINT")]
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_iso_timestamps_with_optional_milliseconds(monkeypatch, tmp_path, extension, reverse):
+    upload = BytesIO()
+    upload.name = f"visits.{extension}"
+    rows = [["2025-01-02T09:30:00", 1], ["2025-01-03T10:45:00.123", 2]]
+    if reverse:
+        rows.reverse()
+    rows.append(["2025-02-30T12:00:00", 3])
+    _fill(upload, extension, ["created_at", "visits"], rows)
+
+    app, connection = _run_upload(monkeypatch, tmp_path, upload)
+    dates = app.dataframe[0].value.sort_values("visits")["created_at"]
+    expected = [datetime(2025, 1, 2, 9, 30), datetime(2025, 1, 3, 10, 45, 0, 123000)]
+    assert dates.iloc[:2].tolist() == expected
+    assert dates.isna().tolist() == [False, False, True]
+    result = connection.sql("SELECT created_at FROM uploaded_data ORDER BY visits")
+    assert result.fetchall() == [(expected[0],), (expected[1],), (None,)]
