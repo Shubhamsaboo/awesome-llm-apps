@@ -5,12 +5,24 @@ Provides HTML report generation, financial charts, and infographic creation.
 
 import logging
 import io
+import os
 from pathlib import Path
 from datetime import datetime
 from google.adk.tools import ToolContext
 from google.genai import types, Client
 
 logger = logging.getLogger("DueDiligencePipeline")
+
+DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3-pro-image"
+
+
+def get_gemini_flash_model() -> str:
+    return (os.getenv("GEMINI_FLASH_MODEL") or "").strip() or DEFAULT_GEMINI_FLASH_MODEL
+
+
+def get_gemini_image_model() -> str:
+    return (os.getenv("GEMINI_IMAGE_MODEL") or "").strip() or DEFAULT_GEMINI_IMAGE_MODEL
 
 # Create outputs directory for generated files
 OUTPUTS_DIR = Path(__file__).parent / "outputs"
@@ -163,10 +175,11 @@ SECTIONS TO INCLUDE:
 
 Generate complete, valid HTML with embedded CSS."""
 
+    client = None
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-flash-preview",
+            model=get_gemini_flash_model(),
             contents=prompt,
         )
 
@@ -207,6 +220,10 @@ Generate complete, valid HTML with embedded CSS."""
     except Exception as e:
         logger.error(f"Error generating HTML report: {e}")
         return {"status": "error", "message": str(e)}
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()
 
 
 async def generate_infographic(
@@ -239,10 +256,11 @@ Include:
 
 Make it look like a Goldman Sachs one-pager. Professional, data-rich."""
 
+    client = None
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-pro-image-preview",
+            model=get_gemini_image_model(),
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_modalities=["TEXT", "IMAGE"]
@@ -284,3 +302,7 @@ Make it look like a Goldman Sachs one-pager. Professional, data-rich."""
     except Exception as e:
         logger.error(f"Error generating infographic: {e}")
         return {"status": "error", "message": str(e)}
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()

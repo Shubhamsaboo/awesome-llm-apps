@@ -15,7 +15,7 @@ import { Observable } from "rxjs";
 import crypto from "crypto";
 import { z } from "zod";
 import { E2BWorkspaceProvider } from "@/lib/workspace/e2b";
-import { getDefaultMcpServers, type McpServerConfig } from "@/lib/mcp-defaults";
+import { directFetch, selectedServers, type McpServerConfig } from "@/lib/mcp-defaults";
 
 // Allow up to 5 minutes for long agent loops
 export const maxDuration = 300;
@@ -25,24 +25,6 @@ function mastraLog(...args: unknown[]) {
   if (mastraVerbose) console.log(...args);
 }
 
-function readMcpServersFromHeader(req: NextRequest): McpServerConfig[] {
-  try {
-    const raw = req.headers.get("x-mcp-servers");
-    if (raw == null) return getDefaultMcpServers();
-    const parsed = JSON.parse(raw) as McpServerConfig[];
-    if (!Array.isArray(parsed)) return getDefaultMcpServers();
-    mastraLog(
-      "[mastra-agent] MCP servers from header:",
-      parsed.map((s) => s.url),
-    );
-    return parsed;
-  } catch {
-    console.warn(
-      "[mastra-agent] Failed to parse x-mcp-servers header, using defaults",
-    );
-    return getDefaultMcpServers();
-  }
-}
 
 // ── MCP UI tool metadata ─────────────────────────────────────────────────────
 
@@ -67,8 +49,8 @@ async function fetchUIToolMetadata(
     try {
       const transport =
         server.type === "sse"
-          ? new SSEClientTransport(new URL(server.url))
-          : new StreamableHTTPClientTransport(new URL(server.url));
+          ? new SSEClientTransport(new URL(server.url), { fetch: directFetch })
+          : new StreamableHTTPClientTransport(new URL(server.url), { fetch: directFetch });
 
       const client = new Client(
         { name: "mastra-ui-metadata", version: "1.0.0" },
@@ -119,8 +101,8 @@ async function executeProxiedMcpRequest(
 ): Promise<unknown> {
   const transport =
     serverConfig.type === "sse"
-      ? new SSEClientTransport(new URL(serverConfig.url))
-      : new StreamableHTTPClientTransport(new URL(serverConfig.url));
+      ? new SSEClientTransport(new URL(serverConfig.url), { fetch: directFetch })
+      : new StreamableHTTPClientTransport(new URL(serverConfig.url), { fetch: directFetch });
 
   const client = new Client(
     { name: "mastra-mcp-proxy", version: "1.0.0" },
@@ -561,7 +543,7 @@ const workspaceTools: Record<string, unknown> = {
           results.push(`SKIP: search string not found for one edit`);
           continue;
         }
-        content = content.replace(edit.search, edit.replace);
+        content = content.replace(edit.search, () => edit.replace);
         results.push(`OK`);
       }
       await sandbox.files.write(fullPath, content);
@@ -795,7 +777,7 @@ export const POST = async (req: NextRequest) => {
   let mcp: MCPClient | null = null;
 
   try {
-    const mcpServers = readMcpServersFromHeader(req);
+    const mcpServers = selectedServers(req.headers);
     mastraLog(
       "[mastra-agent] === NEW REQUEST ===",
       requestId,

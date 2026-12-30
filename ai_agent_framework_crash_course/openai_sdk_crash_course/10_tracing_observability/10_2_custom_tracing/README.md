@@ -60,14 +60,14 @@ with trace("Document Processing Workflow") as doc_trace:
     with custom_span("Data Preparation") as prep_span:
         # Your business logic here
         data = prepare_data()
-        prep_span.add_event("Data loaded", {"records": 100})
-        prep_span.add_event("Data validated", {"errors": 0})
+        prep_span.span_data.data["Data loaded"] = {"records": 100}
+        prep_span.span_data.data["Data validated"] = {"errors": 0}
         
     with custom_span("AI Processing") as ai_span:
         result = await Runner.run(agent, "Process the data")
-        ai_span.add_event("Processing complete", {
+        ai_span.span_data.data["Processing complete"] = {
             "output_length": len(result.final_output)
-        })
+        }
 ```
 
 ### Hierarchical Spans
@@ -78,11 +78,11 @@ with trace("E-commerce Order Processing") as order_trace:
         
         # Nested span for inventory check
         with custom_span("Inventory Check") as inventory_span:
-            inventory_span.add_event("Stock verified", {"available": True})
+            inventory_span.span_data.data["Stock verified"] = {"available": True}
         
         # Nested span for payment validation
         with custom_span("Payment Validation") as payment_span:
-            payment_span.add_event("Payment authorized", {"amount": 99.99})
+            payment_span.span_data.data["Payment authorized"] = {"amount": 99.99}
 ```
 
 ## 💻 Advanced Features
@@ -111,11 +111,11 @@ with trace(
 ### Event Tracking
 ```python
 with custom_span("Business Process") as span:
-    span.add_event("Process started", {"timestamp": datetime.now()})
+    span.span_data.data["Process started"] = {"timestamp": datetime.now().isoformat()}
     # Business logic here
-    span.add_event("Milestone reached", {"progress": "50%"})
+    span.span_data.data["Milestone reached"] = {"progress": "50%"}
     # More business logic
-    span.add_event("Process completed", {"status": "success"})
+    span.span_data.data["Process completed"] = {"status": "success"}
 ```
 
 ## 🔍 Benefits of Custom Tracing

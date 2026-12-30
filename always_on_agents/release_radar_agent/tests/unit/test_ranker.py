@@ -33,6 +33,22 @@ def test_routine_patch_release_is_filtered():
     assert classify_release(candidate()) is None
 
 
+def test_negated_breaking_changes_do_not_flag_routine_releases():
+    assert classify_release(candidate(notes="Several non-breaking changes.")) is None
+    assert classify_release(candidate(notes="No breaking changes.")) is None
+    assert classify_release(candidate(title="Non-breaking: update examples")) is None
+
+
+def test_negated_breaking_changes_preserve_other_signals():
+    release = classify_release(candidate(notes="No breaking changes. Deprecated the old API."))
+    assert release and release.reasons == ("deprecation",)
+
+    mixed = classify_release(
+        candidate(notes="Non-breaking changes to docs. Breaking change: removed an API.")
+    )
+    assert mixed and mixed.reasons == ("breaking change",)
+
+
 def test_breaking_deprecation_and_security_signals_are_classified():
     breaking = classify_release(candidate(notes="Breaking change: remove the legacy client."))
     deprecated = classify_release(candidate(notes="Deprecated the old configuration API."))

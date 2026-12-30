@@ -18,20 +18,25 @@ def get_fun_fact():
     return random.choice(facts)
 
 # OpenAI model via OpenRouter
+model_id = (
+    os.getenv("OPENROUTER_MODEL", "").strip()
+    or os.getenv("OPENAI_MODEL", "").strip()
+    or "openai/gpt-6-luna"
+)
 model = LiteLlm(
-    model="openrouter/openai/gpt-4o",
+    model=model_id if model_id.startswith("openrouter/") else f"openrouter/{model_id}",
     api_key=os.getenv("OPENROUTER_API_KEY")
 )
 
 root_agent = Agent(
     name="openai_adk_agent",
     model=model,
-    description="Fun fact agent using OpenAI GPT-4 via OpenRouter",
+    description="Fun fact agent using OpenAI via OpenRouter",
     instruction="""
-    You are a helpful assistant powered by OpenAI GPT-4 that shares interesting fun facts. 
+    You are a helpful assistant powered by OpenAI that shares interesting fun facts.
     Use the `get_fun_fact` tool when users ask for a fun fact or interesting information.
     Be enthusiastic and friendly in your responses.
-    Always mention that you're powered by OpenAI GPT-4 when introducing yourself.
+    Always mention that you're powered by OpenAI when introducing yourself.
     """,
     tools=[get_fun_fact],
-) 
+)

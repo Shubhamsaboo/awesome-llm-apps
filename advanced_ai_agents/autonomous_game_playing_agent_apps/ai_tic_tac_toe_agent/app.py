@@ -17,12 +17,13 @@ from utils import (
     show_agent_status,
 )
 
-# Gemini models offered in the player menus (override with env vars)
+# OpenAI and Gemini models offered in the player menus (override with env vars)
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium")
 GEMINI_PRO_MODEL = os.getenv("GEMINI_PRO_MODEL", "gemini-4-neon")
 
 MODEL_OPTIONS = {
-    "gpt-4o": "openai:gpt-4o",
+    "gpt-6-luna": f"openai:{OPENAI_MODEL}",
     "gpt-5.6-sol": "openai:gpt-5.6-sol",
     "claude-sonnet-5.5": "anthropic:claude-sonnet-5-5",
     "claude-sonnet-5.5-thinking": "anthropic:claude-sonnet-5-5-thinking",
@@ -50,7 +51,7 @@ def main():
     # Check for required API keys
     ####################################################################
     required_keys_info = {
-        "gpt-4o": "OPENAI_API_KEY",
+        "gpt-6-luna": "OPENAI_API_KEY",
         "gpt-5.6-sol": "OPENAI_API_KEY",
         "claude-sonnet-5.5": "ANTHROPIC_API_KEY",
         "claude-sonnet-5.5-thinking": "ANTHROPIC_API_KEY",

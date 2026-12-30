@@ -165,7 +165,8 @@ result = await Runner.run(agent, "message")
 result = Runner.run_sync(agent, "message")
 
 # 3. Streaming (async, returns RunResultStreaming)
-async for event in Runner.run_streamed(agent, "message"):
+result = Runner.run_streamed(agent, "message")
+async for event in result.stream_events():
     # Process events in real-time
     pass
 ```
@@ -213,7 +214,7 @@ After completing this tutorial, you'll be ready for:
 
 ## 🚨 Troubleshooting
 
-- **Async Issues**: Always use `await` with `Runner.run()` and `Runner.run_streamed()`
+- **Async Issues**: Use `await` with `Runner.run()`, and `async for` over `result.stream_events()` with `Runner.run_streamed()`
 - **Streaming Problems**: Handle partial events and connection interruptions
 - **Exception Handling**: Catch specific exception types for better error recovery
 - **Performance**: Monitor max_turns settings to prevent infinite loops

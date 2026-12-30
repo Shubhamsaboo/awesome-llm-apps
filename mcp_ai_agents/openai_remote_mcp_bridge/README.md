@@ -60,6 +60,8 @@ python openai_remote_mcp_bridge.py \
   "Complete a task with current information."
 ```
 
+With the default `gpt-6-luna`, the bridge sends `reasoning_effort: "none"`, which Chat Completions requires for Luna tool calls. Other models get no reasoning override.
+
 `MCP_SERVER_URL` and `OPENAI_MODEL` provide environment-variable defaults for the corresponding flags.
 
 ## What the conversion does

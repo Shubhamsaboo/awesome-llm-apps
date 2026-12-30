@@ -12,13 +12,32 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
    cp .env.example .env.local
    ```
    
-   Update `.env.local` with your database credentials if needed.
+   Update `.env.local` with your database credentials if needed, then set the two
+   server-only secrets, each generated separately with `openssl rand -base64 32`:
+
+   - `BETTER_AUTH_SECRET` signs session cookies. In production the client refuses
+     to serve auth routes when it is missing, shorter than 32 characters, left at
+     Better Auth's published default or equal to `BACKEND_API_SECRET`.
+     (`AUTH_SECRET` is accepted as a fallback name.)
+   - `BACKEND_API_SECRET` must match the value in `backend/.env`.
 
 3. **Setup database:**
    ```bash
    pnpm prisma generate
    pnpm prisma db push
    ```
+
+## Travel dates
+
+The date picker saves the selected days as `YYYY-MM-DD`. Saved plans and daily itineraries show these calendar dates in every time zone. Older timestamps retain their original behavior, and flexible dates stay as text.
+
+## Checks
+
+```bash
+node --test test/*.mjs      # date, route and auth regressions, no install needed (Node 24+)
+pnpm lint && pnpm exec tsc --noEmit
+pnpm build
+```
 
 ## Getting Started
 
@@ -54,3 +73,5 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+The client needs NEXT_PUBLIC_BASE_URL, BACKEND_API_URL, BACKEND_API_SECRET and BETTER_AUTH_SECRET. Keep the latter three server-side. Set the same BACKEND_API_SECRET in the backend; BETTER_AUTH_SECRET belongs to the client only and must be a different value. Users must sign in to create, view, retry or delete their own plans.

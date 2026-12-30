@@ -1,3 +1,0 @@
--r requirements.txt
-deepface>=0.0.90
-tf-keras

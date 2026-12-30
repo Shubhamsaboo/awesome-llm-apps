@@ -228,12 +228,12 @@ function StudioView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ workspaceId }),
       })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((info) => {
-          if (!info) {
-            localStorage.removeItem("mcp_active_workspace");
+        .then(async (response) => {
+          if (!response.ok) {
+            if (response.status === 404) localStorage.removeItem("mcp_active_workspace");
             return;
           }
+          const info = await response.json();
           const liveEndpoint: string = info.endpoint ?? endpoint;
           setActiveWorkspace({
             workspaceId,
@@ -249,7 +249,7 @@ function StudioView({
             ];
           });
         })
-        .catch(() => localStorage.removeItem("mcp_active_workspace"));
+        .catch(() => console.warn("Workspace lookup unavailable"));
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

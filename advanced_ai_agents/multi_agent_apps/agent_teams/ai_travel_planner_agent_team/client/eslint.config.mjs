@@ -10,6 +10,8 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
+  // Prisma writes its client here (see prisma/schema.prisma); it is not ours to lint.
+  { ignores: ["lib/generated/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 ];
 

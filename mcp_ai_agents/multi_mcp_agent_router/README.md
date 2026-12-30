@@ -32,7 +32,8 @@ User Query
 
 - Python 3.10+
 - Anthropic API Key
-- MCP servers (optional — the app works with or without them)
+- Node.js, for the GitHub and filesystem MCP servers (`npx`)
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), for the fetch MCP server (`uvx`), used by the Security and Research agents
 
 ### Installation
 
@@ -83,3 +84,5 @@ fails setup, and opened connections are closed before the error is returned.
 ## Credits
 
 Inspired by cadre-ai/Agent Forge — a production multi-agent framework for Claude Code with 17 specialized agents, persistent memory, and desktop automation.
+
+Tool execution stops after 20 rounds. The bundled launch commands specify package versions. The GitHub process receives GITHUB_PERSONAL_ACCESS_TOKEN when configured. The other processes receive a small set of environment variables for launching tools. Run only on a trusted machine. This does not isolate access to files.

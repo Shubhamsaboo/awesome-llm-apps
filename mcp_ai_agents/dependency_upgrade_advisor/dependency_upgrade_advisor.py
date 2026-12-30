@@ -92,7 +92,8 @@ TARGET_OK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")
 
 def _pypi_version(spec: str) -> str:
     """First version in a requirement specifier that says what is used today ("" if none)."""
-    for op, version in _SPECIFIER.findall(spec):
+    # Anything after `;` is an environment marker, such as `python_version >= "3.12"`.
+    for op, version in _SPECIFIER.findall(spec.split(";", 1)[0]):
         if op in _CURRENT_OPERATORS:
             return version
     return ""
@@ -143,7 +144,7 @@ def parse_dependencies(text: str) -> list[Dependency]:
     deps: list[Dependency] = []
     for raw in text.splitlines():
         line = raw.split(" #")[0].strip()
-        if not line or line.startswith(("#", "-", "git+", "http")):
+        if not line or line.startswith(("#", "-", "git+", "http://", "https://")):
             continue
         match = _REQ_LINE.match(line)
         if match and len(match.group(1)) <= _MAX_NAME_LENGTH:

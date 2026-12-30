@@ -109,7 +109,9 @@ def process_image_with_gemini(vision_agent: Agent, image: Image) -> str:
     Format it as a proper coding problem description."""
     
     # Save image to a temporary file
-    temp_path = "temp_image.png"
+    import tempfile
+    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as image_file:
+        temp_path = image_file.name
     try:
         # Convert to RGB if needed
         if image.mode != 'RGB':

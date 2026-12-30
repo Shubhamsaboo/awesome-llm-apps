@@ -1,4 +1,5 @@
 from agents import Agent, Runner
+from openai.types.responses import ResponseTextDeltaEvent
 import asyncio
 import time
 
@@ -24,21 +25,22 @@ async def basic_streaming_example():
     start_time = time.time()
     
     # Use run_streamed to get real-time events
-    async for event in Runner.run_streamed(
+    result = Runner.run_streamed(
         root_agent, 
         "Write a comprehensive explanation of how machine learning works, including examples."
-    ):
+    )
+    async for event in result.stream_events():
         # Process different types of streaming events
-        if hasattr(event, 'content') and event.content:
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
             # This is a text content event
-            full_response += event.content
-            print(event.content, end='', flush=True)
+            full_response += event.data.delta
+            print(event.data.delta, end='', flush=True)
         
-        if hasattr(event, 'type'):
+        if event.type == "raw_response_event":
             # Handle different event types
-            if event.type == "response_start":
+            if event.data.type == "response.created":
                 print(f"\n[EVENT] Response started")
-            elif event.type == "response_complete":
+            elif event.data.type == "response.completed":
                 print(f"\n[EVENT] Response completed")
                 
     elapsed_time = time.time() - start_time
@@ -66,22 +68,22 @@ async def advanced_streaming_example():
     
     print("Processing streaming events:")
     
-    async for event in streaming_result:
+    async for event in streaming_result.stream_events():
         events_count += 1
         
         # Collect content chunks
-        if hasattr(event, 'content') and event.content:
-            chunks_received.append(event.content)
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+            chunks_received.append(event.data.delta)
             # Show progress every 10 chunks
             if len(chunks_received) % 10 == 0:
                 print(f"\n[PROGRESS] Received {len(chunks_received)} chunks...")
-            print(event.content, end='', flush=True)
+            print(event.data.delta, end='', flush=True)
         
         # Handle specific event types
-        if hasattr(event, 'type'):
-            if event.type == "tool_call_start":
+        if event.type == "run_item_stream_event":
+            if event.name == "tool_called":
                 print(f"\n[EVENT] Tool call started")
-            elif event.type == "tool_call_complete":
+            elif event.name == "tool_output":
                 print(f"\n[EVENT] Tool call completed")
     
     print(f"\n\nStreaming summary:")
@@ -110,41 +112,50 @@ async def custom_streaming_processing():
     
     start_time = time.time()
     last_update = start_time
+    last_word_count = 0
     current_content = ""
     
-    async for event in Runner.run_streamed(
+    result = Runner.run_streamed(
         root_agent,
         "Explain the benefits and challenges of renewable energy in detail."
-    ):
+    )
+    async for event in result.stream_events():
         current_time = time.time()
         
-        if hasattr(event, 'content') and event.content:
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
             # Track chunk size
-            chunk_size = len(event.content)
+            chunk_size = len(event.data.delta)
             analytics["chunk_sizes"].append(chunk_size)
             
             # Update content
-            current_content += event.content
+            current_content += event.data.delta
             
             # Calculate words per second every few chunks
             if len(analytics["chunk_sizes"]) % 5 == 0:
                 time_diff = current_time - last_update
                 if time_diff > 0:
-                    words_in_chunk = len(event.content.split())
-                    wps = words_in_chunk / time_diff
+                    total_words = len(current_content.split())
+                    words_in_window = total_words - last_word_count
+                    wps = words_in_window / time_diff
                     analytics["words_per_second"].append(wps)
+                    last_word_count = total_words
                     last_update = current_time
             
-            print(event.content, end='', flush=True)
+            print(event.data.delta, end='', flush=True)
     
     # Final analytics
     analytics["response_time"] = time.time() - start_time
     analytics["total_words"] = len(current_content.split())
+    avg_chunk_size = (
+        sum(analytics["chunk_sizes"]) / len(analytics["chunk_sizes"])
+        if analytics["chunk_sizes"]
+        else 0.0
+    )
     
     print(f"\n\nStreaming Analytics:")
     print(f"- Total response time: {analytics['response_time']:.2f} seconds")
     print(f"- Total words: {analytics['total_words']}")
-    print(f"- Average chunk size: {sum(analytics['chunk_sizes'])/len(analytics['chunk_sizes']):.1f} chars")
+    print(f"- Average chunk size: {avg_chunk_size:.1f} chars")
     
     if analytics["words_per_second"]:
         avg_wps = sum(analytics["words_per_second"]) / len(analytics["words_per_second"])
@@ -161,14 +172,15 @@ async def streaming_with_error_handling():
     try:
         response_parts = []
         
-        async for event in Runner.run_streamed(
+        result = Runner.run_streamed(
             root_agent,
             "What are the top 3 programming languages and why?"
-        ):
+        )
+        async for event in result.stream_events():
             try:
-                if hasattr(event, 'content') and event.content:
-                    response_parts.append(event.content)
-                    print(event.content, end='', flush=True)
+                if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                    response_parts.append(event.data.delta)
+                    print(event.data.delta, end='', flush=True)
                     
             except Exception as chunk_error:
                 print(f"\n[ERROR] Error processing chunk: {chunk_error}")

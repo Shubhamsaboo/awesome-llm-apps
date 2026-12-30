@@ -1,5 +1,0 @@
-streamlit==1.40.2
-agno>=2.2.10
-Pillow==10.0.0
-ddgs
-google-genai>=1.0.0

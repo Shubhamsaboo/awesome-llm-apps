@@ -312,7 +312,7 @@ export const LIVE_TOOLS = [
         },
         remove: {
           type: 'array',
-          description: 'Box labels, IDs, "selected", or "unlabeled" to delete.',
+          description: 'Box labels, IDs, "selected", "this", or "unlabeled" to delete.',
           items: { type: 'string' }
         },
         connect: {

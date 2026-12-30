@@ -86,6 +86,40 @@ test("deleting source and following newline leaves unrelated next sentence intac
   const sources = reconcile(original, changed, []);
   assert.deepEqual(reconcile(changed, "Join from home.", sources), []);
 });
+test("adding or deleting a sentence leaves a neighbour with the same first letters alone", () => {
+  const paragraphs = "Room plan.\nThe room is big.";
+  assert.deepEqual(
+    reconcile(paragraphs, paragraphs.replace("The", "The wifi is open.\nThe"), []),
+    [],
+  );
+  for (const [text, next] of [
+    ["The room is big. Bring a laptop.", "Bring a laptop."],
+    ["部屋は広いです。昼食は無料です。", "昼食は無料です。"],
+  ]) {
+    const added = next.replace(/laptop|無料/, "$& too");
+    const longer = text.replace(next, added + (next.includes(" ") ? " " : "") + next);
+    assert.deepEqual(reconcile(text, longer, []), []);
+    assert.deepEqual(reconcile(longer, text, []), []);
+  }
+});
+test("edits inside sentences still report the full old and new wording", () => {
+  for (const [previous, current, was, now] of [
+    ["Bring laptops.", "Bring tea. Extra laptops.", "Bring laptops.", "Bring tea. Extra laptops."],
+    ["席広い。", "席広です。広い。", "席広い。", "席広です。広い。"],
+    ["席です。広い席。", "席です。広い広い席。", "広い席。", "広い広い席。"],
+    ["Hi. The b. Qz.", "Hi. The eee. The ggggz.", "The b. Qz.", "The eee. The ggggz."],
+  ]) {
+    const change = diff(previous, current);
+    assert.deepEqual([change.before, change.after], [was, now]);
+  }
+});
+test("deleting a tracked source retires it when the next sentence starts alike", () => {
+  const start = "Attendance is online. All are welcome.";
+  const changed = "Attendance is in person only. All are welcome.";
+  const sources = reconcile(start, changed, []);
+  assert.equal(sources.length, 1);
+  assert.deepEqual(reconcile(changed, "All are welcome.", sources), []);
+});
 test("word insertion and removal retain complete source sentence context", () => {
   assert.equal(
     diff("Attendance is online.", "Attendance is not online.").before,

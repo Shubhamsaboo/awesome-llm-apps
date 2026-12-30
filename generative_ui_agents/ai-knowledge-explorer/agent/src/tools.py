@@ -6,13 +6,13 @@ from typing import Any
 
 from langchain.tools import tool, ToolRuntime
 from langchain.messages import ToolMessage
-from langchain_openai import ChatOpenAI
 from langgraph.types import Command
+
+from src.llm import build_chat_model
 
 
 def _get_llm():
-    model_name = os.environ.get("OPENAI_MODEL", "gpt-4o")
-    return ChatOpenAI(model=model_name, temperature=0.3)
+    return build_chat_model(temperature=0.3)
 
 
 def _strip_code_fence(content: str) -> str:
@@ -112,7 +112,7 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
     if os.path.isdir(upload_dir):
         for fpath in sorted(glob.glob(os.path.join(upload_dir, "*"))):
             try:
-                with open(fpath, "r") as f:
+                with open(fpath, "r", encoding="utf-8") as f:
                     content = f.read()
                 name = _upload_name(fpath)
                 all_content += f"\n\n--- {name} ---\n{content}"
@@ -120,7 +120,7 @@ def extract_knowledge(runtime: ToolRuntime[Any]) -> Command:
                 source_content.setdefault(name, content)
                 consumed_uploads.append(fpath)
             except Exception as e:
-                print(f"[knowledge-explorer] Skipping unreadable file {fpath}: {e}")
+                print(f"[knowledge-explorer] Skipping unreadable file {fpath!a}: {e!a}")
                 continue
 
     if not all_content.strip():
@@ -292,7 +292,7 @@ RULES:
         try:
             os.remove(fpath)
         except OSError as e:
-            print(f"[knowledge-explorer] Could not remove processed upload {fpath}: {e}")
+            print(f"[knowledge-explorer] Could not remove processed upload {fpath!a}: {e!a}")
 
     return result
 

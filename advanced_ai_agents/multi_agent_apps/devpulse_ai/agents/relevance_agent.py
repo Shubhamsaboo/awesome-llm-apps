@@ -7,7 +7,7 @@ requires judgment, context understanding, and nuanced assessment that
 pure heuristics cannot capture.
 
 Model Selection:
-    Uses a fast, cost-efficient model (gpt-4.1-mini by default) because
+    Uses a fast, cost-efficient model (gpt-6-luna by default) because
     relevance scoring is high-volume and doesn't require deep reasoning —
     it's a classification task, not a synthesis task.
 """
@@ -15,11 +15,11 @@ Model Selection:
 import json
 from typing import Dict, Any, List
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 
 # Central model config — override via MODEL_RELEVANCE env var
 import os
-DEFAULT_MODEL = os.environ.get("MODEL_RELEVANCE", "gpt-4.1-mini")
+DEFAULT_MODEL = os.environ.get("MODEL_RELEVANCE", "").strip() or "gpt-6-luna"
 
 
 class RelevanceAgent:
@@ -42,12 +42,12 @@ class RelevanceAgent:
         Initialize the Relevance Agent.
 
         Args:
-            model_id: OpenAI model to use. Defaults to gpt-4.1-mini (fast, cheap).
+            model_id: OpenAI model to use. Defaults to gpt-6-luna (fast, cheap).
         """
         self.model_id = model_id or DEFAULT_MODEL
         self.agent = Agent(
             name="Relevance Scorer",
-            model=OpenAIChat(id=self.model_id),
+            model=OpenAIResponses(id=self.model_id),
             role="Scores technical signals based on developer relevance",
             instructions=[
                 "Score each signal from 0-100 based on relevance.",

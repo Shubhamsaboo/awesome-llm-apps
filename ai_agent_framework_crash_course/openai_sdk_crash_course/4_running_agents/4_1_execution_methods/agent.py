@@ -1,4 +1,5 @@
 from agents import Agent, Runner
+from openai.types.responses import ResponseTextDeltaEvent
 import asyncio
 
 # Create a simple agent for demonstrating execution methods
@@ -33,11 +34,12 @@ async def streaming_execution_example():
     """Demonstrates Runner.run_streamed() - real-time streaming"""
     full_response = ""
     
-    async for event in Runner.run_streamed(root_agent, "Write a detailed explanation of streaming execution"):
+    result = Runner.run_streamed(root_agent, "Write a detailed explanation of streaming execution")
+    async for event in result.stream_events():
         # Handle streaming events as they arrive
-        if hasattr(event, 'content') and event.content:
-            full_response += event.content
-            print(event.content, end='', flush=True)  # Print in real-time
+        if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+            full_response += event.data.delta
+            print(event.data.delta, end='', flush=True)  # Print in real-time
     
     print()  # New line after streaming
     return full_response
