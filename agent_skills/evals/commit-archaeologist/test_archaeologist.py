@@ -327,6 +327,31 @@ def check_path_through_link(root):
           and json.loads(result.stdout)["region"]["file"] == "src/module.py", result.stderr)
 
 
+def check_head_file(root):
+    repo = new_repo(root, "head-file")
+    path = "src/cache.py"
+    introduced = commit(repo, "2026-01-01T10:00:00+0000", "add cache", {
+        path: "size = 1\n",
+        "src/other.py": "age = 2\n",
+    })
+    directory = run(repo, "--json", file_path="src")
+    check("a directory is not a file even when it contains tracked files",
+          directory.returncode == 2 and "not tracked" in directory.stderr, directory.stderr)
+
+    git(repo, "rm", "--", path)
+    result = run(repo, "--lines", "1-1", "--json", file_path=path)
+    report = json.loads(result.stdout) if result.returncode == 0 else {}
+    check("staging a deletion does not hide a file still present at HEAD",
+          report.get("introduced_by", {}).get("hash") == introduced, result.stderr)
+
+    commit(repo, "2026-01-02T10:00:00+0000", "remove cache", {})
+    write(repo, path, "enabled = True\n")
+    git(repo, "add", "--", path)
+    staged = run(repo, "--json", file_path=path)
+    check("a staged addition does not inherit the deleted file's history",
+          staged.returncode == 2 and "not tracked" in staged.stderr, staged.stderr)
+
+
 def check_literal_pathspecs(root):
     repo = os.path.join(root, "literal-pathspecs")
     os.makedirs(repo)
@@ -552,6 +577,7 @@ def main():
         check_clean_merge(root)
 
         print("renames, shallow clones, and git settings:")
+        check_head_file(root)
         check_line_range_after_rename(root)
         check_shallow_clone(root)
         check_one_author_under_two_names(root)

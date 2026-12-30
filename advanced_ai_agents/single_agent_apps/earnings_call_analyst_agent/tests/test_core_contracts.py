@@ -14,6 +14,7 @@ from earnings_call_analyst_agent.adk_runtime import (
     parse_json_object,
 )
 from earnings_call_analyst_agent.agent import (
+    _canonical_tokens,
     _chunk_signal_score,
     _realign_event_times,
     generate_insights,
@@ -99,11 +100,28 @@ def test_insight_event_reveal_order_uses_start_time_then_severity():
     assert [event.id for event in sorted(events)] == ["high", "medium", "later"]
 
 
-def test_realign_event_times_snaps_quote_to_caption_segment():
+@pytest.mark.parametrize(
+    ("quote", "nearby", "actual"),
+    [
+        (
+            "Revenue grew twelve percent",
+            "Welcome to the earnings call.",
+            "Revenue grew twelve percent in the quarter.",
+        ),
+        ("Revenue grew 5%", "Revenue grew 50% in Europe.", "Revenue grew 5% overall."),
+        ("Revenue grew 5%", "Revenue grew 5.5% last year.", "Revenue grew 5% this year."),
+        ("EPS was $1.2", "EPS was $1.25 last year.", "EPS was $1.2 this year."),
+        ("Sales hit $5", "Sales hit $5,000 in March.", "Sales hit $5 on launch day."),
+        ("Growth was -5%", "Growth was +5% last year.", "Growth was -5% this year."),
+        ("5%", "Margins reached 15%.", "Growth was 5%."),
+        ("5%", "EPS was $5.", "Growth was 5%."),
+    ],
+)
+def test_realign_event_times_snaps_quote_to_caption_segment(quote, nearby, actual):
     chunks = chunk_transcript(
         [
-            TranscriptSegment(start=0, duration=4, text="Welcome to the earnings call."),
-            TranscriptSegment(start=12, duration=5, text="Revenue grew twelve percent in the quarter."),
+            TranscriptSegment(start=0, duration=4, text=nearby),
+            TranscriptSegment(start=12, duration=5, text=actual),
             TranscriptSegment(start=21, duration=4, text="Operating margin also improved."),
         ],
         window_seconds=60,
@@ -115,7 +133,7 @@ def test_realign_event_times_snaps_quote_to_caption_segment():
         agent="numbers_reconciler",
         severity="medium",
         headline="Revenue growth called out",
-        quote="Revenue grew twelve percent",
+        quote=quote,
         confidence=0.8,
     )
 
@@ -123,6 +141,116 @@ def test_realign_event_times_snaps_quote_to_caption_segment():
 
     assert realigned.start_time == pytest.approx(11.65)
     assert realigned.end_time == 17
+
+
+def realigned_start(quote, earlier, later, fallback_time=0):
+    """Final card time for a quote when two captions compete; the later caption starts at 12s."""
+    chunks = chunk_transcript(
+        [
+            TranscriptSegment(start=0, duration=4, text=earlier),
+            TranscriptSegment(start=12, duration=5, text=later),
+            TranscriptSegment(start=21, duration=4, text="Operating margin also improved."),
+        ],
+        window_seconds=60,
+    )
+    event = InsightEvent(
+        id="metric",
+        start_time=fallback_time,
+        end_time=fallback_time + 4,
+        agent="numbers_reconciler",
+        severity="medium",
+        headline="Figure called out",
+        quote=quote,
+        confidence=0.8,
+    )
+    [realigned] = _realign_event_times([event], chunks)
+    return realigned.start_time
+
+
+@pytest.mark.parametrize(
+    ("quote", "other_figure", "same_figure"),
+    [
+        # One figure written several ways.
+        ("Revenue rose 5%", "Revenue rose 4%", "Revenue rose 5 %"),
+        ("Revenue rose 5%", "Revenue rose 4%", "Revenue rose 5 percent"),
+        ("Revenue rose 5%", "Revenue rose 4%", "Revenue rose 5 pct."),
+        ("Revenue rose 5%", "Revenue rose 4%", "Revenue rose 5 per cent"),
+        ("Revenue rose 5 percent", "Revenue rose 4 percent", "Revenue rose 5%"),
+        ("rose 5 percent", "rose 4 percent", "rose 5%"),
+        ("Revenue rose +5%", "Revenue rose -5%", "Revenue rose 5%"),
+        ("Margin was .5%", "Margin was 5% then", "Margin was 0.5% now"),
+        ("Loss was -$10", "Loss was $10 then", "Loss was ($10) now"),
+        ("Loss was -$10", "Loss was $10 then", "Loss was $-10 now"),
+        ("Change was \u22125%", "Change was 5% then", "Change was -5% now"),
+        ("Change was -5%", "Change was 5% then", "Change was \u22125% now"),
+        ("Growth was 3-5%", "Growth was -5% then", "Growth was 3\u20135% now"),
+        ("Revenue was $5 million", "Revenue was 4 million dollars", "Revenue was 5 million dollars"),
+        ("Revenue was 5 million", "Revenue was $4 million", "Revenue was $5 million"),
+        # Different figures that share digits.
+        ("Margin was 5%", "Margin was .5% then", "Margin was 5% now"),
+        ("Growth was -5%", "Growth was 3-5% then", "Growth was -5% now"),
+        ("Growth was 5%", "Growth was 3-5% then", "Growth was 5% now"),
+        ("Cost was $10", "Cost was \u20ac10 then", "Cost was $10 now"),
+        ("Cost was \u20ac10", "Cost was $10 then", "Cost was \u20ac10 now"),
+        ("Loss was -$10", "Loss was +$10 then", "Loss was -$10 now"),
+        ("Change was \u22125%", "Change was 5% then", "Change was \u22125% now"),
+        ("Change was 5%", "Change was \u22125% then", "Change was 5% now"),
+        ("Ratio was 1/2", "Ratio was 1:2 then", "Ratio was 1/2 now"),
+        ("Ratio was 1:2", "Ratio was 1/2 then", "Ratio was 1:2 now"),
+        ("Decline of 5%", "Decline of (5%) then", "Decline of 5% now"),
+        ("Decline of (5%)", "Decline of 5% then", "Decline of (5%) now"),
+        ("Price was $10", "Price was $100 then", "Price was $10 now"),
+        ("Rate was 10%", "Rate was 100% then", "Rate was 10% now"),
+        ("EPS of 1.5", "EPS of 1.50 then", "EPS of 1.5 now"),
+        ("Sales of 1.5", "Sales of 1.5B then", "Sales of 1.5 now"),
+        ("Sales of 1.5", "Sales of 15 then", "Sales of 1.5 now"),
+        ("In 2024 we grew", "In 20245 we grew", "In 2024 we grew"),
+        # A figure on its own, with no words to score.
+        ("5%", "It fell (5%).", "Growth was 5%."),
+        ("5%", "Up .5% only.", "Growth was 5%."),
+        ("-5%", "Guide is 3-5%.", "Growth was -5%."),
+        ("$10", "It was \u20ac10.", "It was $10."),
+        ("1/2", "Odds of 1:2.", "About 1/2 left."),
+        # Hyphens and parentheses that are not signs.
+        ("filed our 10-K", "filed our 10-Q then", "filed our 10-K now"),
+        ("since COVID-19 began", "since COVID began", "since COVID-19 began"),
+        ("grew 8% (10% in constant currency)", "grew 8% then", "grew 8% (10% in constant currency) now"),
+    ],
+)
+def test_realign_event_times_picks_the_caption_with_the_quoted_figure(quote, other_figure, same_figure):
+    assert realigned_start(quote, other_figure, same_figure) == pytest.approx(11.65)
+    # The same caption wins when the model's own timestamp points at the other one.
+    assert realigned_start(quote, same_figure, other_figure, fallback_time=12) == 0
+
+
+def test_realign_event_times_falls_back_to_model_time_when_no_caption_has_the_figure():
+    assert realigned_start("5%", "Margins reached 15%.", "EPS was $5.", fallback_time=13) == pytest.approx(11.65)
+    assert realigned_start("5%", "Margins reached 15%.", "EPS was $5.", fallback_time=1) == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "tokens"),
+    [
+        ("Revenue rose 5 %, then 5 percent, 5 pct. and 5-percent", ["revenue", "rose", "5%", "then", "5%", "5%", "and", "5%"]),
+        ("5 percentage points", ["5", "percentage", "points"]),
+        (".5% 0.5% -.5% $.50", ["0.5%", "0.5%", "-0.5%", "$0.50"]),
+        ("-5% \u22125% \u20135% (5%) ( 5 % ) (-5%)", ["-5%"] * 6),
+        ("+5% +$10", ["5%", "$10"]),
+        ("-$10 $-10 ($10) \u2212$10 \u00a3-3", ["-$10", "-$10", "-$10", "-$10", "-\u00a33"]),
+        ("3-5% 3\u20135% 10%-12% $10-$12", ["3~5%", "3~5%", "10%~12%", "$10~$12"]),
+        ("3 - 5%, 3 -5%", ["3", "5%", "3", "-5%"]),
+        ("1/2 1:2 12/31/2024 10:30am", ["1/2", "1:2", "12/31/2024", "10:30am"]),
+        ("10-K, COVID-19, Q3-2024, 5-year, non-GAAP", ["10", "k", "covid", "19", "q3", "2024", "5", "year", "non", "gaap"]),
+        ("margin\u20145% better, up--5%", ["margin", "5%", "better", "up", "5%"]),
+        ("grew 8% (10% in constant currency)", ["grew", "8%", "10%", "in", "constant", "currency"]),
+        ("$5,000 1,200.50 1.5B 1.50 10x", ["$5,000", "1,200.50", "1.5b", "1.50", "10x"]),
+        ("EPS was $5. It grew 5%.", ["eps", "was", "$5", "it", "grew", "5%"]),
+        ("", []),
+        ("\u2014 % $ ( ) -", []),
+    ],
+)
+def test_figures_are_tokenized_whole_and_spelled_one_way(text, tokens):
+    assert _canonical_tokens(text) == tokens
 
 
 def test_realign_event_times_prefers_where_quote_begins_for_spanning_quotes():

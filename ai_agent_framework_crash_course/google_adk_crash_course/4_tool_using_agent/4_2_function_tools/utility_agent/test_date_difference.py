@@ -35,6 +35,27 @@ class DateDifferenceTests(unittest.TestCase):
         self.assertEqual(result["breakdown"], {"years": -1, "months": -2, "days": -2})
         self.assertLess(result["total_seconds"], 0)
 
+    def test_reversing_partial_units_only_changes_the_sign(self):
+        start = "2024-01-01 00:00:00.000000"
+        date_format = "%Y-%m-%d %H:%M:%S.%f"
+        fields = ("total_days", "total_hours", "total_minutes", "total_seconds")
+        for end, totals in [
+            ("2024-01-01 00:00:00.500000", (0, 0, 0, 0)),
+            ("2024-01-01 00:00:01.000000", (0, 0, 0, 1)),
+            ("2024-01-02 01:01:01.000000", (1, 25, 1501, 90061)),
+        ]:
+            with self.subTest(end=end):
+                forward = self.difference(start, end, date_format)
+                reverse = self.difference(end, start, date_format)
+                self.assertEqual(tuple(forward[k] for k in fields), totals)
+                self.assertEqual(tuple(reverse[k] for k in fields), tuple(-n for n in totals))
+
+    def test_long_interval_does_not_round_up_a_fractional_second(self):
+        # Two 400-year Gregorian cycles minus one microsecond.
+        result = self.difference("1200-01-01 00:00:00.000000", "1999-12-31 23:59:59.999999",
+                                 "%Y-%m-%d %H:%M:%S.%f")
+        self.assertEqual(result["total_seconds"], 2 * 146097 * 86400 - 1)
+
     def test_incomplete_month_keeps_elapsed_time_totals(self):
         result = self.difference("2023-03-01 12:00", "2023-04-01 11:00", "%Y-%m-%d %H:%M")
         self.assertEqual(result["breakdown"], {"years": 0, "months": 0, "days": 30})

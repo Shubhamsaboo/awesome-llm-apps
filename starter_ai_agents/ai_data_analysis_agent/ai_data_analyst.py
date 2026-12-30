@@ -51,6 +51,17 @@ def preprocess_and_save(file):
                 except (ValueError, TypeError):
                     # Keep as is if conversion fails
                     pass
+
+        # Recover leading zeros and keep text IDs from being inferred as dates or booleans in DuckDB.
+        identifiers = [position for position, col in enumerate(df.columns) if column_kind(col) == 'identifier']
+        if identifiers:
+            file.seek(0)
+            read = pd.read_csv if file.name.endswith('.csv') else pd.read_excel
+            text = read(file, usecols=identifiers, dtype='string', na_values=['NA', 'N/A', 'missing'])
+            for position, name in zip(identifiers, text.columns):
+                col = df.columns[position]
+                if df[col].dtype.kind not in 'iuf' or text[name].str.match(r'[+-]?0\d').any():
+                    df[col] = text[name]
         
         # Create a temporary file to save the preprocessed data
         with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as temp_file:
@@ -126,7 +137,13 @@ if uploaded_file is not None and "openai_key" in st.session_state:
         duckdb_tools = DuckDbTools()
         
         # The exported CSV always has a header, even when its labels look like data.
-        duckdb_tools.connection.read_csv(temp_path, header=True).create("uploaded_data")
+        table = duckdb_tools.connection.read_csv(temp_path, header=True)
+        # DuckDB may read "00123" as the number 123. It trims and renames some headers, so the types
+        # go by its own names.
+        text = {name: 'VARCHAR' for name, col in zip(table.columns, columns) if df[col].dtype == 'string'}
+        if text:
+            table = duckdb_tools.connection.read_csv(temp_path, header=True, dtype=text)
+        table.create("uploaded_data")
         
         # Initialize the Agent with DuckDB and Pandas tools
         openai_model = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6-luna"

@@ -62,6 +62,109 @@ def main():
             check(f"skim stops at the first {lang} sentence without spaces",
                   first in skimmed and second not in skimmed)
 
+        draft = Path(td) / "headings.md"
+        blocks = ["# Garden notes", "The first tulip\nopened. The rest are closed.",
+                  "## Next steps", "- Water the seedlings\n- Label the pots",
+                  "## Weather", "Rain is likely. Bring a coat.",
+                  "### Tomorrow", "We will check the beds before the sun comes up."]
+        excerpt = ("# Garden notes\nThe first tulip opened.\n## Next steps\n"
+                   "  Water the seedlings\n  Label the pots\n## Weather\nRain is likely.\n"
+                   "### Tomorrow\nWe will check the beds before the sun comes ...\n")
+        for gap in ("\n", "\n\n"):
+            draft.write_text(gap.join(blocks), encoding="utf-8")
+            skimmed = run("skim.py", draft).stdout
+            check(f"skim keeps headings and excerpts with separator {gap!r}", excerpt in skimmed, skimmed)
+
+        code = "```python\n# A comment\nprint('hello')\n```"
+        draft.write_text(f"# Example\n{code}\n## End", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim ignores headings inside code fences",
+              "\n# Example\n```python # A comment print('hello') ```\n## End\n" in skimmed, skimmed)
+        draft.write_text(code, encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("a comment alone does not turn a code sample into a heading",
+              "```python # A comment print('hello') ```" in skimmed, skimmed)
+
+        draft.write_text(f"{code}\n## Notes\nWe have news.", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim keeps the code sample before a heading",
+              "```python # A comment print('hello') ```\n## Notes\nWe have news." in skimmed, skimmed)
+
+        draft.write_text("A wrapped sentence\n#hashtag\n####### still continues. More text.", encoding="utf-8")
+        skimmed = run("skim.py", draft).stdout
+        check("skim leaves non-heading hashes in the paragraph",
+              "A wrapped sentence #hashtag ####### still continues.\n" in skimmed, skimmed)
+
+        # The view between the two rules, and that view for a draft
+        def view(text, *args):
+            draft.write_text(text, encoding="utf-8")
+            output = run("skim.py", draft, *args).stdout
+            return output.split("-" * 60 + "\n")[1]
+
+        # A fenced code block is one block: a blank line in it does not cut it and a comment in it is no heading.
+        assignments = "\n".join(f"value_{i} = {i}" for i in range(500))
+        for name, sample, want in [
+            ("a blank line and a comment", f"```python\nimport os\n\n# A comment\n{assignments}\n```",
+             "```python import os # A comment value_0 = 0 ...\n"),
+            ("a tilde fence", f"~~~python\nimport os\n\n# A comment\n{assignments}\n~~~",
+             "~~~python import os # A comment value_0 = 0 ...\n"),
+            ("no closing fence", f"```python\nimport os\n\n# A comment\n{assignments}",
+             "```python import os # A comment value_0 = 0 ...\n"),
+            ("a longer closing fence", f"```python\nimport os\n\n# A comment\n{assignments}\n`````",
+             "```python import os # A comment value_0 = 0 ...\n"),
+            ("a shorter fence inside", f"````python\nimport os\n\n# A comment\n```\n\n# Another\n{assignments}\n````",
+             "````python import os # A comment ``` # Another ...\n"),
+            ("an indented fence inside", f"```python\nimport os\n\n# A comment\n    ```\n\n# Another\n{assignments}\n```",
+             "```python import os # A comment ``` # Another ...\n"),
+        ]:
+            for place, before, after in [("alone", "", ""), ("under a heading", "# Setup\n", "\n## After\nDone here. More.\n"),
+                                         ("between paragraphs", "One. Two.\n\nThree. Four.\n\n", "\n\nFive. Six.\n")]:
+                if name == "no closing fence" and after:
+                    continue  # nothing comes after a block that runs to the end of the draft
+                got = view(before + sample + after)
+                check(f"skim shows nine words of a code block with {name}, {place}",
+                      want in got and "value_1 " not in got and "value_499" not in got and "\n# A" not in got and len(got) < 200, got[:300])
+
+        # A heading and a fence end the paragraph above them, and the text below them is read again.
+        steps = ["## Setup", "Install first. Then wait.", "```sh\nnpm ci\n\nnpm test\n```", "Restart the server. Then check."]
+        excerpt = "## Setup\nInstall first.\n```sh npm ci npm test ```\nRestart the server. Then check.\n"
+        for gap in ("\n", "\n\n"):
+            got = view(gap.join(steps))
+            check(f"skim keeps the text on both sides of a code block with separator {gap!r}", got == excerpt, got)
+        got = view("# Only\n```sh\nnpm ci\n```\n- first item\n- second item\n> a quote\n\nLast words here. More.")
+        check("skim reads a list, a quote and a paragraph after a code block",
+              got == "# Only\n```sh npm ci ```\n  first item\n  second item\n  a quote\nLast words here.\n", got)
+        got = view("```inline``` starts this line. More.\n## Next\nText here. More.")
+        check("backticks with text after them open no code block",
+              got == "```inline``` starts this line.\n## Next\nText here.\n", got)
+        got = view("# Title\nText.\n```\n## not a heading\n\n# nor this")
+        check("a heading-like line after an unclosed fence is not a heading",
+              got == "# Title\nText.\n``` ## not a heading # nor this\n", got)
+        got = view("    # a comment in an indented code block\n" + "\n".join(f"    value_{i} = {i}" for i in range(500)))
+        check("an indented code block is not a heading and is not shown whole",
+              got.startswith("# a comment in an indented code block ") and got.endswith(" ...\n") and "\n" not in got[:-1] and len(got) <= 401, got[:300])
+
+        # The 400-character limit includes the truncation marker and applies to metadata too.
+        for name, text in [
+            ("one long line in a code block", "```\n" + "x" * 9000 + "\n```"),
+            ("a table without a sentence end", "| a | b |\n|---|---|\n" + "\n".join(f"| {i} | {i} |" for i in range(500))),
+            ("a paragraph without a sentence end", "\n".join(f"line {i} of a log" for i in range(500))),
+            ("a list item of one long word", "- " + "x" * 9000),
+            ("a heading of 9,000 characters", "# " + "x" * 9000),
+            ("a third paragraph of long words", "One. Two.\n\nThree. Four.\n\n" + " ".join(["y" * 300] * 9)),
+        ]:
+            got = view(text)
+            check(f"skim cuts {name}", got.rstrip("\n").endswith(" ...") and max(map(len, got.split("\n"))) <= 400, got[:120])
+        draft.write_text(("**" + "c" * 60 + "** ") * 11
+                         + "[" + "x" * 900 + "](url) $" + "1" * 900, encoding="utf-8")
+        metadata = run("skim.py", draft).stdout.split("-" * 60)[0].splitlines()
+        assert len([line for line in metadata if line.endswith(" ...") and len(line) <= 400]) == 3, metadata
+        got = view("これは" * 300, "--lang", "ja")
+        check("skim cuts a Japanese paragraph without a sentence end", len(got) == 401 and got.endswith(" ...\n"), got[:60])
+        sentence = ("word " * 80)[:399] + "."
+        check("skim shows a first sentence of exactly 400 characters whole",
+              len(sentence) == 400 and view(sentence + " More.") == sentence + "\n", str(len(sentence)))
+
         draft = Path(td) / "list.md"
         for item, shown in [
             ("- 40% fewer pages at night", "40% fewer pages at night"),

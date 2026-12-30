@@ -26,6 +26,8 @@ What it proves (each caught a real bug during development, or guards one):
   - LogIn, CheckOut, stripeclient/stripewebhook, Paddle billing/webhook, and emoji/WIP rewrites are caught
   - deploy config in a subfolder counts, while fixture/vendor/node_modules/testdata/example copies do not
   - paths with non-ASCII characters are read like any other
+  - a folder tracked by a repo above the scan root is not called unversioned; one that no repo tracks still is
+  - GIT_DIR and the other variables that point git at another repository do not change the report
   - --json report structure
 """
 
@@ -74,9 +76,9 @@ def commit(d, date, msg, files):
     subprocess.run(["git", "commit", "-qm", msg], cwd=d, env=env, check=True)
 
 
-def run(*args):
+def run(*args, env=None):
     out = subprocess.run([sys.executable, SCRIPT, *args, "--me", EMAIL],
-                         capture_output=True, text=True)
+                         capture_output=True, text=True, env=None if env is None else dict(os.environ, **env))
     return out.stdout + out.stderr
 
 
@@ -178,9 +180,18 @@ def main():
     try:
         build_graveyard(root)
         d = repo(foreign_root, "payroll-internal-work", "boss@corp.example")
-        commit(d, days_ago(90), "init", ["README.md"])
+        commit(d, days_ago(90), "init", ["README.md", "apps/web/index.html"])
 
         print("classification:")
+        out = run(os.path.join(d, "apps"))
+        check("scanning below a repo root does not call tracked projects unversioned",
+              "No git repos found under:" in out and "no git at all" not in out, out)
+        out = run(os.path.join(d, "apps"), env={"GIT_CEILING_DIRECTORIES": d})
+        check("GIT_CEILING_DIRECTORIES does not hide the repo above the scan root",
+              "No git repos found under:" in out and "no git at all" not in out, out)
+        out = run(os.path.join(d, "apps", "web"))
+        check("scanning a tracked project folder itself reports nothing unversioned",
+              "No git repos found under:" in out and "no git at all" not in out, out)
         out = run(root, "--days", "45")
         check("census separates alive/finished/dead",
               "alive: 1   finished: 1   dead: 3" in out, out.splitlines()[2] if out else "no output")
@@ -266,6 +277,46 @@ def main():
         out = run(no_repo_root)
         check("unredacted no-repo branch still names unversioned folders",
               "But 1 project folder(s) with no git at all: unversioned-secret" in out)
+
+        print("git environment and repos above the scan root:")
+        # What a hook, `git rebase --exec` or a git alias leaves in the environment: another repository's location.
+        foreign_git = os.path.join(d, ".git")
+        elsewhere = {"GIT_DIR": foreign_git, "GIT_WORK_TREE": d, "GIT_COMMON_DIR": foreign_git,
+                     "GIT_INDEX_FILE": os.path.join(foreign_git, "index"),
+                     "GIT_OBJECT_DIRECTORY": os.path.join(foreign_git, "objects"),
+                     "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.path.join(foreign_git, "objects"),
+                     "GIT_CEILING_DIRECTORIES": root, "GIT_NAMESPACE": "elsewhere", "GIT_PREFIX": "apps/"}
+        out = run(no_repo_root, env={"GIT_DIR": foreign_git})
+        check("GIT_DIR of another checkout does not hide an unversioned project",
+              "But 1 project folder(s) with no git at all: unversioned-secret" in out, out)
+        for name, value in sorted(elsewhere.items()):
+            out = run(root, "--days", "45", env={name: value})
+            check("%s does not change the report" % name, out == plain_out,
+                  "\n".join(l for l in out.splitlines() if l not in plain_out.splitlines())[:300])
+        out = run(root, "--days", "45", env=elsewhere)
+        check("all of them together do not change the report", out == plain_out, out[:300])
+        out = run(foreign_root, "--days", "45", env={"GIT_DIR": foreign_git})
+        check("the email of the GIT_DIR checkout does not make a foreign repo yours",
+              "skipped as not-yours (by commit email): payroll-internal-work" in out, out)
+
+        # An accidental repo above the scan root (a git-inited home or Desktop) that tracks nothing below it
+        accidental = os.path.join(foreign_root, "accidental")
+        os.makedirs(os.path.join(accidental, "dev", "never-committed"))
+        subprocess.run(["git", "init", "-q"], cwd=accidental, check=True)
+        open(os.path.join(accidental, "dev", "never-committed", "package.json"), "w").write("{}\n")
+        out = run(os.path.join(accidental, "dev"))
+        check("a repo above the scan root that tracks nothing below it hides no unversioned project",
+              "But 1 project folder(s) with no git at all: never-committed" in out, out)
+        open(os.path.join(accidental, ".gitignore"), "w").write("*\n")  # dotfiles in a home repo: all else ignored
+        out = run(os.path.join(accidental, "dev"))
+        check("nor does it when it ignores everything",
+              "But 1 project folder(s) with no git at all: never-committed" in out, out)
+        os.makedirs(os.path.join(accidental, "dev", "tracked-app"))
+        open(os.path.join(accidental, "dev", "tracked-app", "index.html"), "w").write("<p>\n")
+        subprocess.run(["git", "add", "-f", "dev/tracked-app/index.html"], cwd=accidental, check=True)
+        out = run(os.path.join(accidental, "dev"))
+        check("once the repo above tracks a file below the scan root, the folders are its story",
+              "No git repos found under:" in out and "no git at all" not in out, out)
 
         print("state and relapse:")
         state = os.path.join(root, "state.json")

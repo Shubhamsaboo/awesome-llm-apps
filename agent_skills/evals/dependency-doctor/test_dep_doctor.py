@@ -8,6 +8,7 @@ standard library and never enables the optional online PyPI check.
 
 # SPDX-License-Identifier: Apache-2.0
 
+import codecs
 import json
 import subprocess
 import sys
@@ -123,6 +124,123 @@ def check_requirements(root):
         "requirements directives are ignored",
         all(item.get("package") != "shared-requirements.txt" for item in report.get("findings", [])),
     )
+
+
+def check_byte_order_marks(root):
+    """pip reads UTF-8 and UTF-16 with a byte order mark, npm reads UTF-8 with one."""
+    requirements = "requests\r\nflask\r\n"
+    package_json = '{"dependencies": {"requests": "*", "flask": "*"}}\n'
+    for name, text, encoding, mark in (
+        ("requirements.txt", requirements, "utf-8", codecs.BOM_UTF8),
+        ("requirements.txt", requirements, "utf-16-le", codecs.BOM_UTF16_LE),
+        ("requirements.txt", requirements, "utf-16-be", codecs.BOM_UTF16_BE),
+        ("package.json", package_json, "utf-8", codecs.BOM_UTF8),
+    ):
+        manifest = root / encoding / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark + text.encode(encoding))
+        report = run_json(manifest)
+        check(
+            "%s with a %s byte order mark is read whole" % (name, encoding),
+            finding(report, "unpinned", "requests") and finding(report, "unpinned", "flask"),
+            str(report["findings"]),
+        )
+        lines = [1, 2] if name == "requirements.txt" else [1, 1]
+        check(
+            "%s with a %s byte order mark keeps its line numbers" % (name, encoding),
+            [item["line"] for item in report["findings"]] == lines,
+            str(report["findings"]),
+        )
+
+    for mark in (codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        manifest = root / "mark-only" / "requirements.txt"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark)
+        check(
+            "requirements.txt holding only the mark %r is an empty manifest" % mark,
+            run_json(manifest).get("summary", {}).get("total") == 0,
+        )
+
+
+def run_refused(manifest):
+    """Run the doctor on a manifest it must refuse; return its stderr, or None if it did not refuse."""
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(manifest), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    refused = result.returncode == 2 and not result.stdout.strip() and "Traceback" not in result.stderr
+    return result.stderr if refused else None
+
+
+def check_unsupported_byte_order_marks(root):
+    """A mark the owning tool cannot read is refused by name, never read as another encoding.
+
+    The UTF-32 LE mark begins with the UTF-16 LE mark, so it must be recognised first.
+    """
+    texts = {
+        "requirements.txt": "requests\nflask\n",
+        "package.json": '{"dependencies": {"requests": "*", "flask": "*"}}\n',
+        "pyproject.toml": '[project]\ndependencies = [\n  "httpx",\n]\n',
+    }
+    cases = [(name, "UTF-32", "utf-32-le", codecs.BOM_UTF32_LE) for name in texts]
+    cases += [(name, "UTF-32", "utf-32-be", codecs.BOM_UTF32_BE) for name in texts]
+    for name in ("package.json", "pyproject.toml"):
+        cases.append((name, "UTF-16", "utf-16-le", codecs.BOM_UTF16_LE))
+        cases.append((name, "UTF-16", "utf-16-be", codecs.BOM_UTF16_BE))
+    cases.append(("pyproject.toml", "UTF-8", "utf-8", codecs.BOM_UTF8))
+    for name, family, encoding, mark in cases:
+        manifest = root / ("refused-" + encoding) / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark + texts[name].encode(encoding))
+        stderr = run_refused(manifest)
+        check(
+            "%s with a %s byte order mark is refused by name" % (name, encoding),
+            stderr is not None
+            and "a %s byte order mark is not supported in %s" % (family, name) in stderr,
+            str(stderr),
+        )
+
+
+def check_damaged_encodings(root):
+    """Bytes that do not decode stop the run with the file name instead of a partial report."""
+    utf16 = "requests\nflask\n".encode("utf-16-le")
+    cases = (
+        ("requirements.txt", "truncated UTF-16", codecs.BOM_UTF16_LE + utf16[:-1]),
+        ("requirements.txt", "an unpaired UTF-16 surrogate", codecs.BOM_UTF16_LE + b"\x00\xd8" + utf16),
+        ("requirements.txt", "invalid UTF-8 after the mark", codecs.BOM_UTF8 + b"requests\n\xff\xfe\n"),
+        ("requirements.txt", "invalid UTF-8", b"caf\xe9==1.0\n"),
+        ("package.json", "invalid UTF-8", b'{"dependencies": {"caf\xe9": "*"}}\n'),
+        ("pyproject.toml", "invalid UTF-8", b'[project]\ndependencies = ["caf\xe9"]\n'),
+    )
+    for index, (name, label, data) in enumerate(cases):
+        manifest = root / ("damaged-%d" % index) / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(data)
+        stderr = run_refused(manifest)
+        check(
+            "%s with %s is refused" % (name, label),
+            stderr is not None and "could not read %s" % manifest in stderr,
+            str(stderr),
+        )
+
+
+def check_newline_styles(root):
+    """CRLF and CR-only files report the same lines as LF files."""
+    texts = {
+        "requirements.txt": ("# pinned elsewhere\nrequests\nflask\n", {"requests": 2, "flask": 3}),
+        "package.json": ('{\n  "dependencies": {\n    "requests": "*",\n    "flask": "*"\n  }\n}\n', {"requests": 3, "flask": 4}),
+        "pyproject.toml": ('[project]\ndependencies = [\n  "requests",\n  "flask",\n]\n', {"requests": 3, "flask": 4}),
+    }
+    for label, newline in (("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")):
+        for name, (text, lines) in texts.items():
+            manifest = root / ("newline-" + label) / name
+            manifest.parent.mkdir(exist_ok=True)
+            manifest.write_bytes(text.replace("\n", newline).encode("utf-8"))
+            report = run_json(manifest)
+            found = {item["package"]: item["line"] for item in report["findings"] if item["kind"] == "unpinned"}
+            check("%s with %s newlines keeps its line numbers" % (name, label), found == lines, str(found))
 
 
 def check_pyproject(root):
@@ -298,6 +416,69 @@ def check_package_json(root):
     )
 
 
+def check_package_json_ranges(root):
+    """npm reads 18 and 18.x as ranges, so only two different full versions are a conflict.
+
+    Each row is checked against node-semver's loose grammar, which npm applies
+    to a registry spec: semver.valid(spec, true) is the pinned version or null.
+    """
+    pairs = {
+        "major": ("18", "18.2.0", False),
+        "minor": ("18.2", "18.2.0", False),
+        "x-range": ("18.x", "18.2.0", False),
+        "star": ("*", "1.2.4", False),
+        "caret": ("^1.2.3", "1.2.4", False),
+        "tilde": ("~1.2.3", "1.2.4", False),
+        "comparators": (">=1.0.0 <2.0.0", "1.2.4", False),
+        "hyphen-range": ("1.2.3 - 2.0.0", "1.2.4", False),
+        "or-range": ("1.2.3 || 2.0.0", "1.2.4", False),
+        "workspace": ("workspace:^", "1.2.4", False),
+        "alias": ("npm:pkg@^1.0.0", "1.2.4", False),
+        "same-version": ("=1.2.3", "v1.2.3", False),
+        "equals-v": ("= v1.2.3", "1.2.3", False),
+        "build": ("1.2.3+build.5", "1.2.3", False),
+        "two-builds": ("1.2.3+build.5", "1.2.3+build.6", False),
+        "same-prerelease": ("v1.2.3-rc.1", "1.2.3-rc.1", False),
+        "prerelease-leading-zero": ("=1.2.3-rc.01", "1.2.3-rc.1", False),
+        "core-leading-zero": ("01.02.03", "1.2.3", False),
+        "empty-prerelease-identifier": ("1.2.3-rc..1", "1.2.3", False),
+        "trailing-prerelease-dot": ("1.2.3-rc.", "1.2.4", False),
+        "empty-prerelease": ("1.2.3-", "1.2.4", False),
+        "empty-build": ("1.2.3+", "1.2.4", False),
+        "empty-build-identifier": ("1.2.3+a..b", "1.2.4", False),
+        "four-parts": ("1.2.3.4", "1.2.3", False),
+        "bad-identifier": ("1.2.3-rc_1", "1.2.4", False),
+        "unsafe-integer": ("9007199254740992.0.0", "1.0.0", False),
+        "prerelease-without-hyphen": ("1.2.3beta", "1.2.4", False),
+        "equals": ("=1.2.3", "1.2.4", True),
+        "prerelease": ("1.0.0-beta.1.2", "1.0.0", True),
+        "two-prereleases": ("1.2.3-rc.1", "1.2.3-rc.2", True),
+        "prerelease-case": ("1.2.3-RC.1", "1.2.3-rc.1", True),
+        "numeric-and-text-identifier": ("1.2.3-1", "1.2.3-1a", True),
+        "build-on-different-versions": ("1.2.3+build.5", "1.2.4+build.5", True),
+    }
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "dependencies": {name: pair[0] for name, pair in pairs.items()},
+                "devDependencies": {name: pair[1] for name, pair in pairs.items()},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for name, (left, right, conflict) in pairs.items():
+        kind = "conflicting-constraints" if conflict else "duplicate-constraint"
+        other = "duplicate-constraint" if conflict else "conflicting-constraints"
+        check(
+            "npm %s and %s are a %s" % (left, right, kind),
+            finding(report, kind, name) is not None and finding(report, other, name) is None,
+            str([item for item in report["findings"] if item["package"] == name]),
+        )
+
+
 def check_package_json_peer_dependencies(root):
     manifest = root / "package.json"
     manifest.write_text(
@@ -381,19 +562,259 @@ def check_package_name_punctuation(root):
           finding(run_json(requirements), "conflicting-constraints", "example-name") is not None)
 
 
+def check_line_numbers(root):
+    """A finding points to the dependency, not to another place with the same name."""
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "name": "demo",
+                "description": "A react dashboard",
+                "keywords": ["vite"],
+                "scripts": {"lint": "eslint .", "build": "vite build"},
+                "devDependencies": {"eslint": "latest", "vite": "*", "zod": "3.1.0"},
+                "dependencies": {"react": "*", "zod": "3.0.0"},
+                "overrides": {"react": {"scheduler": "*"}},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    source = manifest.read_text(encoding="utf-8").splitlines()
+    report = run_json(manifest)
+    for package, line in (("react", '"react": "*"'), ("eslint", '"eslint": "latest"'), ("vite", '"vite": "*"')):
+        item = finding(report, "unpinned", package) or {}
+        check(
+            "package.json line of %s" % package,
+            line in source[item.get("line", 1) - 1],
+            "line %s" % item.get("line"),
+        )
+    conflict = finding(report, "conflicting-constraints", "zod") or {}
+    zod = [number for number, line in enumerate(source, 1) if '"zod"' in line]
+    check(
+        "package.json lines of a conflict follow the sections",
+        "lines %d, %d." % (zod[1], zod[0]) in conflict.get("why", "") and conflict.get("line") == zod[0],
+        str(conflict),
+    )
+
+    manifest = root / "pyproject.toml"
+    manifest.write_text(
+        '[project]\n'
+        'name = "demo"\n'
+        'description = "A fastapi service"\n'
+        'keywords = [\n'
+        '  "httpx",\n'
+        ']\n'
+        'dependencies = [\n'
+        '  "colorama; sys_platform == \\"win32\\"",\n'
+        '  "fastapi",  # the web framework\n'
+        '  "uvicorn[standard]",\n'
+        ']\n'
+        'scripts = { httpx = "demo:main" }\n'
+        '\n'
+        '[project.optional-dependencies]\n'
+        'client = ["httpx"]\n'
+        '\n'
+        '[tool.black]\n'
+        'line-length = 100\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'black = "*"\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for package, line in (("colorama", 8), ("fastapi", 9), ("uvicorn", 10), ("httpx", 15), ("black", 21)):
+        item = finding(report, "unpinned", package) or {}
+        check("pyproject.toml line of %s" % package, item.get("line") == line, "line %s" % item.get("line"))
+
+
+def unpinned_lines(report):
+    """Return {package: sorted lines} for the unpinned findings of a report."""
+    lines = {}
+    for item in report.get("findings", []):
+        if item.get("kind") == "unpinned":
+            lines.setdefault(item["package"], []).append(item["line"])
+    return {package: sorted(found) for package, found in lines.items()}
+
+
+def check_pyproject_line_numbers(root):
+    """Each requirement string and each Poetry key is located by itself, not by its line."""
+    folder = root / "pyproject-lines"
+    folder.mkdir(exist_ok=True)
+    manifest = folder / "pyproject.toml"
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  " httpx",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    check("a requirement string that starts with a space keeps its line", found == {"httpx": [3]}, str(found))
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  "httpx==1", "httpx==2",\n'
+        '  "httpx==3",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    conflict = finding(run_json(manifest), "conflicting-constraints", "httpx") or {}
+    check(
+        "two pins on one physical line are both on that line",
+        "lines 3, 3." in conflict.get("why", "") and conflict.get("line") == 3,
+        str(conflict),
+    )
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  "httpx", "httpx",\n'
+        '  "httpx",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    found = unpinned_lines(report)
+    check("a string written three times is located three times", found == {"httpx": [3, 3, 4]}, str(found))
+    duplicate = finding(report, "duplicate-constraint", "httpx") or {}
+    check("the duplicate names every occurrence", "lines 3, 3, 4 " in duplicate.get("why", ""), str(duplicate))
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  # "httpx" moved below\n'
+        '  "requests",  # not "httpx"\n'
+        '  "pkg @ git+https://example.com/pkg.git#egg=pkg",  # "rich"\n'
+        '  "httpx",\n'
+        '  "a; extra == \'rich\'",\n'
+        '  "rich",\n'
+        ']\n'
+        '# [tool.poetry.dependencies]\n'
+        '# attrs = "*"\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'celery = {version = "*", extras = ["redis"]}  # redis = "*"\n'
+        'redis = "*"\n'
+        'attrs = "*"\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {"requests": [4], "httpx": [6], "a": [7], "rich": [8], "celery": [14], "redis": [15], "attrs": [16]}
+    check("comments, markers, extras and URL fragments do not move a line", found == expected, str(found))
+
+    manifest.write_text(
+        'project.name = "demo"\n'
+        'project.keywords = ["tomli"]\n'
+        'project.optional-dependencies.dev = ["httpx"]\n'
+        'project.dependencies = [\n'
+        '  "httpx",\n'
+        "  'requests',\n"
+        '  """\\\n'
+        '    tomli\\\n'
+        '  """,\n'
+        '  "colorama; sys_platform == \\"win32\\"",\n'
+        ']\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'python = "^3.9"\n'
+        '"zope.interface" = "*"\n'
+        '\n'
+        '[tool.poetry.dependencies.rich]\n'
+        'version = "*"\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {
+        "httpx": [3, 5], "requests": [6], "tomli": [8], "colorama": [10],
+        "zope-interface": [15], "rich": [17],
+    }
+    check("dotted keys, every string form and Poetry sub-tables are located", found == expected, str(found))
+
+    manifest.write_text(
+        '[project]\n'
+        'name = "demo"\n'
+        'optional-dependencies = { dev = ["httpx"], docs = ["sphinx"] }\n'
+        '\n'
+        '[tool.poetry]\n'
+        'dependencies = { rich = "*", attrs = "*" }\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {"httpx": [3], "sphinx": [3], "rich": [6], "attrs": [6]}
+    check("an inline table is located on the line that holds it", found == expected, str(found))
+
+
+def check_package_json_line_numbers(root):
+    """package.json lines survive CR and CRLF files, split keys and repeated keys."""
+    folder = root / "package-lines"
+    folder.mkdir(exist_ok=True)
+    manifest = folder / "package.json"
+    text = '{\n  "dependencies": {\n    "requests": "*",\n    "flask": "*"\n  }\n}\n'
+    for label, newline in (("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")):
+        manifest.write_bytes(text.replace("\n", newline).encode("utf-8"))
+        found = unpinned_lines(run_json(manifest))
+        check("package.json with %s newlines keeps its line numbers" % label,
+              found == {"requests": [3], "flask": [4]}, str(found))
+
+    manifest.write_text(
+        '{\n'
+        '  "dependencies": {\n'
+        '    "a": "1.0.0",\n'
+        '    "b"\n'
+        '      : "*",\n'
+        '    "a": "*",\n'
+        '    "c": "*"\n'
+        '  }\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    check("a split key and a repeated key are located where JSON reads them",
+          found == {"b": [4], "a": [6], "c": [7]}, str(found))
+
+    # One pass over the file: 100,000 keys take well under a second, while
+    # recounting the file from its start for each key takes about a minute.
+    dependencies = {"package-%d" % number: "1.0.0" for number in range(100000)}
+    dependencies["last"] = "*"
+    manifest.write_text(json.dumps({"dependencies": dependencies}, indent=2), encoding="utf-8")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(manifest), "--json"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        located = [(item["package"], item["line"]) for item in json.loads(result.stdout)["findings"]]
+    except (subprocess.TimeoutExpired, ValueError, KeyError) as error:
+        located = repr(error)[:200]
+    check("a package.json with 100,000 dependencies is located in one pass",
+          located == [("last", 100003)], str(located))
+
+
 def main():
     print("dependency-doctor eval:")
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
         root = Path(temp_dir)
         check_requirements(root)
+        check_byte_order_marks(root)
+        check_unsupported_byte_order_marks(root)
+        check_damaged_encodings(root)
+        check_newline_styles(root)
         check_pyproject(root)
         check_poetry_tables(root)
         check_version_marker(root)
         check_platform_markers(root)
         check_url_requirements(root)
         check_package_json(root)
+        check_package_json_ranges(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
+        check_line_numbers(root)
+        check_pyproject_line_numbers(root)
+        check_package_json_line_numbers(root)
 
     print()
     passed = sum(CHECKS)

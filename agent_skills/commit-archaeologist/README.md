@@ -34,6 +34,9 @@ python3 agent_skills/commit-archaeologist/scripts/archaeologist.py \
   /path/to/repo src/cache.py --lines 40-72 --json
 ```
 
+Use a file path and line numbers from `HEAD`. If you have staged a rename,
+pass the old path until you commit it.
+
 Omit `--lines` to follow the entire file history. Omit `--json` for a compact
 terminal summary.
 

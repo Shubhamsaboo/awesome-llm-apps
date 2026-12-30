@@ -40,6 +40,62 @@ def check(name, ok, detail=""):
     print("  %s %s%s" % ("PASS" if ok else "FAIL", name, suffix))
 
 
+def check_git_settings(root):
+    """The report must not depend on how the user's git prints a diff."""
+    print("git settings:")
+
+    def staged_report(repo):
+        command = [sys.executable, SCRIPT, "--repo", repo, "--staged", "--intent", "parser", "--json"]
+        return subprocess.run(command, capture_output=True, text=True).stdout
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=root, check=True)
+
+    # Committed first, so that the staged change below is one that some settings print in another way.
+    table = "".join("row_%03d = %d\n" % (index, index) for index in range(10))
+    two_hunks = "def load_table(rows):\n    return rows\n%stail = %d\n"
+    write(root, "src/table.py", table)
+    write(root, "src/two_hunks.py", two_hunks % (table, 1))
+    write(root, "docs/order.txt", "\n".join("beeadedddda") + "\n")
+    git("add", "src/table.py", "src/two_hunks.py", "docs/order.txt")
+    git("commit", "-qm", "baseline for the git settings")
+
+    write(root, "b/notes.txt", "a folder with the name of a diff prefix\n")
+    for path in SPACED_PATHS:  # an empty file is named by its "diff --git" line alone
+        write(root, path, "")
+    write(root, "src/table.py", table + "extra = 1\n")
+    for index in range(10):  # diff.renames=copies prints each as a copy of src/table.py with one new line
+        write(root, "src/table_copy_%d.py" % index, table + "copy = %d\n" % index)
+    write(root, "src/two_hunks.py", two_hunks.replace("load_table", "read_table") % (table, 2))
+    write(root, "docs/order.txt", "\n".join("dababdbaceaaa") + "\n")  # myers: +8 -6, histogram: +9 -7
+    git("add", "--all")
+    git("rm", "-q", "--cached", ".gitattributes")
+    git("update-index", "--add", "--cacheinfo", "160000,%s,vendor/lib" % ("1" * 40))  # a submodule
+    repos = root, os.path.join(root, "src")
+    expected = [staged_report(repo) for repo in repos]
+    report = json.loads(expected[0])
+    paths = [item["path"] for item in report["likely_creep"]]
+    staged = {".gitattributes", ".github/workflows/ci.yml", "b/notes.txt", "vendor/lib", *SPACED_PATHS}
+    check("staged report has the new, changed and deleted paths", staged <= set(paths), paths)
+    copies = {item["path"]: item["additions"] for item in report["likely_creep"] if "table_copy" in item["path"]}
+    check("a new file that resembles a changed one is counted in full", copies == {"src/table_copy_%d.py" % i: 11 for i in range(10)}, copies)
+    renames = [(item["from"], item["to"], item["hunk"]) for item in report["api_renames"] if item["path"] == "src/two_hunks.py"]
+    check("two changes 10 lines apart are two hunks", renames == [("load_table", "read_table", "@@ -1,4 +1,4 @@")], renames)
+    for key, value in (
+        ("diff.mnemonicPrefix", "true"), ("diff.noprefix", "true"), ("diff.srcPrefix", "old/"), ("diff.dstPrefix", "new/"),
+        ("diff.relative", "true"), ("diff.submodule", "log"), ("color.ui", "always"), ("color.diff", "always"),
+        ("core.quotePath", "false"), ("diff.renames", "copies"), ("diff.renames", "false"), ("diff.ignoreSubmodules", "all"),
+        ("diff.ignoreSubmodules", "dirty"), ("diff.algorithm", "histogram"), ("diff.algorithm", "patience"), ("diff.interHunkContext", "10"),
+    ):
+        git("config", key, value)
+        check("%s=%s does not change the report" % (key, value), [staged_report(repo) for repo in repos] == expected)
+        git("config", "--unset", key)
+
+
+# Git never quotes a path for its spaces, and with core.quotePath=false not for other characters either.
+SPACED_PATHS = ("caf\u00e9/empty file.txt", "plain dir/empty file.txt", "docs/line\u2028sep.txt")
+
+
 def write(root, path, content):
     target = os.path.join(root, path)
     os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -462,6 +518,16 @@ def check_quoted_paths():
         # With core.quotePath=false, git leaves non-ASCII characters as they are.
         ('日 "é".py', r'"a/日 \"é\".py" "b/日 \"é\".py"'),
         ("Screenshot\u202fPM.png", "a/Screenshot\u202fPM.png b/Screenshot\u202fPM.png"),
+        # Git does not quote a path for its spaces. Both halves of the line are the same path.
+        ("my file.py", "a/my file.py b/my file.py"),
+        ("caf\u00e9/my empty file.py", "a/caf\u00e9/my empty file.py b/caf\u00e9/my empty file.py"),
+        ("a b/a b", "a/a b/a b b/a b/a b"),
+        ("b/x b/x", "a/b/x b/x b/b/x b/x"),
+        ("my file.py", "my file.py my file.py"),  # diff.noprefix
+        ("line\u2028sep.py", "a/line\u2028sep.py b/line\u2028sep.py"),
+        ("form\x0cfeed\x85.py", "a/form\x0cfeed\x85.py b/form\x0cfeed\x85.py"),
+        ("new name.py", "a/old name.py b/new name.py\nsimilarity index 100%\nrename from old name.py\nrename to new name.py"),
+        ("new name.py", 'a/old.py "b/new name.py"\nsimilarity index 100%\nrename from old.py\nrename to new name.py'),
     ]:
         diff = "diff --git %s\nold mode 100644\nnew mode 100755\n" % header
         result = subprocess.run(
@@ -470,9 +536,18 @@ def check_quoted_paths():
             capture_output=True,
             env={**os.environ, "PYTHONIOENCODING": "cp1252"},  # as when piped on Windows
         )
-        shown = result.stdout.decode("utf-8", "replace").splitlines()[-1:]
+        shown = result.stdout.decode("utf-8", "replace").rstrip("\n").split("\n")[-1:]  # splitlines() cuts at U+2028
         expected = ["  SPLIT OR JUSTIFY: %s (no intent/path keyword overlap)" % name]
         check("piped diff shows %r" % name, shown == expected, shown or result.stderr.decode()[-200:])
+
+    # A changed line may hold a character that str.splitlines() takes for a line end. It stays one line.
+    diff = ("diff --git a/notes.py b/notes.py\n--- a/notes.py\n+++ b/notes.py\n@@ -1,2 +1,2 @@\n"
+            " keep = 1\n-old = 'a\x0c-b'\n+new = 'a\u2028+b\x0c+c\x85+d'\n"
+            "diff --git a/crlf.py b/crlf.py\r\n--- a/crlf.py\r\n+++ b/crlf.py\r\n@@ -1 +1 @@\r\n-old = 1\r\n+new = 1\r\n")
+    result = subprocess.run([sys.executable, SCRIPT, "--diff", "-", "--intent", "notes", "--json"], input=diff.encode("utf-8"), capture_output=True)
+    stats = json.loads(result.stdout or b"{}").get("stats", {})
+    counted = (stats.get("files_touched"), stats.get("additions"), stats.get("deletions"))
+    check("a line with a form feed or U+2028 in it is one line, and CRLF ends a line", counted == (2, 2, 2), str(counted))
 
 
 def main():
@@ -581,6 +656,10 @@ def main():
             stats.get("oversized_hunks", []),
         )
 
+        print()
+        check_git_settings(root)
+
+        print()
         plain_diff = os.path.join(root, "plain.diff")
         write(
             root,

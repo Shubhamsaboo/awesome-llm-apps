@@ -28,20 +28,16 @@ A tutorial demonstrating how to implement a structured customer support ticketin
 
 1. **Set up your environment**:
    ```bash
-   cd 3_1_customer_support_ticket_agent
-   
-   # Copy the environment template
-   cp env.example .env
-   
-   # Edit .env and add your Google AI API key
-   # Get your API key from: https://aistudio.google.com/
+   # Start in the repository root.
+   cd ai_agent_framework_crash_course/google_adk_crash_course/3_structured_output_agent/3_1_customer_support_ticket_agent
+
+   # If prompted, answer n to keep your existing file.
+   cp -i customer_support_agent/.env.example customer_support_agent/.env
+   # Edit customer_support_agent/.env and add your Google AI API key from https://aistudio.google.com/
    ```
 
 2. **Install dependencies**:
    ```bash
-   # Navigate back to the directory
-   cd ..
-
    # Install required packages
    pip install -r requirements.txt
    ```
@@ -53,7 +49,7 @@ A tutorial demonstrating how to implement a structured customer support ticketin
    ```
    Then:
    1. Open the web interface in your browser
-   2. Select the "support_ticket_creator" agent
+   2. Select the "customer_support_agent" agent
    3. Enter your support request (e.g., "I can't log into my account and I have an important meeting in 2 hours")
    4. The response will be a structured JSON with all ticket details
 
