@@ -45,6 +45,15 @@ class IngestionRecoveryTests(unittest.TestCase):
             def create_collection(self, **kwargs):
                 pass
 
+            def collection_exists(self, *args, **kwargs):
+                return True
+
+            def count(self, **kwargs):
+                return SimpleNamespace(count=1)
+
+            def delete(self, **kwargs):
+                pass
+
         attributes = {
             "agno.agent": {"Agent": Mock(return_value=self.agent)},
             "agno.models.ollama": {"Ollama": Mock()},
@@ -57,7 +66,10 @@ class IngestionRecoveryTests(unittest.TestCase):
             "langchain_text_splitters": {"RecursiveCharacterTextSplitter": Mock(return_value=SimpleNamespace(split_documents=lambda docs: docs))},
             "langchain_qdrant": {"QdrantVectorStore": vector_store},
             "qdrant_client": {"QdrantClient": QdrantClient},
-            "qdrant_client.models": {"Distance": SimpleNamespace(COSINE="cosine"), "VectorParams": Mock()},
+            "qdrant_client.models": {
+                "Distance": SimpleNamespace(COSINE="cosine"),
+                **{name: Mock() for name in ("FieldCondition", "Filter", "FilterSelector", "MatchValue", "VectorParams")},
+            },
             "langchain_core.embeddings": {"Embeddings": object},
         }
         modules = {}
