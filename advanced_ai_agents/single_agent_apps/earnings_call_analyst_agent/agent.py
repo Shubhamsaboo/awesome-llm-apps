@@ -227,9 +227,14 @@ def _realign_event_times(
     if not segments:
         return events
 
+    # Tokenize each caption once; every event is compared against all of them.
+    captions = []
+    for segment in segments:
+        sequence = _canonical_tokens(segment.text)
+        captions.append((segment, sequence, set(_scoring_tokens(sequence))))
     realigned: list[InsightEvent] = []
     for event in events:
-        segment = _best_quote_segment(event.quote, event.start_time, segments)
+        segment = _best_quote_segment(event.quote, event.start_time, captions)
         if not segment:
             realigned.append(event)
             continue
@@ -245,28 +250,32 @@ def _realign_event_times(
 
 
 def _best_quote_segment(
-    quote: str, fallback_time: float, segments: list[TranscriptSegment]
+    quote: str,
+    fallback_time: float,
+    captions: list[tuple[TranscriptSegment, list[str], set[str]]],
 ) -> TranscriptSegment | None:
-    quote_tokens = _token_set(quote)
-    if not quote_tokens:
-        return min(segments, key=lambda segment: abs(segment.start - fallback_time), default=None)
+    def nearest() -> TranscriptSegment | None:
+        return min(
+            (segment for segment, _, _ in captions),
+            key=lambda segment: abs(segment.start - fallback_time),
+            default=None,
+        )
+
+    quote_sequence = _canonical_tokens(quote)
+    if not quote_sequence:
+        return nearest()
 
     best: tuple[float, TranscriptSegment] | None = None
-    normalized_quote = _normalize_text(quote)
-    ordered_quote_tokens = [
-        token
-        for token in re.findall(r"[a-z0-9]+", quote.lower())
-        if len(token) > 2
-    ]
-    prefix_tokens = set(ordered_quote_tokens[: min(6, len(ordered_quote_tokens))])
+    ordered_quote_tokens = _scoring_tokens(quote_sequence)
+    quote_tokens = set(ordered_quote_tokens)
+    prefix_tokens = set(ordered_quote_tokens[:6])
     first_token = ordered_quote_tokens[0] if ordered_quote_tokens else ""
     second_token = ordered_quote_tokens[1] if len(ordered_quote_tokens) > 1 else ""
-    for segment in segments:
-        normalized_segment = _normalize_text(segment.text)
-        segment_tokens = _token_set(segment.text)
+    for segment, segment_sequence, segment_tokens in captions:
         overlap = len(quote_tokens & segment_tokens) / max(1, len(quote_tokens))
         prefix_overlap = len(prefix_tokens & segment_tokens) / max(1, len(prefix_tokens))
-        substring_bonus = 0.75 if normalized_quote and normalized_quote in normalized_segment else 0
+        # Whole tokens only, so short figures excluded from the overlap score still count.
+        substring_bonus = 0.75 if _contains_sequence(segment_sequence, quote_sequence) else 0
         start_bonus = 0.9 if first_token and first_token in segment_tokens else 0
         start_bonus += 0.45 if second_token and second_token in segment_tokens else 0
         time_penalty = min(0.35, abs(segment.start - fallback_time) / 900)
@@ -275,17 +284,81 @@ def _best_quote_segment(
             best = (score, segment)
 
     if not best or best[0] < 0.22:
-        return min(segments, key=lambda segment: abs(segment.start - fallback_time), default=None)
+        return nearest()
     return best[1]
 
 
-def _token_set(text: str) -> set[str]:
-    return {
-        token
-        for token in re.findall(r"[a-z0-9]+", text.lower())
-        if len(token) > 2
-    }
+# Hyphen, dash and minus characters that captions and models use interchangeably.
+_DASHES = str.maketrans(dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212\ufe63\uff0d", "-"))
+_CURRENCY = "$€£¥₹₩₽"
+_NO_CURRENCY = str.maketrans("", "", _CURRENCY)
+_TOKEN = re.compile(
+    rf"""
+    (?P<figure>
+        (?P<open>\(\s*)?
+        (?:(?<![\w%).\-])(?P<sign>[+-]))?
+        (?:(?P<currency>[{_CURRENCY}])(?P<inner_sign>[+-])?)?
+        (?P<number>\d+(?:[.,]\d+)*|(?<![\w.])\.\d+)
+        (?:
+            (?P<percent>\s*%|(?:\s+|-)?(?:percent|per\s?cent|pct)(?![^\W\d_]))
+          | (?P<suffix>[^\W\d_]+)
+        )?
+        (?P<close>\s*\))?
+    )
+    | (?P<word>[^\W_]+)
+    """,
+    re.VERBOSE,
+)
 
 
-def _normalize_text(text: str) -> str:
-    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+def _canonical_tokens(text: str) -> list[str]:
+    """Split text into words and whole figures, spelling equivalent figures one way.
+
+    5%, 5 % and 5 percent become "5%"; -5%, −5% and (5%) become "-5%"; .5 becomes
+    "0.5"; -$10 and $-10 become "-$10". A hyphen, slash or colon written directly
+    between two figures joins them into one token, so 3-5%, 1/2 and 1:2 are not
+    mistaken for -5%, 2 or each other.
+    """
+    lowered = text.lower().translate(_DASHES)
+    tokens: list[str] = []
+    figure_end = -1
+    for match in _TOKEN.finditer(lowered):
+        if match["word"] is not None:
+            figure_end = -1
+            tokens.append(match["word"])
+            continue
+        number = match["number"]
+        if number.startswith("."):
+            number = f"0{number}"
+        signs = (match["sign"] or "") + (match["inner_sign"] or "")
+        accounting = bool(match["open"] and match["close"] and not signs)
+        negative = "-" if "-" in signs or accounting else ""
+        unit = "%" if match["percent"] else (match["suffix"] or "")
+        figure = f"{negative}{match['currency'] or ''}{number}{unit}"
+        separator = lowered[figure_end:match.start()] if figure_end >= 0 else ""
+        if separator in ("-", "/", ":") and not match["open"]:
+            tokens[-1] += ("~" if separator == "-" else separator) + figure
+        else:
+            tokens.append(figure)
+        figure_end = match.start("close") if match["close"] and not accounting else match.end()
+    return tokens
+
+
+def _scoring_tokens(tokens: list[str]) -> list[str]:
+    """Longer words and digit runs, as counted for overlap before figures were kept whole."""
+    return [part for token in tokens for part in re.findall(r"[a-z0-9]+", token) if len(part) > 2]
+
+
+def _contains_sequence(segment: list[str], quote: list[str]) -> bool:
+    size = len(quote)
+    return any(
+        all(_same_token(a, b) for a, b in zip(segment[index : index + size], quote))
+        for index in range(len(segment) - size + 1)
+    )
+
+
+def _same_token(first: str, second: str) -> bool:
+    if first == second:
+        return True
+    # "$5 million" and "5 million dollars" are one figure; $5 and €5 are not.
+    return first.translate(_NO_CURRENCY) == second or second.translate(_NO_CURRENCY) == first
