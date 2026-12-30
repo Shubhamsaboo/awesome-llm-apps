@@ -1,0 +1,11 @@
+[project]
+name = "chronovm-swarm-mcp-agent"
+version = "0.1.0"
+description = "Connect an OpenAI tool-calling agent (or zero-signup CLI) to a remote Streamable HTTP microVM & Wasm sandbox MCP server."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+chronovm-swarm-mcp-agent = "chronovm_swarm_agent:main"
