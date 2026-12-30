@@ -25,6 +25,7 @@ The **AI Financial Coach** is a personalized financial advisor powered by Google
   - Progress tracking and milestone recommendations
 
 - **Debt Management**:
+  - When the report lists no debts and a zero balance, the Debt Reduction tab shows `$0.00` and skips the payoff charts.
   - Multiple debt handling with interest rate optimization
   - Comparison between avalanche and snowball methods
   - Visual debt payoff timeline and interest savings analysis
