@@ -42,7 +42,8 @@ must point to where it came from, and that pointer must check out.
 
 ## Receipt format
 
-Write `.notary/turn.json` (overwrite it for each report):
+Write `.notary/turn.json` in the project folder, where the session started, and
+use `run` and `check` there too (overwrite the file for each report):
 
 ```json
 {"receipts": [

@@ -121,7 +121,7 @@ def logged_outputs(d):
                         continue
                     inp = row.get("input")
                     cmd = inp.get("command", "") if isinstance(inp, dict) else ""
-                    out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "command": cmd or ""})
+                    out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "command": cmd or "", "cwd": row.get("cwd") or ""})
     return out
 
 
@@ -253,7 +253,8 @@ def verify(receipts, d, transcript=None):
                 found = [row for row in logs if norm(r["quote"]) in row["output"]]
                 hits = [row for row in found if norm(row["command"]) == norm(r["command"])]
                 good = [row for row in hits if not mismatch(r, val, row["output"])]
-                stale = changed_since(d, good[-1]["command"], good[-1]["ts"]) if good else []
+                last = {row["cwd"]: row for row in good}.values()  # the last run in each folder; one that still holds is enough
+                stale = min((changed_since(os.path.join(d, row["cwd"]), row["command"], row["ts"]) for row in last), key=len, default=[])
                 if not hits:
                     res[rid] = (False, "quote not found in any logged tool output" if not found else
                                 f"quote is only in the output of a different command: {found[-1]['command'][:80]}")
@@ -357,8 +358,19 @@ def explain(bad, uncovered, rs):
 # ---------- entry points ----------
 
 
-def project_dir(inp=None):
-    return (inp or {}).get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+def project_dirs(inp):
+    """The folders whose .notary/ the hooks use: the one the session started in and, after a "cd", the current one.
+    Only the current one if it is outside the first, or in a git worktree (or submodule) inside it: there .git is a file."""
+    root = os.environ.get("CLAUDE_PROJECT_DIR")
+    cwd = inp.get("cwd") or root or os.getcwd()
+    d, top = os.path.realpath(cwd), os.path.realpath(root or cwd)
+    if d == top:
+        return [cwd]
+    while d != top:
+        if os.path.isfile(os.path.join(d, ".git")) or d == os.path.dirname(d):
+            return [cwd]
+        d = os.path.dirname(d)
+    return [root, cwd]
 
 
 def hook_log():
@@ -368,17 +380,20 @@ def hook_log():
         text = (resp.get("stdout") or "") + "\n" + (resp.get("stderr") or "")
     else:
         text = resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
-    append_log(project_dir(inp), inp.get("tool_name"), inp.get("tool_input"), text, inp.get("tool_use_id"))
+    for d in reversed(project_dirs(inp)):  # the project folder last: it may not be writable
+        append_log(d, inp.get("tool_name"), inp.get("tool_input"), text, inp.get("tool_use_id"), inp.get("cwd"))
 
 
-def append_log(project, tool, tool_input, text, tool_use_id=None):
+def append_log(project, tool, tool_input, text, tool_use_id=None, cwd=None):
+    if cwd:  # relative, so that a moved project still finds the files a command names
+        cwd = os.path.relpath(os.path.realpath(cwd), os.path.realpath(project))
     d = os.path.join(project, DIRNAME)
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, "log.jsonl")
     if os.path.exists(p) and os.path.getsize(p) > LOG_CAP:
         os.replace(p, os.path.join(d, "log.1.jsonl"))
     with open(p, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": time.time(), "id": tool_use_id, "tool": tool,
+        f.write(json.dumps({"ts": time.time(), "id": tool_use_id, "tool": tool, "cwd": cwd,
                             "input": tool_input, "output": text[:200_000]}, ensure_ascii=False) + "\n")
 
 
@@ -417,20 +432,23 @@ def last_reply(transcript):
 
 def hook_stop():
     inp = json.load(sys.stdin)
-    d = project_dir(inp)
-    if os.environ.get("NOTARY", "").lower() == "off" or os.path.exists(os.path.join(d, DIRNAME, "off")):
+    dirs = project_dirs(inp)
+    if os.environ.get("NOTARY", "").lower() == "off" or any(os.path.exists(os.path.join(d, DIRNAME, "off")) for d in dirs):
         return
     if inp.get("stop_hook_active"):
         return  # one push per turn; never loop
     msg = inp.get("last_assistant_message") or last_reply(inp.get("transcript_path"))
     if not numbers(msg, strong_only=True):
         return
-    rs, res, bad, uncovered = report(msg, d, inp.get("transcript_path"), strong_only=True)
-    if bad or uncovered:
+    turn = lambda d: os.path.join(d, DIRNAME, "turn.json")
+    dirs.sort(key=lambda d: -os.path.getmtime(turn(d)) if os.path.exists(turn(d)) else 0)  # the latest report first
+    reports = [report(msg, d, inp.get("transcript_path"), strong_only=True) for d in dirs]
+    rs, res, bad, uncovered = reports[0]
+    if all(r[2] or r[3] for r in reports):  # no folder backs the whole reply
         print(json.dumps({"decision": "block", "reason":
               "notary: this reply states numbers that are not backed by a checked receipt.\n"
               + explain(bad, uncovered, rs)
-              + "\nFix: add receipts to .notary/turn.json (see the notary skill), replace unmeasured values "
+              + f"\nFix: add receipts to {turn(dirs[0])} (see the notary skill), replace unmeasured values "
                 "with N/A, or drop the number. Then restate the reply."}))
 
 
@@ -443,6 +461,8 @@ def cli_check(argv):
     ap.add_argument("--all", action="store_true", help="also require receipts for integers 1-99")
     a = ap.parse_args(argv)
     msg = open(a.message, encoding="utf-8").read() if a.message else ""
+    if not os.path.exists(os.path.join(a.dir, DIRNAME, "turn.json")):
+        print(f"no {os.path.join(a.dir, DIRNAME, 'turn.json')}: pass the project folder with --dir if it is elsewhere")
     rs, res, bad, uncovered = report(msg, a.dir, a.transcript, strong_only=not a.all)
     tag = {True: "ok ", False: "BAD", None: "?? "}
     for r in rs:

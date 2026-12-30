@@ -6,7 +6,7 @@ output "accuracy 0.8290 (829/1000)", and reports that state these values honestl
 rounded dishonestly (85.2% from 0.8472), from a changed file, from a fabricated
 command output, or as a bare 0 for an unmeasured run. Run: python3 agent_skills/evals/notary/test_notary.py
 """
-import json, os, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "..", "notary", "scripts", "notary.py")
@@ -347,9 +347,105 @@ def missing_or_duplicate_receipt_ids_are_bad_lines():
 
 def hook(cmd, payload, env=None):
     p = subprocess.run([sys.executable, SCRIPT, cmd], input=json.dumps(payload), capture_output=True, text=True,
-                       encoding="utf-8", env=dict(os.environ, **(env or {})))
+                       encoding="utf-8", env=dict(dict(os.environ, CLAUDE_PROJECT_DIR=""), **(env or {})))
     assert p.returncode == 0, p.stderr
     return p.stdout
+
+
+def session(d):
+    """Log a command and check a reply as the hooks do in a session started in d, with Claude now in the folder cwd."""
+    env = {"CLAUDE_PROJECT_DIR": d}
+    log = lambda cwd, cmd, out: hook("hook-log", {"cwd": cwd, "tool_name": "Bash", "tool_input": {"command": cmd}, "tool_response": {"stdout": out}}, env)
+    return log, lambda cwd, msg: hook("hook-stop", {"cwd": cwd, "last_assistant_message": msg}, env)
+
+
+@case
+def after_cd_into_a_subfolder_the_project_receipts_still_count():
+    d = project([dict(CMD_OK, command="python e.py preds.csv")], files={"backend/api/preds.csv": "1\n", "backend/.git/HEAD": ""}, log=[])
+    sub, (log, stop) = os.path.join(d, "backend", "api"), session(os.path.join(d, "backend", ".."))
+    log(sub, "python e.py preds.csv", "accuracy 0.8290")
+    assert stop(sub, "Accuracy is 0.829.") == stop(d, "Accuracy is 0.829.") == ""
+    log(d, "ls", "backend")
+    assert [r["output"] for r in R.logged_outputs(d)] == ["accuracy 0.8290", "backend"]  # each command once
+    assert "91.0%" in stop(sub, "Accuracy is 91.0%.")
+    later, moved = R.time.time() + 60, os.path.join(tempfile.mkdtemp(), "moved")
+    shutil.copytree(d, moved)
+    os.utime(os.path.join(moved, "backend", "api", "preds.csv"), (later, later))
+    assert "expired" in session(moved)[1](moved, "Accuracy is 0.829.")
+    os.utime(os.path.join(sub, "preds.csv"), (later, later))  # named relative to the folder the command ran in
+    assert "expired" in stop(sub, "Accuracy is 0.829.")
+    open(os.path.join(d, ".notary", "off"), "w").close()
+    assert stop(sub, "Accuracy is 91.0%.") == ""
+
+
+@case
+def receipts_in_the_subfolder_count_as_well():
+    d = project([FILE_OK])
+    sub, (log, stop) = os.path.join(d, "runs"), session(d)
+    log(sub, "python eval_test.py", "accuracy 0.8290")
+    turn, now = [os.path.join(x, ".notary", "turn.json") for x in (sub, d)], R.time.time()
+    json.dump({"receipts": [CMD_OK]}, open(turn[0], "w"))
+    for newer in (0, 1):
+        os.utime(turn[newer], (now + 60, now + 60))
+        os.utime(turn[1 - newer], (now - 60, now - 60))
+        assert stop(sub, "Accuracy is 0.829.") == stop(sub, "Val accuracy is 84.7%.") == "", newer
+        assert turn[newer] in json.loads(stop(sub, "Accuracy is 91.0%."))["reason"]  # the latest report is the one to fix
+    open(os.path.join(sub, ".notary", "off"), "w").close()
+    assert stop(sub, "Accuracy is 91.0%.") == ""
+
+
+@case
+def the_same_command_in_two_folders_expires_only_if_both_inputs_changed():
+    cmd = "python e.py p.csv"
+    d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n"}, log=[])
+    (log, stop), later = session(d), R.time.time() + 60
+    for cwd in (d, os.path.join(d, "a")):
+        log(cwd, cmd, "accuracy 0.8290")
+    os.utime(os.path.join(d, "a", "p.csv"), (later, later))
+    assert stop(d, "Accuracy is 0.829.") == ""
+    os.utime(os.path.join(d, "p.csv"), (later, later))
+    assert "expired" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def a_session_started_through_a_symlink_finds_the_files_of_a_command():
+    cmd, later = "python e.py p.csv", R.time.time() + 60
+    d = project([dict(CMD_OK, command=cmd)], files={"a/p.csv": "1\n"}, log=[])
+    try:
+        os.symlink(d, os.path.join(d, "link"), target_is_directory=True)
+    except OSError:  # not allowed for every user on Windows
+        return
+    log, stop = session(os.path.join(d, "link"))
+    log(os.path.join(d, "a"), cmd, "accuracy 0.8290")
+    assert stop(d, "Accuracy is 0.829.") == ""
+    os.utime(os.path.join(d, "a", "p.csv"), (later, later))
+    assert "expired" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def a_subfolder_is_logged_if_the_project_folder_cannot_be():
+    d = tempfile.mkdtemp()
+    open(os.path.join(d, ".notary"), "w").close()  # a file, so the folder cannot be made
+    os.mkdir(os.path.join(d, "sub"))
+    session(d)[0](os.path.join(d, "sub"), "python e.py", "accuracy 0.8290")
+    assert R.logged_outputs(os.path.join(d, "sub"))[0]["output"] == "accuracy 0.8290"
+
+
+@case
+def a_worktree_or_an_outside_folder_does_not_use_the_project_receipts():
+    d, other = project([CMD_OK], files={"tree/.git": "gitdir: /repo/.git/worktrees/tree\n", "tree/src/x": ""}), project([])
+    log, stop = session(d)
+    for cwd in (os.path.join(d, "tree"), os.path.join(d, "tree", "src"), other):
+        assert "0.829" in stop(cwd, "Accuracy is 0.829."), cwd
+        log(cwd, "python other.py", "loss 0.31")
+    assert "loss 0.31" not in str(R.logged_outputs(d))
+
+
+@case
+def check_says_where_it_found_no_receipts():
+    d = tempfile.mkdtemp()
+    p = subprocess.run([sys.executable, SCRIPT, "check"], cwd=d, capture_output=True, text=True, encoding="utf-8")
+    assert "no " in p.stdout and "turn.json" in p.stdout and "--dir" in p.stdout, p.stdout
 
 
 @case
