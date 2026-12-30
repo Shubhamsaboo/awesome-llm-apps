@@ -8,6 +8,7 @@ standard library and never enables the optional online PyPI check.
 
 # SPDX-License-Identifier: Apache-2.0
 
+import codecs
 import json
 import subprocess
 import sys
@@ -123,6 +124,123 @@ def check_requirements(root):
         "requirements directives are ignored",
         all(item.get("package") != "shared-requirements.txt" for item in report.get("findings", [])),
     )
+
+
+def check_byte_order_marks(root):
+    """pip reads UTF-8 and UTF-16 with a byte order mark, npm reads UTF-8 with one."""
+    requirements = "requests\r\nflask\r\n"
+    package_json = '{"dependencies": {"requests": "*", "flask": "*"}}\n'
+    for name, text, encoding, mark in (
+        ("requirements.txt", requirements, "utf-8", codecs.BOM_UTF8),
+        ("requirements.txt", requirements, "utf-16-le", codecs.BOM_UTF16_LE),
+        ("requirements.txt", requirements, "utf-16-be", codecs.BOM_UTF16_BE),
+        ("package.json", package_json, "utf-8", codecs.BOM_UTF8),
+    ):
+        manifest = root / encoding / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark + text.encode(encoding))
+        report = run_json(manifest)
+        check(
+            "%s with a %s byte order mark is read whole" % (name, encoding),
+            finding(report, "unpinned", "requests") and finding(report, "unpinned", "flask"),
+            str(report["findings"]),
+        )
+        lines = [1, 2] if name == "requirements.txt" else [1, 1]
+        check(
+            "%s with a %s byte order mark keeps its line numbers" % (name, encoding),
+            [item["line"] for item in report["findings"]] == lines,
+            str(report["findings"]),
+        )
+
+    for mark in (codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        manifest = root / "mark-only" / "requirements.txt"
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark)
+        check(
+            "requirements.txt holding only the mark %r is an empty manifest" % mark,
+            run_json(manifest).get("summary", {}).get("total") == 0,
+        )
+
+
+def run_refused(manifest):
+    """Run the doctor on a manifest it must refuse; return its stderr, or None if it did not refuse."""
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(manifest), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    refused = result.returncode == 2 and not result.stdout.strip() and "Traceback" not in result.stderr
+    return result.stderr if refused else None
+
+
+def check_unsupported_byte_order_marks(root):
+    """A mark the owning tool cannot read is refused by name, never read as another encoding.
+
+    The UTF-32 LE mark begins with the UTF-16 LE mark, so it must be recognised first.
+    """
+    texts = {
+        "requirements.txt": "requests\nflask\n",
+        "package.json": '{"dependencies": {"requests": "*", "flask": "*"}}\n',
+        "pyproject.toml": '[project]\ndependencies = [\n  "httpx",\n]\n',
+    }
+    cases = [(name, "UTF-32", "utf-32-le", codecs.BOM_UTF32_LE) for name in texts]
+    cases += [(name, "UTF-32", "utf-32-be", codecs.BOM_UTF32_BE) for name in texts]
+    for name in ("package.json", "pyproject.toml"):
+        cases.append((name, "UTF-16", "utf-16-le", codecs.BOM_UTF16_LE))
+        cases.append((name, "UTF-16", "utf-16-be", codecs.BOM_UTF16_BE))
+    cases.append(("pyproject.toml", "UTF-8", "utf-8", codecs.BOM_UTF8))
+    for name, family, encoding, mark in cases:
+        manifest = root / ("refused-" + encoding) / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(mark + texts[name].encode(encoding))
+        stderr = run_refused(manifest)
+        check(
+            "%s with a %s byte order mark is refused by name" % (name, encoding),
+            stderr is not None
+            and "a %s byte order mark is not supported in %s" % (family, name) in stderr,
+            str(stderr),
+        )
+
+
+def check_damaged_encodings(root):
+    """Bytes that do not decode stop the run with the file name instead of a partial report."""
+    utf16 = "requests\nflask\n".encode("utf-16-le")
+    cases = (
+        ("requirements.txt", "truncated UTF-16", codecs.BOM_UTF16_LE + utf16[:-1]),
+        ("requirements.txt", "an unpaired UTF-16 surrogate", codecs.BOM_UTF16_LE + b"\x00\xd8" + utf16),
+        ("requirements.txt", "invalid UTF-8 after the mark", codecs.BOM_UTF8 + b"requests\n\xff\xfe\n"),
+        ("requirements.txt", "invalid UTF-8", b"caf\xe9==1.0\n"),
+        ("package.json", "invalid UTF-8", b'{"dependencies": {"caf\xe9": "*"}}\n'),
+        ("pyproject.toml", "invalid UTF-8", b'[project]\ndependencies = ["caf\xe9"]\n'),
+    )
+    for index, (name, label, data) in enumerate(cases):
+        manifest = root / ("damaged-%d" % index) / name
+        manifest.parent.mkdir(exist_ok=True)
+        manifest.write_bytes(data)
+        stderr = run_refused(manifest)
+        check(
+            "%s with %s is refused" % (name, label),
+            stderr is not None and "could not read %s" % manifest in stderr,
+            str(stderr),
+        )
+
+
+def check_newline_styles(root):
+    """CRLF and CR-only files report the same lines as LF files."""
+    texts = {
+        "requirements.txt": ("# pinned elsewhere\nrequests\nflask\n", {"requests": 2, "flask": 3}),
+        "package.json": ('{\n  "dependencies": {\n    "requests": "*",\n    "flask": "*"\n  }\n}\n', {"requests": 3, "flask": 4}),
+        "pyproject.toml": ('[project]\ndependencies = [\n  "requests",\n  "flask",\n]\n', {"requests": 3, "flask": 4}),
+    }
+    for label, newline in (("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")):
+        for name, (text, lines) in texts.items():
+            manifest = root / ("newline-" + label) / name
+            manifest.parent.mkdir(exist_ok=True)
+            manifest.write_bytes(text.replace("\n", newline).encode("utf-8"))
+            report = run_json(manifest)
+            found = {item["package"]: item["line"] for item in report["findings"] if item["kind"] == "unpinned"}
+            check("%s with %s newlines keeps its line numbers" % (name, label), found == lines, str(found))
 
 
 def check_pyproject(root):
@@ -386,6 +504,10 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
         root = Path(temp_dir)
         check_requirements(root)
+        check_byte_order_marks(root)
+        check_unsupported_byte_order_marks(root)
+        check_damaged_encodings(root)
+        check_newline_styles(root)
         check_pyproject(root)
         check_poetry_tables(root)
         check_version_marker(root)
