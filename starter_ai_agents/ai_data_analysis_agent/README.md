@@ -66,3 +66,13 @@ Columns such as `candidate`, `candidate_name`, `date_count`, `update_id`, `updat
 ## Plot your data
 
 Open **Plot the uploaded data** after uploading a CSV or XLSX file. Choose a numeric column and plot it by row, date or group. Ask for Python in the answer to download the snippets in order for review. The download never runs generated code.
+
+## Identifier Preservation
+
+The preview and DuckDB keep an identifier column as text if it contains nonnumeric IDs or a value with a leading zero, such as `00123` or `-007`. Plain numeric IDs stay numeric so you can sort and compare them by value.
+
+The agent recognizes identifier words at the end of a column name, including `id`, `identifier`, `uuid`, `guid`, `zip`, `zipcode`, `postcode`, `sku` and `ssn`. It also recognizes phrases such as `zip code`, `postal code`, `post code`, `id number` and `account number`. Spaces, underscores, hyphens and capitalization can separate words, as in `student_id`, `customerID` and `Postal Code`.
+
+Columns that only start with one of these words, such as `id_count`, `zip_distance` and `id_issue_date`, are not identifiers.
+
+For Excel files, identifiers must be stored as text. Leading zeros applied only through Excel cell formatting are not recovered.
