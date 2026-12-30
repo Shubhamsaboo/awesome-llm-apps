@@ -22,6 +22,7 @@
     "vite": "^6.1.0",
     "@vitejs/plugin-react": "^4.3.4",
     "fflate": "^0.8.2",
+    "jsdom": "^28.1.0",
     "prettier": "^3.6.2"
   },
   "description": "Semantic find-in-page with Jev via Vercel AI Gateway",

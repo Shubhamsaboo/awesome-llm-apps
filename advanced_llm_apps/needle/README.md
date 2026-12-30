@@ -147,7 +147,7 @@ needle/
 
 ## Development
 
-Offline tests cover long pages and nested passages without an AI Gateway key. For example, a table cell with delivery terms stays searchable when its only nested paragraph says “UK only”.
+Offline tests use jsdom to check which passages the extension sends and where it highlights matches. They run without an AI Gateway key. A table cell with delivery terms stays searchable when its only nested paragraph says “UK only”. Groups of short navigation labels do not count as prose.
 
 ```sh
 npm test
