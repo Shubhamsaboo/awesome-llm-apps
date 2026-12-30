@@ -5,11 +5,11 @@
 
 <div align="center">
 
-AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude and open-source models.
+AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude, and open-source models.
 
 **100% free and open source.** Clone&nbsp;it,&nbsp;ship&nbsp;it,&nbsp;sell&nbsp;it.
 
-[🚀 Quick start](#-run-one-now) · [📂 All projects](#-browse-all-templates) · [📖 Tutorials](https://www.theunwindai.com)
+[🚀 Quick start](#-quick-start) · [📂 All templates](#-browse-all-templates) · [📖 Tutorials](https://www.theunwindai.com)
 
 </div>
 
@@ -46,9 +46,9 @@ AI agents, skills, and RAG apps built with Gemini, OpenAI GPT, Claude and open-s
   </tr>
 </table>
 
-## 🚀 Run one now
+## 🚀 Quick start
 
-Install Project Graveyard for your coding agent:
+Install the Project Graveyard skill in your coding agent:
 
 ```bash
 npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/project-graveyard
@@ -56,174 +56,168 @@ npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_
 
 Then ask it: *"why do I never finish my side projects?"*
 
-Or run the AI Travel Agent. Enter your OpenAI and SerpAPI keys in the app. API usage may cost money.
+Or run [ExcaliFlow Live](voice_ai_agents/excaliflow_live/) (Node.js 22+). Open `http://127.0.0.1:4188` to draw right away, or set `GEMINI_API_KEY` in `.env` for voice (API usage may cost money).
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
-cd awesome-llm-apps/starter_ai_agents/ai_travel_agent
-pip install -r requirements.txt
-streamlit run travel_agent.py
+cd awesome-llm-apps/voice_ai_agents/excaliflow_live
+npm install
+npm start
 ```
 
-> 📬 New templates drop weekly. [Get them in your inbox on Unwind AI](https://www.theunwindai.com).
+> 📬 New templates every week. [Get them in your inbox from Unwind AI](https://www.theunwindai.com).
 
 ## 📂 Browse all templates
 
 ### 🧩 Agent Skills
 
-*Give your coding agent new abilities. One command to install, plain English to use. Every skill ships real code and passes a security + eval CI gate. Works with Claude Code, Codex, Cursor, and other coding agents. [Browse all skills →](agent_skills/)*
+*Install a skill with one command, then ask for it in plain English. [Browse all skills →](agent_skills/)*
 
-*   [⚰️ Project Graveyard](agent_skills/project-graveyard/) - Finds every side project you abandoned, tells you why each one died, and helps you finish the one worth going back to
-*   [👁️ First Reader](agent_skills/first-reader/) - Simulates real readers going through your draft and reports where they lose interest, where they stop reading, and what they remember afterward, without rewriting a word
-*   [🔭 Scope Creep Detector](agent_skills/scope-creep-detector/) - Checks whether a diff grew beyond its stated intent and recommends what to keep, split, or justify
-*   [🏺 Commit Archaeologist](agent_skills/commit-archaeologist/) - Reconstructs why a file or code region exists from its introducing commit, later edits, co-changes, and intent clues
-*   [🩺 Dependency Doctor](agent_skills/dependency-doctor/) - Checks a dependency manifest for standard-library pins, obsolete backports, unpinned entries, duplicate constraints, and yanked releases
-*   [🧠 Advisor Orchestrator Worker](agent_skills/advisor-orchestrator-worker/) - Meta Loop with Claude Fable 5.1 as advisor, GPT-6 Astra as orchestrator, and Gemini 3.8 Flash as worker
-*   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Echoes a voice ramble back as a scannable brief, with the model's guesses quarantined and your reversals flagged
-*   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable receipt for every number it reports, so a stale or invented figure never reaches your summary
-*   [📨 Shift Brief](agent_skills/shift-brief/) - Hands a sub-task to a labmate as a bundle their agent can start from alone, checked for missing files and leaked secrets before you send it
-*   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Automatically optimize agent skills using Gemini and ADK
-*   [🔤 Arabic Text Doctor](agent_skills/arabic-text-doctor/) - Checks Arabic text for hidden encoding, punctuation, and digit problems (PDF presentation forms, Persian lookalike letters, tatweel, bidi controls) and applies only safe mechanical fixes
+*   [⚰️ Project Graveyard](agent_skills/project-graveyard/) - Finds abandoned side projects, why each died, and which to revive
+*   [👁️ First Reader](agent_skills/first-reader/) - Simulates readers going through your draft and marks where they stop
+*   [🔭 Scope Creep Detector](agent_skills/scope-creep-detector/) - Flags changes in a diff that go beyond its stated intent
+*   [🏺 Commit Archaeologist](agent_skills/commit-archaeologist/) - Reconstructs why a piece of code exists from its git history
+*   [🩺 Dependency Doctor](agent_skills/dependency-doctor/) - Checks a manifest for unpinned, obsolete, and conflicting packages
+*   [🧠 Advisor Orchestrator Worker](agent_skills/advisor-orchestrator-worker/) - Runs parallel workers with a stronger model as advisor
+*   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Turns a voice ramble into a brief you approve before the agent acts
+*   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable source for every number it reports
+*   [📨 Shift Brief](agent_skills/shift-brief/) - Packs a task and its files so a teammate's agent can start on its own
+*   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Tests and rewrites your skills with Gemini and Google ADK
 
 ### 🔌 Coding Agent Plugins
 
-*Full-featured plugins bundling MCP servers, Agent Skills, and CLIs for Antigravity, Claude Code, Codex, and Cursor.*
+*Plugins for Antigravity, Claude Code, Codex, and Cursor that bundle skills, CLIs, and MCP servers.*
 
-*   [🎬 Open Capture](plugins/open-capture/) - Let your coding agent record UI changes, edit them into crisp demo videos or Before/After comparisons with privacy redactions, and get them ready for your PR
+*   [🎬 Open Capture](plugins/open-capture/) - Records UI changes and edits them into demo videos for your pull request
 
-### 🛠️ Standalone Apps & Tools
+### 🧰 Standalone Apps & Tools
 
-*Standalone web apps, creative tools, browser extensions, and agent playbooks for everyday workflows.*
+*Web apps, browser extensions, and agent playbooks you can use as they are.*
 
-*   [🎨 ExcaliFlow Live](voice_ai_agents/excaliflow_live/) - Talk through a system and Gemini Live draws it. Edit by hand or connect AI agents via MCP.
-*   [🪡 Needle - A New Way to Find](advanced_llm_apps/needle/) - Search webpages by meaning and highlight the strongest source sentence, using a Chrome extension powered by TypeSafe Jev
-*   [🌀 Ripple - Change One Thing, Find What Else Needs to Change](advanced_llm_apps/ripple/) - Find related inconsistencies and suggested fixes as you edit a Google Doc, using TypeSafe Jev and Gemini
-*   [📺 Take Back Your TV](advanced_llm_apps/take-back-your-tv/) - Give a coding agent one file and it swaps your smart TV's ad-filled home screen for your own photos
+*   [🎨 ExcaliFlow Live](voice_ai_agents/excaliflow_live/) - Draws an editable diagram while you talk, using Gemini Live
+*   [🪡 Needle](advanced_llm_apps/needle/) - Searches webpages by meaning and highlights the best match, using TypeSafe Jev
+*   [🌀 Ripple](advanced_llm_apps/ripple/) - Finds what else to change when you edit a Google Doc, using TypeSafe Jev
+*   [📺 Take Back Your TV](advanced_llm_apps/take-back-your-tv/) - Replaces your smart TV's ad-filled home screen with your own photos
 
 ### 🌱 Starter AI Agents
 
-*Start with a CSV or a blog post, then explore advanced AI agents that analyze earnings calls or investigate public records.*
+*Begin with a CSV or a trip plan, then work up to earnings calls and public records.*
 
-*   [🎙️ AI Blog to Podcast Agent](starter_ai_agents/ai_blog_to_podcast_agent/) - Turn any blog URL into a narrated podcast episode
-*   [❤️‍🩹 AI Breakup Recovery Agent](starter_ai_agents/ai_breakup_recovery_agent/) - An agent team that talks you through the post-breakup spiral
-*   [📊 AI Data Analysis Agent](starter_ai_agents/ai_data_analysis_agent/) - Ask questions of any CSV or Excel file in plain English
-*   [🩻 AI Medical Imaging Agent](starter_ai_agents/ai_medical_imaging_agent/) - Diagnostic analysis of X-rays and scans with Gemini
-*   [😂 AI Meme Generator Agent (Browser)](starter_ai_agents/ai_meme_generator_agent_browseruse/) - Makes memes by driving a real browser, not an image API
-*   [🎵 AI Music Generator Agent](starter_ai_agents/ai_music_generator_agent/) - Prompt in, MP3 track out
-*   [🛫 AI Travel Agent (Local & Cloud)](starter_ai_agents/ai_travel_agent/) - Personalized day-by-day travel itineraries
-*   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - An agent with a wallet that pays per-call for the data it needs, without API keys
-*   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Multiple LLMs answer, one aggregates the best response
-*   [📊 xAI Finance Agent](starter_ai_agents/xai_finance_agent/) - Real-time stock analysis powered by Grok
-*   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Multi-agent topic research with the OpenAI Agents SDK
-*   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Set rules to allow, block or require human approval for agent actions
-*   [🏚️ 🍌 AI Home Renovation Agent with Nano Banana Pro](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent) - Photos of your space in, renovation plan and photorealistic renders out
-*   [🧠 DevPulse AI - Multi-Agent Signal Intelligence](advanced_ai_agents/multi_agent_apps/devpulse_ai/) - Aggregates and scores technical signals into a daily intelligence digest
-*   [📊 AI VC Due Diligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_vc_due_diligence_agent_team) - Multi-agent startup investment analysis with Gemini 3
-*   [🤝 AI Consultant Agent](advanced_ai_agents/single_agent_apps/ai_consultant_agent) - Market analysis and strategy recommendations with live web research
-*   [🏗️ AI System Architect Agent](advanced_ai_agents/single_agent_apps/ai_system_architect_r1/) - Architecture reviews using DeepSeek R1 reasoning plus Claude
-*   [💰 AI Financial Coach Agent](advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent/) - Personalized budget, debt, and savings analysis
-*   [🎬 AI Movie Production Agent](advanced_ai_agents/single_agent_apps/ai_movie_production_agent/) - Script drafts and casting ideas from a one-line movie concept
-*   [📈 AI Investment Agent](advanced_ai_agents/single_agent_apps/ai_investment_agent/) - Stock comparison reports built on Yahoo Finance data
-*   [📡 Earnings Call Analyst Agent](advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent/) - Turns YouTube earnings calls into a playback-synced analyst workspace
-*   [🏋️‍♂️ AI Health & Fitness Agent](advanced_ai_agents/single_agent_apps/ai_health_fitness_agent/) - Tailored diet and workout plans from your goals
-*   [🚀 AI Product Launch Intelligence Agent](advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent) - Go-to-market intelligence on competitor launches
-*   [🔍 AI Fraud Investigation Agent](advanced_ai_agents/single_agent_apps/ai_fraud_investigation_agent/) - Cross-references public records to flag facilities that don't add up
+*   [📊 AI Data Analysis Agent](starter_ai_agents/ai_data_analysis_agent/) - Answers plain-English questions about any CSV or Excel file
+*   [🛫 AI Travel Agent](starter_ai_agents/ai_travel_agent/) - Plans day-by-day trips with OpenAI or a local model
+*   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - Pays for data per call from its own wallet, with no subscriptions
+*   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Asks several LLMs the same question and combines their answers
+*   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Researches a topic with several agents and writes a cited report
+*   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Allows, blocks, or asks a human to approve each agent action
+*   [🏚️ AI Home Renovation Agent](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/) - Turns room photos into a plan and Nano Banana Pro renders
+*   [🧠 DevPulse AI](advanced_ai_agents/multi_agent_apps/devpulse_ai/) - Scores signals from GitHub, arXiv, and Hacker News into one digest
+*   [💼 AI VC Due Diligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_vc_due_diligence_agent_team/) - Researches a startup and writes an investment analysis
+*   [🤝 AI Consultant Agent](advanced_ai_agents/single_agent_apps/ai_consultant_agent/) - Researches a market on the web and recommends a strategy
+*   [🏗️ AI System Architect Agent](advanced_ai_agents/single_agent_apps/ai_system_architect_r1/) - Reviews software architecture with DeepSeek R1 and Claude
+*   [💰 AI Financial Coach Agent](advanced_ai_agents/multi_agent_apps/ai_financial_coach_agent/) - Analyzes your budget, debt, and savings, then builds a plan
+*   [🎬 AI Movie Production Agent](advanced_ai_agents/single_agent_apps/ai_movie_production_agent/) - Drafts a script outline and suggests a cast from your idea
+*   [📈 AI Investment Agent](advanced_ai_agents/single_agent_apps/ai_investment_agent/) - Compares stocks using Yahoo Finance data and company news
+*   [📡 Earnings Call Analyst Agent](advanced_ai_agents/single_agent_apps/earnings_call_analyst_agent/) - Analyzes a YouTube earnings call in sync with playback
+*   [🏋️‍♂️ AI Health & Fitness Agent](advanced_ai_agents/single_agent_apps/ai_health_fitness_agent/) - Builds diet and workout plans around your goals
+*   [🚀 AI Product Launch Intelligence Agent](advanced_ai_agents/multi_agent_apps/product_launch_intelligence_agent/) - Studies how competitors launch their products
+*   [🕵️ AI Fraud Investigation Agent](advanced_ai_agents/single_agent_apps/ai_fraud_investigation_agent/) - Flags childcare sites whose public records don't add up
 *   [🗞️ AI Journalist Agent](advanced_ai_agents/single_agent_apps/ai_journalist_agent/) - Researches, writes, and edits articles on any topic
-*   [🧠 AI Mental Wellbeing Agent](advanced_ai_agents/multi_agent_apps/ai_mental_wellbeing_agent/) - A coordinated agent team for mental health support plans
-*   [📑 AI Meeting Agent](advanced_ai_agents/single_agent_apps/ai_meeting_agent/) - Context, industry insights, and strategy briefs before you walk in
-*   [🧬 AI Self-Evolving Agent](advanced_ai_agents/multi_agent_apps/ai_self_evolving_agent/) - Agents that rewrite their own workflows with EvoAgentX
-*   [👨🏻‍💼 AI Sales Intelligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_sales_intelligence_agent_team) - Generates competitive sales battle cards in real time
+*   [💚 AI Mental Wellbeing Agent](advanced_ai_agents/multi_agent_apps/ai_mental_wellbeing_agent/) - Builds a mental health support plan with a team of agents
+*   [📑 AI Meeting Agent](advanced_ai_agents/single_agent_apps/ai_meeting_agent/) - Prepares background, industry insights, and a strategy for a meeting
+*   [🧬 AI Self-Evolving Agent](advanced_ai_agents/multi_agent_apps/ai_self_evolving_agent/) - Turns a goal into code with EvoAgentX, then checks and fixes it
+*   [👨🏻‍💼 AI Sales Intelligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_sales_intelligence_agent_team/) - Builds battle cards from live competitor research
 
-### 🛰️ Always-on Agents
+### ⏰ Always-on Agents
 
-*Background agents that run on schedules or events, monitor changing context, decide what needs attention, and proactively deliver updates, artifacts, or actions.*
+*Background agents that run on a schedule and report what needs your attention.*
 
-*   [📰 Always-on Hacker News Briefing Agent](always_on_agents/always_on_hn_briefing_agent/) - A scheduled scout that ships a ranked daily brief to Slack or email
-*   [📡 Release Radar Agent](always_on_agents/release_radar_agent/) - Watches dependency releases and briefs you on breaking, deprecated, security, and major-version changes
+*   [📰 Always-on Hacker News Briefing Agent](always_on_agents/always_on_hn_briefing_agent/) - Sends a ranked daily brief to Slack or email
+*   [📡 Release Radar Agent](always_on_agents/release_radar_agent/) - Alerts you to breaking, security, and major dependency releases
 
 ### 🤝 Multi-agent Teams
 
-*Multiple agents collaborating to accomplish complex, cross-domain tasks.*
+*Several agents split one job, each with its own role.*
 
-*   [🧲 AI Competitor Intelligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team/) - Structured competitor teardowns built from their own websites
-*   [🎨 AI Game Design Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_game_design_agent_team/) - Full game concepts from a swarm of design specialists
-*   [👨‍⚖️ AI Legal Agent Team (Cloud & Local)](advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team/) - Research, contract analysis, and strategy from a full legal bench
-*   [💼 AI Recruitment Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team/) - Resume screening to interview scheduling, end to end
-*   [🏠 AI Real Estate Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_real_estate_agent_team) - Property search, market analysis, and recommendations
-*   [💻 Multimodal Coding Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team/) - Snap a photo of a coding problem, get a sandboxed solution
-*   [🎨 🍌 Multimodal UI/UX Feedback Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_uiux_feedback_agent_team/) - Landing page feedback plus an auto-generated improved version
-*   [🌏 AI Travel Planner Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/) - A complete trip itinerary, crafted by a team
-*   [⚖️ LLM Panel Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/llm_panel_agent_team/) - Three vendors review the same diff blind, then argue it out anonymously
-*   [🔍 AI PR Review Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/) - A Google ADK team on Gemini that clones and tests your repo's new PRs every week, in OpenBot
+*   [🟢 Antigravity SDK Agent Fleet](advanced_ai_agents/multi_agent_apps/agent_substrate_fleet/) - Shows how 100 agents share 20 workers and keep their files
+*   [🧲 AI Competitor Intelligence Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_competitor_intelligence_agent_team/) - Turns competitor websites into detailed reports
+*   [🎨 AI Game Design Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_game_design_agent_team/) - Develops a game concept with a team of design specialists
+*   [👨‍⚖️ AI Legal Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_legal_agent_team/) - Reviews contracts and plans legal strategy, cloud or local
+*   [💼 AI Recruitment Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_recruitment_agent_team/) - Screens resumes, drafts replies, and schedules interviews
+*   [🏠 AI Real Estate Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_real_estate_agent_team/) - Finds properties, analyzes the market, and suggests options
+*   [💻 Multimodal Coding Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_coding_agent_team/) - Solves a coding problem from a photo and runs the code
+*   [🖌️ Multimodal UI/UX Feedback Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/multimodal_uiux_feedback_agent_team/) - Critiques a landing page and makes a new version
+*   [🌏 AI Travel Planner Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_travel_planner_agent_team/) - Plans flights, hotels, activities, and budget for a trip
+*   [⚖️ LLM Panel Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/llm_panel_agent_team/) - Has three models review a diff separately, then debate it
+*   [🔍 AI PR Review Agent Team](advanced_ai_agents/multi_agent_apps/agent_teams/ai_pr_review_agent_team/) - Clones and tests your repo's new PRs every week in OpenBot
 
-### 🗣️ Voice AI Agents
+### 🔊 Voice AI Agents
 
-*Build Voice AI Agents with real-time conversations, speech generation, and multimodal interactions.*
+*Agents that listen, speak, and in some cases see through your camera.*
 
-*   [🗣️ AI Audio Tour Agent](voice_ai_agents/ai_audio_tour_agent/) - Self-guided audio tours from your location, interests, and pace
-*   [📞 Customer Support Voice Agent](voice_ai_agents/customer_support_voice_agent/) - Voice answers grounded in your own docs
-*   [🛡️ Insurance Claim Live Agent Team](voice_ai_agents/insurance_claim_live_agent_team/) - Voice claim intake on Gemini 3.8 Live that writes a field notebook, looks at damage through the webcam, and sketches the incident
+*   [🎧 AI Audio Tour Agent](voice_ai_agents/ai_audio_tour_agent/) - Creates spoken walking tours from your location and interests
+*   [📞 Customer Support Voice Agent](voice_ai_agents/customer_support_voice_agent/) - Answers support questions aloud from your own docs
+*   [🛡️ Insurance Claim Live Agent Team](voice_ai_agents/insurance_claim_live_agent_team/) - Takes claims by voice and inspects damage on camera
 
-### 🖼️ Generative UI and Agentic Frontends
+### 🪟 Generative UI and Agentic Frontends
 
-*Build AI agents that generate interactive interfaces, from live dashboards and knowledge graphs to editable components and MCP apps.*
+*Agents that build the interface as they work: dashboards, graphs, components, and MCP apps.*
 
-*   [🛠️ AI MCP App Builder](generative_ui_agents/ai-mcp-app-builder/) - Describe an MCP app, get a live sandboxed instance back
-*   [🧠 AI Knowledge Explorer](generative_ui_agents/ai-knowledge-explorer/) - Turn documents or code into a knowledge graph and double-click any node to explore it further
-*   [🎮 AI Negotiation Battle Simulator](advanced_ai_agents/multi_agent_apps/ai_negotiation_battle_simulator/) - Watch two AI agents negotiate a deal in real time, offer by offer
-*   [🎛️ AI Shadcn Component Generator](generative_ui_agents/ai-shadcn-component-generator/) - Chat your way to production-ready shadcn components
-*   [📊 AI Dashboard Canvas Agent](generative_ui_agents/ai-dashboard-canvas-agent/) - Describe a dashboard in chat, charts assemble on a live canvas
-*   [✈️ MCP Apps Generative UI Showcase](generative_ui_agents/mcp-apps-generative-ui-showcase/) - Try simulated flight and hotel bookings or manage a kanban board inside chat
-*   [🔍 AI Deep Research Agent](generative_ui_agents/ai-deep-research-agent/) - Research where every tool call renders as a live workspace card
-*   [🪙 AI Financial Coach Agent](generative_ui_agents/ai-financial-coach-agent/) - Budget, savings, and debt plans rendered as interactive cards
-*   [🗂️ Generative UI Starter Project](generative_ui_agents/generative-ui-starter-project/) - A chat-driven kanban board you and the agent work together
+*   [🛠️ AI MCP App Builder](generative_ui_agents/ai-mcp-app-builder/) - Builds an MCP app from a description and runs it in a sandbox
+*   [🧠 AI Knowledge Explorer](generative_ui_agents/ai-knowledge-explorer/) - Turns documents or code into a knowledge graph you can explore
+*   [🎮 AI Negotiation Battle Simulator](advanced_ai_agents/multi_agent_apps/ai_negotiation_battle_simulator/) - Shows two agents haggling over a used car live
+*   [🎛️ AI Shadcn Component Generator](generative_ui_agents/ai-shadcn-component-generator/) - Builds shadcn/ui components from a plain-English prompt
+*   [📊 AI Dashboard Canvas Agent](generative_ui_agents/ai-dashboard-canvas-agent/) - Adds live charts and metrics to a dashboard as you chat
+*   [✈️ MCP Apps Generative UI Showcase](generative_ui_agents/mcp-apps-generative-ui-showcase/) - Books simulated trips and runs a kanban board in chat
+*   [🔍 AI Deep Research Agent](generative_ui_agents/ai-deep-research-agent/) - Shows each research step as a live card in a workspace
+*   [🪙 AI Financial Coach Agent](generative_ui_agents/ai-financial-coach-agent/) - Shows budget, savings, and debt plans as interactive cards
+*   [🗂️ Generative UI Starter Project](generative_ui_agents/generative-ui-starter-project/) - Gives you and the agent a kanban board to edit together
 
 ### 🎮 Autonomous Game-Playing Agents
 
-*Watch AI agents compete against each other in classic games using different LLMs, strategies, and real-time move validation.*
+*Two agents, one board, and rules that check every move.*
 
-*   [♜ AI Chess Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent/) - Agent White vs Agent Black with validated moves
-*   [🎲 AI Tic-Tac-Toe Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent/) - Two different LLMs battle it out, move by move
+*   [♟️ AI Chess Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_chess_agent/) - Pits two agents against each other, with every move validated
+*   [🎲 AI Tic-Tac-Toe Agent](advanced_ai_agents/autonomous_game_playing_agent_apps/ai_tic_tac_toe_agent/) - Pits two different LLMs against each other, move by move
 
-### ♾️ MCP AI Agents
+### 🔗 MCP AI Agents
 
-*Build AI agents that connect to tools, APIs, and data sources using the Model Context Protocol (MCP).*
+*Agents that reach tools, APIs, and data through the Model Context Protocol (MCP).*
 
-*   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - Find breaking changes before upgrading your dependencies.
-*   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Route tasks to specialized agents connected to different MCP servers.
-*   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connect OpenAI function calling to remote MCP servers.
-*   [♾️ Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Control a real browser with natural language.
+*   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - Finds breaking changes before you upgrade a package
+*   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Routes each request to a specialist with its own MCP tools
+*   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connects OpenAI function calling to remote MCP servers
+*   [🌐 Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Controls a real browser with plain-English commands
 
-### 📀 RAG (Retrieval Augmented Generation)
+### 📚 RAG (Retrieval Augmented Generation)
 
-*Build RAG pipelines with agentic retrieval, hybrid search, knowledge graphs, multimodal embeddings, and verifiable citations.*
+*Answer questions from your own documents, from a basic chain to agents that check their sources.*
 
-*   [🧬 Multimodal Agentic RAG](rag_tutorials/multimodal_agentic_rag/) - Search across text, PDFs, images, audio, and video.
-*   [🎬 Multimodal Video Moment Finder](advanced_llm_apps/multimodal_video_moment_finder/) - Describe a scene or upload a screenshot to jump to the matching moment in a video.
-*   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Follow relationships across documents with GraphRAG.
-*   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validate every citation or refuse to answer.
-*   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catch hallucinated numbers in financial reports.
-*   [🔄 Corrective RAG (CRAG)](rag_tutorials/corrective_rag/) - Grade retrieved documents and correct weak results.
-*   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Ask questions about charts, images, and PDF pages.
-*   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Automatically select the right database for each question.
-*   [🖥️ Local Hybrid Search RAG](rag_tutorials/local_hybrid_search_rag/) - Combine keyword search, vector search, and reranking locally.
-*   [🔥 Agentic RAG with Embedding Gemma](rag_tutorials/agentic_rag_embedding_gemma/) - Run embeddings and generation locally with Ollama.
-*   [🐋 Qwen 3 Local RAG Reasoning Agent](rag_tutorials/qwen_local_rag/) - Chat with documents using Qwen, Gemma, or DeepSeek.
-*   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrite queries and search the web when documents fall short.
-*   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - Build your first retrieval pipeline from scratch.
+*   [🧬 Multimodal Agentic RAG](rag_tutorials/multimodal_agentic_rag/) - Searches text, PDFs, images, audio, and video with citations
+*   [🎬 Multimodal Video Moment Finder](advanced_llm_apps/multimodal_video_moment_finder/) - Finds a video moment from a description or screenshot
+*   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Follows links across documents and cites sources
+*   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validates every citation or refuses to answer
+*   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catches wrong numbers in AI answers about financial filings
+*   [🔄 Corrective RAG (CRAG)](rag_tutorials/corrective_rag/) - Grades retrieved documents and corrects weak results
+*   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Answers questions about charts, images, and PDF pages
+*   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Sends each question to the right database
+*   [🖥️ Local Hybrid Search RAG](rag_tutorials/local_hybrid_search_rag/) - Combines keyword search, vector search, and reranking locally
+*   [🔥 Agentic RAG with Embedding Gemma](rag_tutorials/agentic_rag_embedding_gemma/) - Runs embeddings and generation locally with Ollama
+*   [🐋 Qwen 3 Local RAG Reasoning Agent](rag_tutorials/qwen_local_rag/) - Chats with documents using Qwen, Gemma, or DeepSeek
+*   [🤔 Gemini Agentic RAG](rag_tutorials/gemini_agentic_rag/) - Rewrites queries and searches the web when documents fall short
+*   [⛓️ Basic RAG Chain](rag_tutorials/rag_chain/) - Answers questions about research papers with a LangChain pipeline
 
-### 🧑‍🏫 AI Agent Framework Crash Courses
+### 🎓 AI Agent Framework Crash Courses
 
-*Learn to build AI agents from scratch with hands-on Python tutorials, from your first agent to multi-agent systems.*
+*Hands-on Python lessons that go from your first agent to multi-agent systems.*
 
-*   🔵 **[Google ADK Crash Course](ai_agent_framework_crash_course/google_adk_crash_course/)** · 9 modules covering tools, MCP, memory, callbacks, plugins, and multi-agent workflows.
-*   🟢 **[OpenAI Agents SDK Crash Course](ai_agent_framework_crash_course/openai_sdk_crash_course/)** · 11 modules covering function calling, guardrails, handoffs, tracing, and real-time voice agents.
+*   [🔵 Google ADK Crash Course](ai_agent_framework_crash_course/google_adk_crash_course/) - Covers tools, memory, callbacks, and agent teams in 9 modules
+*   [🟢 OpenAI Agents SDK Crash Course](ai_agent_framework_crash_course/openai_sdk_crash_course/) - Covers guardrails, handoffs, and voice in 11 modules
 
 ---
 
 <div align="center">
 
-⭐ **[Star the repo](https://github.com/Shubhamsaboo/awesome-llm-apps/stargazers)** to get notified when new templates drop.
+⭐ **[Star the repo](https://github.com/Shubhamsaboo/awesome-llm-apps/stargazers)** to help others find it.
 
 <sub>
 <!-- Keep these links. Translations will automatically update with the README. -->
@@ -237,6 +231,6 @@ streamlit run travel_agent.py
 <a href="https://www.readme-i18n.com/Shubhamsaboo/awesome-llm-apps?lang=zh">中文</a>
 </sub>
 
-<sub>Apache-2.0 · See <a href="LICENSE">LICENSE</a> · Fork it, ship it, sell it.</sub>
+<sub>Released under the <a href="LICENSE">Apache-2.0 license</a>.</sub>
 
 </div>

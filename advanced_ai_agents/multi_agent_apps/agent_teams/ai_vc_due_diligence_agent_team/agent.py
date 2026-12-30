@@ -10,10 +10,26 @@ This demonstrates ADK's SequentialAgent pattern with Gemini's capabilities:
 Pattern Reference: https://google.github.io/adk-docs/agents/multi-agents/#sequentialagent
 """
 
+import os
 from google.adk.agents import LlmAgent, SequentialAgent
 from google.adk.tools import google_search
 from google.adk.code_executors import BuiltInCodeExecutor
 from .tools import generate_html_report, generate_infographic, generate_financial_chart
+
+DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_PRO_MODEL = "gemini-3.1-pro-preview"
+
+
+def get_gemini_flash_model() -> str:
+    return (os.getenv("GEMINI_FLASH_MODEL") or "").strip() or DEFAULT_GEMINI_FLASH_MODEL
+
+
+def get_gemini_pro_model() -> str:
+    return (os.getenv("GEMINI_PRO_MODEL") or "").strip() or DEFAULT_GEMINI_PRO_MODEL
+
+
+GEMINI_FLASH_MODEL = get_gemini_flash_model()
+GEMINI_PRO_MODEL = get_gemini_pro_model()
 
 
 # ============================================================================
@@ -22,7 +38,7 @@ from .tools import generate_html_report, generate_infographic, generate_financia
 
 company_research_agent = LlmAgent(
     name="CompanyResearchAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Researches company information using web search",
     instruction="""
 You are a senior investment analyst conducting company research.
@@ -66,7 +82,7 @@ Be thorough but realistic about what's publicly available for early-stage compan
 
 market_analysis_agent = LlmAgent(
     name="MarketAnalysisAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Analyzes market size, competitors, and positioning",
     instruction="""
 You are a market research analyst.
@@ -100,7 +116,7 @@ Be specific with numbers where available. For early-stage, estimate based on com
 
 financial_modeling_agent = LlmAgent(
     name="FinancialModelingAgent",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Builds financial models and generates projection charts",
     instruction="""
 You are a financial analyst building investment models.
@@ -153,7 +169,7 @@ Do NOT write or show any Python code. Just use the tool.
 
 risk_assessment_agent = LlmAgent(
     name="RiskAssessmentAgent",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Conducts deep risk analysis using extended reasoning",
     instruction="""
 You are a senior risk analyst at a top-tier VC firm.
@@ -195,7 +211,7 @@ End with:
 
 investor_memo_agent = LlmAgent(
     name="InvestorMemoAgent",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Synthesizes all findings into a structured investor memo",
     instruction="""
 You are a senior investment partner writing the investment memo.
@@ -263,7 +279,7 @@ Create an INVESTOR MEMO:
 
 report_generator_agent = LlmAgent(
     name="ReportGeneratorAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Generates professional HTML investment report",
     instruction="""
 You create professional investment reports.
@@ -295,7 +311,7 @@ After generating, confirm the report was saved as an artifact.
 
 infographic_generator_agent = LlmAgent(
     name="InfographicGeneratorAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Creates visual investment summary infographic",
     instruction="""
 You create visual investment summaries.
@@ -347,7 +363,7 @@ due_diligence_pipeline = SequentialAgent(
 
 root_agent = LlmAgent(
     name="DueDiligenceAnalyst",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="AI-powered due diligence analyst for startup investments",
     instruction="""
 You are a senior investment analyst helping evaluate startup investment opportunities.

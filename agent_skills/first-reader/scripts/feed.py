@@ -65,38 +65,261 @@ MAX_WORDS = 200     # split anything longer: nobody swallows 200 words as one be
 MIN_LOG_CHARS = 25
 
 
-def chunk(text):
-    paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
-    out, buf, buf_words = [], [], 0
-    for p in paras:
-        w = len(p.split())
-        if w > MAX_WORDS:
-            if buf:
-                out.append("\n\n".join(buf)); buf, buf_words = [], 0
-            sentences = re.findall(r".+?(?:[.!?](?=\s|$)|$)", p, re.S)
-            piece, count = [], 0
-            for s in sentences:
-                sw = s.split()
-                # a sentence-less blob (transcript, list dump) still gets beats
-                while len(sw) > MAX_WORDS:
-                    out.append(" ".join(piece + sw[:TARGET_WORDS]))
-                    piece, count, sw = [], 0, sw[TARGET_WORDS:]
-                piece.append(" ".join(sw)); count += len(sw)
-                if count >= TARGET_WORDS:
-                    out.append(" ".join(piece)); piece, count = [], 0
-            if piece:
-                out.append(" ".join(piece))
-            continue
-        # keep a heading attached to the paragraph that follows it
-        if re.match(r"#{1,6}\s", p) and buf_words == 0:
-            buf.append(p); continue
-        buf.append(p); buf_words += w
-        if buf_words >= TARGET_WORDS:
-            out.append("\n\n".join(buf)); buf, buf_words = [], 0
-    if buf:
-        out.append("\n\n".join(buf))
+CJK = "\u3001-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef"
+TOKEN = re.compile(rf"[{CJK}]\s*|[^\s{CJK}]+\s*")
+PRESERVE_TOKEN = re.compile(rf"[ \t]+(?=\S)|[{CJK}][ \t]*\n?|[^\s{CJK}]+[ \t]*\n?|\s+")
+HEADING = re.compile(r"\s*#{1,6}\s.*")
+OPEN_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})(.*)$")
+TABLE_SEP = re.compile(r"^[ \t]*\|?[ \t]*:?-+:?[ \t]*\|[ \t|:-]*$")
+# a long block may be cut after a sentence, or before a list item, a quote or a table row
+UNIT = re.compile(
+    r"(?:[ \t]*\d+[.)]\s+)?.+?(?:(?:[.!?](?=\s|$)|[。！？]+[」』）”’]*)[ \t]*\n?"
+    r"|\n(?=[ \t]*(?:[-*+>]\s|\||\d+[.)]\s))"
+    r"|$)",
+    re.S,
+)
+
+
+def half_words(text):
+    """Word length in half-words so single CJK characters accumulate without rounding to 0."""
+    cjk = len(re.findall(f"[{CJK}]", text))
+    return (len(TOKEN.findall(text)) - cjk) * 2 + cjk
+
+
+def words(text):
+    """Length in words. Chinese and Japanese have no spaces: two characters read like a word (see skim.py)."""
+    return half_words(text) // 2
+
+
+def _indent_width(prefix):
+    return len(prefix.replace("\t", "    "))
+
+
+def is_fence_open(line):
+    """Return (indent, marker) if line opens a CommonMark fenced code block, else None."""
+    m = OPEN_FENCE.match(line.rstrip("\r\n"))
+    if not m:
+        return None
+    indent, marker, info = m.groups()
+    if marker[0] == "`" and "`" in info:
+        return None
+    return indent, marker
+
+
+def is_fence_close(line, marker, open_indent=""):
+    """Return True if line closes an open fence of the same marker within CommonMark indent limits."""
+    raw = line.rstrip("\r\n")
+    stripped = raw.lstrip(" \t")
+    lead = raw[:len(raw) - len(stripped)]
+    if _indent_width(lead) > _indent_width(open_indent) + 3:
+        return False
+    s = stripped.rstrip(" \t")
+    return len(s) >= len(marker) and set(s) == {marker[0]}
+
+
+def blocks(text):
+    """The paragraphs of the draft. A fenced code block is not cut at its blank lines."""
+    out, cur = [], []
+    fence_indent, fence_marker = "", None
+    for line in text.splitlines(True):
+        if fence_marker is None:
+            if not line.strip():
+                if cur:
+                    out.append("".join(cur).rstrip())
+                    cur = []
+                continue
+            opened = is_fence_open(line)
+            if opened:
+                fence_indent, fence_marker = opened
+            cur.append(line)
+        else:
+            cur.append(line)
+            if is_fence_close(line, fence_marker, fence_indent):
+                fence_indent, fence_marker = "", None
+    if cur:
+        out.append("".join(cur).rstrip())
     return out
 
+
+def beats(units, target=TARGET_WORDS, limit=MAX_WORDS):
+    """Join units into passages of target words without exceeding limit when avoidable."""
+    target_hw, limit_hw = target * 2, limit * 2
+    out, cur_hw = [""], 0
+    for u in units:
+        u_hw = half_words(u)
+        if out[-1] and (cur_hw >= target_hw or cur_hw + u_hw > limit_hw):
+            out.append("")
+            cur_hw = 0
+        out[-1] += u
+        cur_hw += u_hw
+    return out
+
+
+def split_block_segments(block):
+    """Split a block into ('text', str) and ('fence', open_line, code_lines, close_line) segments."""
+    segments, text_buf = [], []
+    fence_open = fence_marker = None
+    fence_indent = ""
+    code_lines = []
+    for line in block.splitlines(True):
+        if fence_marker is None:
+            opened = is_fence_open(line)
+            if opened:
+                if text_buf:
+                    segments.append(("text", "".join(text_buf)))
+                    text_buf = []
+                fence_indent, fence_marker = opened
+                fence_open = line.rstrip("\r\n")
+                code_lines = []
+            else:
+                text_buf.append(line)
+        else:
+            if is_fence_close(line, fence_marker, fence_indent):
+                segments.append(("fence", fence_open, code_lines, line.rstrip("\r\n")))
+                fence_marker = fence_open = None
+                fence_indent = ""
+                code_lines = []
+            else:
+                code_lines.append(line)
+    if fence_marker is not None:
+        segments.append(("fence", fence_open, code_lines, fence_indent + fence_marker))
+    elif text_buf:
+        segments.append(("text", "".join(text_buf)))
+    return segments
+
+
+def is_table_lines(lines):
+    """Mark lines that belong to a Markdown table so rows stay intact where possible."""
+    n = len(lines)
+    mask = [line.lstrip(" \t").startswith("|") for line in lines]
+    for i in range(1, n):
+        if TABLE_SEP.match(lines[i].rstrip("\r\n")) and "|" in lines[i - 1]:
+            mask[i - 1] = True
+            mask[i] = True
+            j = i + 1
+            while j < n and "|" in lines[j]:
+                mask[j] = True
+                j += 1
+    return mask
+
+
+def text_units(text):
+    """Yield splittable units from non-fenced text, preserving table rows and nested list indent."""
+    lines = text.splitlines(True)
+    if not lines:
+        return
+    max_hw = MAX_WORDS * 2
+    table_mask = is_table_lines(lines)
+    i = 0
+    while i < len(lines):
+        if table_mask[i]:
+            line = lines[i]
+            yield from [line] if half_words(line) <= max_hw else PRESERVE_TOKEN.findall(line)
+            i += 1
+        else:
+            j = i
+            while j < len(lines) and not table_mask[j]:
+                j += 1
+            seg = "".join(lines[i:j])
+            for s in UNIT.findall(seg):
+                # a sentence-less blob (transcript, list dump) still gets beats
+                for line in [s] if half_words(s) <= max_hw else s.splitlines(True):
+                    yield from [line] if half_words(line) <= max_hw else PRESERVE_TOKEN.findall(line)
+            i = j
+
+
+def units(block):
+    """What a long block is cut into. Code is cut between lines (or tokens if a line is oversized), and every part keeps its fence."""
+    for kind, *payload in split_block_segments(block):
+        if kind == "text":
+            yield from text_units(payload[0])
+        else:
+            opening, code_lines, closing = payload
+            fence_words = (half_words(opening) + half_words(closing) + 1) // 2
+            code_max = max(20, MAX_WORDS - fence_words)
+            code_target = max(10, min(TARGET_WORDS, code_max) - fence_words)
+            code_units = []
+            for line in code_lines:
+                if half_words(line) <= code_max * 2:
+                    code_units.append(line)
+                else:
+                    for piece in beats(PRESERVE_TOKEN.findall(line), target=code_target, limit=code_max):
+                        code_units.append(piece if piece.endswith("\n") else piece + "\n")
+            for body in beats(code_units, target=code_target, limit=code_max):
+                if body and not body.endswith("\n"):
+                    body += "\n"
+                yield f"{opening}\n{body}{closing}\n"
+
+
+def chunk(text):
+    out, buf, buf_hw = [], [], 0
+    target_hw, max_hw = TARGET_WORDS * 2, MAX_WORDS * 2
+
+    def flush_buf():
+        nonlocal buf, buf_hw
+        if buf:
+            out.append("\n\n".join(buf))
+            buf, buf_hw = [], 0
+
+    def pop_trailing_headings():
+        nonlocal buf_hw
+        headings = []
+        while buf and HEADING.fullmatch(buf[-1]):
+            h = buf.pop()
+            buf_hw -= half_words(h)
+            headings.insert(0, h)
+        return headings
+
+    for p in blocks(text):
+        w = half_words(p)
+        # keep a heading attached to the paragraph that follows it, within passage limits
+        if HEADING.fullmatch(p) and w <= max_hw:
+            if buf:
+                if all(HEADING.fullmatch(x) for x in buf):
+                    if buf_hw >= target_hw or buf_hw + w > max_hw:
+                        flush_buf()
+                elif buf_hw + w >= target_hw:
+                    headings = pop_trailing_headings()
+                    flush_buf()
+                    buf = headings
+                    buf_hw = sum(half_words(h) for h in buf)
+                    if buf and (buf_hw >= target_hw or buf_hw + w > max_hw):
+                        flush_buf()
+            buf.append(p)
+            buf_hw += w
+            continue
+        if w > max_hw:
+            headings = pop_trailing_headings()
+            flush_buf()
+            pieces = [b.strip("\n").rstrip() for b in beats(units(p)) if b.strip()] or [p]
+            first, *rest = pieces
+            while len(headings) > 1 and sum(half_words(h) for h in headings) + half_words(first) > max_hw:
+                run, rw = [], 0
+                while len(headings) > 1 and (not run or rw + half_words(headings[0]) <= target_hw):
+                    h = headings.pop(0)
+                    run.append(h)
+                    rw += half_words(h)
+                out.append("\n\n".join(run))
+            if headings and sum(half_words(h) for h in headings) + half_words(first) > max_hw:
+                out.append("\n\n".join(headings))
+                headings = []
+            out.append("\n\n".join(headings + [first]))
+            out.extend(rest)
+            continue
+        if buf and buf_hw + w > max_hw:
+            headings = pop_trailing_headings()
+            flush_buf()
+            if headings and sum(half_words(h) for h in headings) + w > max_hw:
+                out.append("\n\n".join(headings))
+                headings = []
+            buf = headings
+            buf_hw = sum(half_words(h) for h in buf)
+        buf.append(p)
+        buf_hw += w
+        if buf_hw >= target_hw:
+            flush_buf()
+    flush_buf()
+    return out
 
 
 BRIEFING = ("You are this persona encountering this text cold. React honestly; "
@@ -105,7 +328,7 @@ BRIEFING = ("You are this persona encountering this text cold. React honestly; "
 
 
 def chunk_header(i, chunks):
-    remaining = sum(len(c.split()) for c in chunks[i + 1:])
+    remaining = sum(words(c) for c in chunks[i + 1:])
     return f"--- CHUNK {i + 1}/{len(chunks)} ({remaining} words remain after this) ---"
 
 
@@ -117,7 +340,7 @@ def chunk_footer():
 def dwell_floor(text, factor):
     # a person needs roughly words/4 seconds at 238 wpm; the floor is a
     # fraction of that so honest readers never notice it and racers do
-    return max(2.0, len(text.split()) * factor) if factor > 0 else 0.0
+    return max(2.0, words(text) * factor) if factor > 0 else 0.0
 
 
 # ---------------------------------------------------------------- served mode
@@ -126,7 +349,7 @@ class Feed:
     def __init__(self, draft, run_dir, names, persona_titles, dwell):
         text = Path(draft).read_text(encoding="utf-8")
         self.chunks = chunk(text)
-        self.words = len(text.split())
+        self.words = words(text)
         self.run_dir = Path(run_dir)
         self.dwell = dwell
         self.admin = secrets.token_urlsafe(18)
@@ -400,7 +623,7 @@ def cmd_start(args):
     save(d, state)
     (d / "log.jsonl").write_text("")
     print(f"SESSION {d} | persona: {state['persona']} | {len(chunks)} chunks, "
-          f"{len(text.split())} words total")
+          f"{words(text)} words total")
     print(BRIEFING)
     show(state, 0)
 

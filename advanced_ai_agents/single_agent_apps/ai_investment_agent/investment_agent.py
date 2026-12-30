@@ -1,25 +1,31 @@
-# import necessary python libraries
-from agno.agent import Agent
-from agno.models.openai import OpenAIChat
-from agno.tools.yfinance import YFinanceTools
-from agno.os import AgentOS
+import os
 
-# create the AI investment agent
+from agno.agent import Agent
+from agno.models.openai import OpenAIResponses
+from agno.os import AgentOS
+from agno.tools.yfinance import YFinanceTools
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model() -> str:
+    return (os.getenv("OPENAI_MODEL") or "").strip() or DEFAULT_OPENAI_MODEL
+
+
 agent = Agent(
     name="AI Investment Agent",
-    model=OpenAIChat(id="gpt-5.2-2025-12-11"),
-    tools=[YFinanceTools()],
+    model=OpenAIResponses(id=get_openai_model()),
+    tools=[YFinanceTools(all=True)],
     description="You are an investment analyst that researches stock prices, analyst recommendations, and stock fundamentals.",
     instructions=[
         "Format your response using markdown and use tables to display data where possible.",
         "When comparing stocks, provide detailed analysis including price trends, fundamentals, and analyst recommendations.",
-        "Always provide actionable insights for investors."
+        "Always provide actionable insights for investors.",
     ],
     debug_mode=True,
     markdown=True,
 )
 
-# UI for investment agent using AgentOS
 agent_os = AgentOS(agents=[agent])
 app = agent_os.get_app()
 

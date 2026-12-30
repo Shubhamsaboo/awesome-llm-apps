@@ -119,7 +119,8 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
 
     The breakdown counts whole calendar months from the earlier date, clipping
     an anniversary to the last day of a shorter month, then remaining days.
-    Reversed inputs negate every component. Elapsed-time totals remain signed.
+    Elapsed totals count complete days, hours, minutes, and seconds.
+    Reversing the inputs negates both the breakdown and the totals.
     
     Args:
         date1: First date string
@@ -134,19 +135,12 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
         parsed_date1 = datetime.strptime(date1, date_format)
         parsed_date2 = datetime.strptime(date2, date_format)
         
-        # Calculate difference
-        diff = parsed_date2 - parsed_date1
-        
-        # Calculate various difference formats
-        total_seconds = int(diff.total_seconds())
-        days = diff.days
-        hours = total_seconds // 3600
-        minutes = total_seconds // 60
-        
-        # Count calendar anniversaries instead of assuming 365-day years and
-        # 30-day months. Compare aware inputs in the earlier date's timezone.
         sign = -1 if parsed_date2 < parsed_date1 else 1
         start, end = (parsed_date2, parsed_date1) if sign < 0 else (parsed_date1, parsed_date2)
+        elapsed = end - start
+
+        # Count calendar anniversaries instead of assuming 365-day years and
+        # 30-day months. Compare aware inputs in the earlier date's timezone.
         if start.tzinfo is not None:
             end = end.astimezone(start.tzinfo)
         elapsed_months = (end.year - start.year) * 12 + end.month - start.month
@@ -166,10 +160,10 @@ def calculate_date_difference(date1: str, date2: str, date_format: str) -> Dict[
         
         return {
             "difference": {
-                "total_days": days,
-                "total_hours": hours,
-                "total_minutes": minutes,
-                "total_seconds": total_seconds,
+                "total_days": sign * elapsed.days,
+                "total_hours": sign * (elapsed // timedelta(hours=1)),
+                "total_minutes": sign * (elapsed // timedelta(minutes=1)),
+                "total_seconds": sign * (elapsed // timedelta(seconds=1)),
                 "breakdown": {
                     "years": sign * years,
                     "months": sign * months,

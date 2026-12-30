@@ -1,4 +1,4 @@
 autogen-agentchat
 autogen-ext
-pyautogen
+pyautogen==0.6.1
 streamlit

@@ -56,7 +56,8 @@ def tokens(text):
 
 
 def description_of(skill_dir):
-    text = open(os.path.join(skill_dir, "SKILL.md")).read()
+    with open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8") as fh:
+        text = fh.read()
     m = re.search(r"^description:\s*(.+?)^(?=[a-zA-Z-]+:|---)", text, re.S | re.M)
     return m.group(1) if m else ""
 
@@ -94,18 +95,24 @@ def main():
         if not os.path.exists(case_file):
             print("WARN  %s has no trigger-cases.json — add one" % name)
             continue
-        cases = json.load(open(case_file))["cases"]
+        with open(case_file, encoding="utf-8") as fh:
+            cases = json.load(fh)["cases"]
         pos, neg = [], []
         for c in cases:
             if c.get("lexical") is False:
                 continue
-            s = score(tokens(c["prompt"]), skills[name])
+            prompt = tokens(c["prompt"])
+            s = score(prompt, skills[name])
             (pos if c["should_trigger"] else neg).append((s, c["id"]))
             # routing: with 2+ skills, a positive must rank its own skill first
             if c["should_trigger"] and len(skills) > 1:
-                best = max(skills, key=lambda k: score(tokens(c["prompt"]), skills[k]))
-                if best != name:
+                others = {k: score(prompt, desc) for k, desc in skills.items() if k != name}
+                best = max(others, key=others.get)
+                if others[best] > s:
                     print("FAIL  %s: %r routes to %s instead" % (name, c["id"], best))
+                    failures += 1
+                elif others[best] == s:
+                    print("FAIL  %s: %r ties with %s for first place" % (name, c["id"], best))
                     failures += 1
         if pos and neg:
             worst_pos, wp_id = min(pos)

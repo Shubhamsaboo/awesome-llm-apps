@@ -7,13 +7,13 @@ This package contains the intelligence pipeline components:
   Signal collection is deterministic and intentionally not agent-driven.
 
 - RelevanceAgent: LLM agent — scores signals 0-100 for developer relevance.
-  Uses fast model (gpt-4.1-mini) for high-throughput classification.
+  Uses fast model (gpt-6-luna) for high-throughput classification.
 
 - RiskAgent: LLM agent — assesses security risks and breaking changes.
-  Uses structured-reasoning model (gpt-4.1-mini) for careful analysis.
+  Uses structured-reasoning model (gpt-6-luna) for careful analysis.
 
 - SynthesisAgent: LLM agent — produces final intelligence digest.
-  Uses strongest model (gpt-4.1) for cross-referencing and summarization.
+  Uses strongest model (gpt-6.2-sol) for cross-referencing and summarization.
 
 Design Principle:
     Agents are used ONLY where reasoning is required.

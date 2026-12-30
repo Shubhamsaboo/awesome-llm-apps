@@ -68,9 +68,9 @@ Follow the steps below to set up and run the application:
 ## CSV File Format
 
 The application accepts CSV files with the following required columns:
-- `Date`: Transaction date in YYYY-MM-DD format
+- `Date`: Use YYYY-MM-DD or YYYYMMDD consistently throughout the file.
 - `Category`: Expense category
-- `Amount`: Transaction amount (supports currency symbols and comma formatting)
+- `Amount`: Use a period for decimals. Quote amounts with thousands separators, such as `"$1,200.50"`. Refunds can be negative.
 
 Example:
 ```csv

@@ -5,7 +5,7 @@ from textwrap import dedent
 
 from mcp_agent.app import MCPApp
 from mcp_agent.agents.agent import Agent
-from mcp_agent.workflows.llm.augmented_llm_openai import OpenAIAugmentedLLM
+from openai_llm import BrowserOpenAIAugmentedLLM
 from mcp_agent.workflows.llm.augmented_llm import RequestParams
 
 # Page config
@@ -73,7 +73,7 @@ async def setup_agent():
             
             # Initialize agent and attach LLM
             await st.session_state.browser_agent.initialize()
-            st.session_state.llm = await st.session_state.browser_agent.attach_llm(OpenAIAugmentedLLM)
+            st.session_state.llm = await st.session_state.browser_agent.attach_llm(BrowserOpenAIAugmentedLLM)
             
             # List tools once
             logger = st.session_state.mcp_agent_app.logger
@@ -154,7 +154,7 @@ else:
     pass
 
 # Display help text for first-time users
-if 'result' not in locals():
+if st.session_state.last_result is None:
     st.markdown(
         """<div style='padding: 20px; background-color: #f0f2f6; border-radius: 10px;'>
         <h4>How to use this app:</h4>

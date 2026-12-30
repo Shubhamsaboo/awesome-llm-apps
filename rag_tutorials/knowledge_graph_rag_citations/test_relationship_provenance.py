@@ -20,7 +20,7 @@ class RelationshipProvenanceTests(unittest.TestCase):
         self.session = self.manager.driver.session.return_value.__enter__.return_value
         self.session.reset_mock()
 
-    def extract(self, source_doc):
+    def extract(self, source_doc, text="Alex works for Example Co."):
         payload = {
             "entities": [
                 {"name": "Alex", "type": "PERSON", "description": "An engineer"},
@@ -29,7 +29,33 @@ class RelationshipProvenanceTests(unittest.TestCase):
             "relationships": [{"source": "Alex", "target": "Example Co", "type": "WORKS_FOR", "description": "Employment"}],
         }
         with patch.object(app.ollama_client, "chat", return_value={"message": {"content": json.dumps(payload)}}):
-            return app.extract_entities_with_llm("Alex works for Example Co.", source_doc)
+            return app.extract_entities_with_llm(text, source_doc)
+
+    def test_each_entity_cites_its_own_passage(self):
+        text = "Alex joined the team. " + "Project background. " * 20 + "Our employer is EXAMPLE CO."
+        entities, _ = self.extract("report.txt", text)
+        self.assertEqual(entities[0].source_chunk, text[:200] + "...")
+        self.assertEqual(entities[1].source_chunk, "..." + text[-200:])
+
+    def test_a_partial_name_does_not_hide_a_later_mention(self):
+        text = "Alexandra wrote the report. " + "Details. " * 30 + "Alex works for Example Co." + " Notes." * 50
+        entities, _ = self.extract("report.txt", text)
+        excerpt = entities[0].source_chunk
+        self.assertIn("Alex works for Example Co.", excerpt)
+        self.assertNotIn("Alexandra", excerpt)
+        self.assertTrue(excerpt.startswith("...") and excerpt.endswith("..."))
+        self.assertEqual(len(excerpt[3:-3]), 200)
+        self.assertIn(excerpt[3:-3], text)
+
+    def test_unmatched_name_keeps_the_document_preview(self):
+        text = "The company published its annual report. " * 10
+        entities, _ = self.extract("report.txt", text)
+        self.assertEqual(entities[1].source_chunk, text[:200] + "...")
+
+    def test_short_source_is_not_marked_as_truncated(self):
+        text = "Alex works for Example Co."
+        entities, _ = self.extract("report.txt", text)
+        self.assertEqual([entity.source_chunk for entity in entities], [text, text])
 
     def test_same_named_entities_in_different_documents_use_distinct_endpoints(self):
         endpoints = []

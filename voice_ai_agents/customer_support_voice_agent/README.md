@@ -3,7 +3,7 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-a-customer-support-voice-agent) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-An OpenAI SDK powered customer support agent application that delivers voice-powered responses to questions about your knowledge base using OpenAI's GPT-4o and TTS capabilities. The system crawls through documentation websites with Firecrawl, processes the content into a searchable knowledge base with Qdrant, and provides both text and voice responses to user queries.
+An OpenAI SDK powered customer support agent application that delivers voice-powered responses to questions about your knowledge base using OpenAI's `gpt-6-luna` and Realtime API (`gpt-realtime-2.1-mini`) speech capabilities. The system crawls through documentation websites with Firecrawl, processes the content into a searchable knowledge base with Qdrant, and provides both text and voice responses to user queries.
 
 ## Features
 
@@ -15,8 +15,8 @@ An OpenAI SDK powered customer support agent application that delivers voice-pow
 - **AI Agent Team**
   - **Documentation Processor**: Analyzes documentation content and generates clear, concise responses to user queries
   - **TTS Agent**: Converts text responses into natural-sounding speech with appropriate pacing and emphasis
-  - **Voice Customization**: Supports multiple OpenAI TTS voices:
-    - alloy, ash, ballad, coral, echo, fable, onyx, nova, sage, shimmer, verse
+  - **Voice Customization**: Supports OpenAI Realtime voices:
+    - alloy, ash, ballad, cedar, coral, echo, marin, sage, shimmer, verse
 
 - **Interactive Interface**
   - Clean Streamlit UI with sidebar configuration
@@ -40,6 +40,7 @@ An OpenAI SDK powered customer support agent application that delivers voice-pow
    - Get OpenAI API key from [OpenAI Platform](https://platform.openai.com)
    - Get Qdrant API key and URL from [Qdrant Cloud](https://cloud.qdrant.io)
    - Get Firecrawl API key for documentation crawling
+   - Optional: copy `.env.example` to `.env` to override `OPENAI_MODEL` (default `gpt-6-luna`) or `OPENAI_TTS_MODEL` (default `gpt-realtime-2.1-mini`).
 
 3. **Run the Application**
    ```bash
@@ -66,6 +67,14 @@ An OpenAI SDK powered customer support agent application that delivers voice-pow
   - Efficient document retrieval using Qdrant
 
 - **Voice Generation**
-  - High-quality text-to-speech using OpenAI's TTS models
+  - High-quality text-to-speech via OpenAI's Realtime API (`gpt-realtime-2.1-mini`, configurable with `OPENAI_TTS_MODEL`)
   - Multiple voice options for customization
   - Natural speech patterns with proper pacing and emphasis
+
+### Document storage
+
+Each new index uses a separate Qdrant collection. Reruns can reuse the active document within the same session. Changing sources or starting a new session can leave old collections on the server. Review retention and remove unused collections before storing sensitive documents.
+
+## Offline Tests
+
+Run `python -m unittest discover -s . -p "test_*.py" -v` from this directory.

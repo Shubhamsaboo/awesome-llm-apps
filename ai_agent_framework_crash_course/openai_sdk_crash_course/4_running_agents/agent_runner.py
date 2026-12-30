@@ -4,6 +4,8 @@ import time
 import json
 from datetime import datetime
 from agents import Agent, Runner, RunConfig, SQLiteSession, ModelSettings
+from openai.types.responses import ResponseTextDeltaEvent
+from openai.types.shared import Reasoning
 from agents.exceptions import (
     AgentsException,
     MaxTurnsExceeded,
@@ -22,6 +24,27 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
+def supports_sampling_settings(model: str) -> bool:
+    """Return True when `temperature` and `top_p` can be sent to the model.
+
+    GPT-6 and GPT-5.6 models reason by default and reject sampling settings while
+    reasoning is enabled. GPT-6 Luna can turn reasoning off (effort "none");
+    the Sol models cannot, so they never accept sampling settings.
+    """
+    return model.strip().lower().startswith("gpt-6-luna")
+
+
+def build_model_settings(model: str, temperature: float, top_p: float) -> ModelSettings:
+    """Build model settings that the selected model accepts."""
+    if supports_sampling_settings(model):
+        return ModelSettings(
+            reasoning=Reasoning(effort="none"),
+            temperature=temperature,
+            top_p=top_p,
+        )
+    return ModelSettings()
+
 
 # Initialize agents
 @st.cache_resource
@@ -109,7 +132,7 @@ def main():
         # Model configuration
         model_choice = st.selectbox(
             "Model",
-            ["gpt-4o", "gpt-4o-mini", "gpt-6-luna"],
+            ["gpt-6-luna", "gpt-6.2-sol", "gpt-5.6-sol"],
             index=0
         )
         
@@ -214,9 +237,10 @@ def render_execution_methods(agent, model_choice, temperature, max_turns):
                     
                     async def stream_response():
                         nonlocal full_response
-                        async for event in Runner.run_streamed(agent, streaming_input):
-                            if hasattr(event, 'content') and event.content:
-                                full_response += event.content
+                        result = Runner.run_streamed(agent, streaming_input)
+                        async for event in result.stream_events():
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                                full_response += event.data.delta
                                 response_container.write(f"**Response:**\n{full_response}")
                         
                         execution_time = time.time() - start_time
@@ -344,8 +368,13 @@ def render_run_configuration(agent, model_choice, temperature, max_turns):
         
         with st.form("basic_config_form"):
             st.write("**Model Settings:**")
-            config_temperature = st.slider("Temperature", 0.0, 2.0, 0.1, 0.1, key="config_temp")
-            config_top_p = st.slider("Top P", 0.0, 1.0, 0.9, 0.1, key="config_top_p")
+            sampling_supported = supports_sampling_settings(model_choice)
+            config_temperature = st.slider("Temperature", 0.0, 2.0, 0.1, 0.1, key="config_temp", disabled=not sampling_supported)
+            config_top_p = st.slider("Top P", 0.0, 1.0, 0.9, 0.1, key="config_top_p", disabled=not sampling_supported)
+            if sampling_supported:
+                st.caption("Reasoning is turned off (effort `none`) so these sampling settings are accepted.")
+            else:
+                st.caption(f"`{model_choice}` always reasons and rejects temperature/top_p, so they are not sent.")
             config_max_turns = st.number_input("Max Turns", 1, 20, 5, key="config_turns")
             
             config_input = st.text_area("Your message:", value="Explain the weather in exactly 3 sentences.")
@@ -356,9 +385,8 @@ def render_run_configuration(agent, model_choice, temperature, max_turns):
                     try:
                         run_config = RunConfig(
                             model=model_choice,
-                            model_settings=ModelSettings(
-                                temperature=config_temperature,
-                                top_p=config_top_p
+                            model_settings=build_model_settings(
+                                model_choice, config_temperature, config_top_p
                             ),
                             workflow_name="basic_config_demo"
                         )
@@ -375,8 +403,9 @@ def render_run_configuration(agent, model_choice, temperature, max_turns):
                         st.write("**Configuration Used:**")
                         st.json({
                             "model": model_choice,
-                            "temperature": config_temperature,
-                            "top_p": config_top_p,
+                            "reasoning_effort": "none" if sampling_supported else "model default",
+                            "temperature": config_temperature if sampling_supported else "not sent",
+                            "top_p": config_top_p if sampling_supported else "not sent",
                             "max_turns": config_max_turns
                         })
                         
@@ -466,11 +495,12 @@ def render_streaming_events(agent, model_choice, temperature, max_turns):
                     async def process_streaming():
                         nonlocal full_response, events_count
                         
-                        async for event in Runner.run_streamed(agent, streaming_input):
+                        result = Runner.run_streamed(agent, streaming_input)
+                        async for event in result.stream_events():
                             events_count += 1
                             
-                            if hasattr(event, 'content') and event.content:
-                                full_response += event.content
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
+                                full_response += event.data.delta
                                 
                                 # Update display
                                 response_container.write(f"**Response:**\n{full_response}")
@@ -522,15 +552,16 @@ def render_streaming_events(agent, model_choice, temperature, max_turns):
                     start_time = time.time()
                     
                     async def process_analytics_streaming():
-                        async for event in Runner.run_streamed(agent, analytics_input):
+                        result = Runner.run_streamed(agent, analytics_input)
+                        async for event in result.stream_events():
                             current_time = time.time()
                             
-                            if hasattr(event, 'content') and event.content:
+                            if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
                                 # Collect analytics
-                                analytics["chunks"].append(event.content)
-                                analytics["chunk_sizes"].append(len(event.content))
+                                analytics["chunks"].append(event.data.delta)
+                                analytics["chunk_sizes"].append(len(event.data.delta))
                                 analytics["timestamps"].append(current_time - start_time)
-                                analytics["content"] += event.content
+                                analytics["content"] += event.data.delta
                                 
                                 # Update display
                                 response_container.write(f"**Response:**\n{analytics['content']}")

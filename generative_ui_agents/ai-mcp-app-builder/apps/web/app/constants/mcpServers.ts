@@ -25,7 +25,7 @@ const envDefaults = getDefaultServersFromEnv();
 
 /** Built-in default: Excalidraw MCP server (public, no auth). Override with NEXT_PUBLIC_DEFAULT_MCP_SERVERS. */
 const BUILTIN_DEFAULTS: McpServerEntry[] = [
-  { endpoint: "https://mcp.excalidraw.com", serverId: "excalidraw" },
+  { endpoint: "https://mcp.excalidraw.com/mcp", serverId: "excalidraw" },
 ];
 
 export const DEFAULT_SERVERS: McpServerEntry[] =

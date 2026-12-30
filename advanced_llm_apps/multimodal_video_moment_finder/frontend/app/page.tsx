@@ -91,6 +91,10 @@ export default function Home() {
     try {
       const res = await fetch(`${API}/upload-video`, { method: "POST", body: form });
       const data = await res.json();
+      if (!res.ok) {
+        setUploadProgress(`Upload failed: ${data.detail}`);
+        return;
+      }
       setUploadProgress(`Indexed ${data.frames_extracted} frames from ${formatDuration(data.duration)}`);
       await fetchVideos();
       setSelectedVideo(data.video_id);

@@ -1,13 +1,11 @@
-import os
-
 from copilotkit import CopilotKitMiddleware
 from langchain.agents import create_agent
-from langchain_openai import ChatOpenAI
 
+from src.llm import build_chat_model
 from src.state import AgentState
 from src.tools import knowledge_tools
 
-model = ChatOpenAI(model=os.environ.get("OPENAI_MODEL", "gpt-4o"), model_kwargs={"parallel_tool_calls": False})
+model = build_chat_model(model_kwargs={"parallel_tool_calls": False})
 
 agent = create_agent(
     model=model,

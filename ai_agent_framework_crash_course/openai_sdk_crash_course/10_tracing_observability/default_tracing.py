@@ -1,4 +1,4 @@
-from agents import Agent, Runner
+from agents import Agent, RunConfig, Runner, gen_trace_id
 import asyncio
 
 # Create agent for tracing demonstrations
@@ -20,13 +20,16 @@ async def basic_automatic_tracing():
     print("View traces at: https://platform.openai.com/traces")
     
     # Single agent run - creates one trace automatically
+    # Choosing the ID up front is optional, but lets us print it
+    trace_id = gen_trace_id()
     result = await Runner.run(
         root_agent,
-        "Explain what tracing means in software development."
+        "Explain what tracing means in software development.",
+        run_config=RunConfig(trace_id=trace_id)
     )
     
     print(f"Response: {result.final_output}")
-    print(f"Trace ID: {result.run_id}")  # Each run gets a unique ID
+    print(f"Trace ID: {trace_id}")  # Each run gets a unique ID
     print("Check the OpenAI Traces dashboard to see this execution!")
     
     return result
@@ -39,18 +42,22 @@ async def multiple_separate_traces():
     print("Each Runner.run() call creates a separate trace")
     
     # First trace
+    trace_id1 = gen_trace_id()
     result1 = await Runner.run(
         root_agent,
-        "What are the benefits of monitoring software?"
+        "What are the benefits of monitoring software?",
+        run_config=RunConfig(trace_id=trace_id1)
     )
-    print(f"Trace 1 ID: {result1.run_id}")
+    print(f"Trace 1 ID: {trace_id1}")
     
     # Second trace (separate from first)
+    trace_id2 = gen_trace_id()
     result2 = await Runner.run(
         root_agent,
-        "How do you debug performance issues?"
+        "How do you debug performance issues?",
+        run_config=RunConfig(trace_id=trace_id2)
     )
-    print(f"Trace 2 ID: {result2.run_id}")
+    print(f"Trace 2 ID: {trace_id2}")
     
     print("Two separate traces created - each with its own workflow view")
     
@@ -68,13 +75,15 @@ async def trace_structure_demo():
     print("• Metadata and context")
     
     # Create a run that will generate rich trace data
+    trace_id = gen_trace_id()
     result = await Runner.run(
         root_agent,
-        "List 3 key components of observability and explain each briefly."
+        "List 3 key components of observability and explain each briefly.",
+        run_config=RunConfig(trace_id=trace_id)
     )
     
     print(f"Response generated: {len(result.final_output)} characters")
-    print(f"Trace contains rich data for run: {result.run_id}")
+    print(f"Trace contains rich data for run: {trace_id}")
     
     # Show what type of information is captured
     print("\nIn the trace dashboard, you'll see:")
@@ -92,8 +101,6 @@ async def tracing_configuration():
     print("\n=== Tracing Configuration ===")
     
     # Example of disabling tracing for specific run
-    from agents.run import RunConfig
-    
     print("Running with tracing disabled...")
     result_no_trace = await Runner.run(
         root_agent,
@@ -101,16 +108,18 @@ async def tracing_configuration():
         run_config=RunConfig(tracing_disabled=True)
     )
     
-    print(f"Run completed without tracing: {result_no_trace.run_id}")
+    print("Run completed without tracing")
     print("(This run won't appear in traces dashboard)")
     
     print("\nRunning with normal tracing...")
+    trace_id = gen_trace_id()
     result_with_trace = await Runner.run(
         root_agent,
-        "This run will be traced normally."
+        "This run will be traced normally.",
+        run_config=RunConfig(trace_id=trace_id)
     )
     
-    print(f"Run completed with tracing: {result_with_trace.run_id}")
+    print(f"Run completed with tracing: {trace_id}")
     print("(This run will appear in traces dashboard)")
     
     return result_no_trace, result_with_trace

@@ -77,13 +77,14 @@ def _extract_text_from_html(html: str) -> str:
     return " ".join(soup.get_text(" ").split())
 
 
-def _validate_fetch_url(url: str) -> None:
+def _validate_fetch_url(url: str) -> list[str]:
+    """Return the public addresses the URL may be fetched from. Empty means unrestricted."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("Only HTTP and HTTPS URLs are supported.")
 
     if os.getenv("ALLOW_PRIVATE_URLS", "").lower() == "true":
-        return
+        return []
 
     if parsed.hostname.lower() == "localhost":
         raise ValueError("Private and localhost URLs are disabled for URL ingestion.")
@@ -93,10 +94,31 @@ def _validate_fetch_url(url: str) -> None:
     except socket.gaierror as exc:
         raise ValueError(f"Could not resolve URL host: {parsed.hostname}") from exc
 
-    for item in address_info:
-        address = ipaddress.ip_address(item[4][0])
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved:
+    addresses = list(dict.fromkeys(item[4][0] for item in address_info))
+    for item in addresses:
+        address = ipaddress.ip_address(item)
+        if not address.is_global or address.is_multicast or address.is_reserved:
             raise ValueError("Private and localhost URLs are disabled for URL ingestion.")
+    return addresses
+
+
+async def _get_checked(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """Fetch from an address that was checked, so a second DNS answer cannot redirect us."""
+    addresses = await run_in_threadpool(_validate_fetch_url, url)
+    if not addresses:
+        return await client.get(url)
+    target = httpx.URL(url)
+    for address in addresses:
+        try:
+            return await client.get(
+                target.copy_with(host=address),
+                headers={"Host": target.netloc.decode("ascii")},
+                # TLS still verifies the certificate against the original name.
+                extensions={"sni_hostname": target.raw_host.decode("ascii")},
+            )
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            if address == addresses[-1]:
+                raise
 
 
 def _event_text(event: Any) -> str:
@@ -172,10 +194,16 @@ async def add_text_source(req: TextSourceRequest):
 async def add_url_source(req: UrlSourceRequest):
     try:
         url = str(req.url)
-        await run_in_threadpool(_validate_fetch_url, url)
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-            response = await client.get(url)
-            response.raise_for_status()
+        async with httpx.AsyncClient(timeout=20, follow_redirects=False, trust_env=False) as client:
+            for _ in range(6):
+                response = await _get_checked(client, url)
+                if not response.has_redirect_location:
+                    response.raise_for_status()
+                    break
+                # Resolve against the named URL, not the address we connected to.
+                url = str(httpx.URL(url).join(response.headers["location"]))
+            else:
+                raise ValueError("Too many redirects")
         text = _extract_text_from_html(response.text)
         title = req.title or url.replace("https://", "").replace("http://", "")[:80]
         source = await run_in_threadpool(RAG_STORE.add_text_source, title, text[:12000], "url")

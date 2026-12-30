@@ -1,6 +1,6 @@
 # 📊 AI VC Due Diligence Agent Team
 
-A multi-agent AI pipeline for startup investment analysis, built with [Google ADK](https://google.github.io/adk-docs/), Gemini 3 Pro, Gemini 3 Flash and Nano Banana Pro.
+A multi-agent AI pipeline for startup investment analysis, built with [Google ADK](https://google.github.io/adk-docs/), Gemini (`gemini-3.8-flash`, `gemini-3.1-pro-preview`), and Nano Banana Pro (`gemini-3-pro-image`). Models can be overridden via `GEMINI_FLASH_MODEL`, `GEMINI_PRO_MODEL`, and `GEMINI_IMAGE_MODEL` (see `.env.example`).
 
 **Works with any startup** - from early-stage unknowns to well-funded companies. Just provide a company name, website URL, or both.
 
@@ -101,7 +101,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `google_search` |
 | Output Key | `company_info` |
 
@@ -123,7 +123,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `google_search` |
 | Input | `{company_info}` |
 | Output Key | `market_analysis` |
@@ -144,7 +144,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | `generate_financial_chart` |
 | Input | `{company_info}`, `{market_analysis}` |
 | Output Key | `financial_model` |
@@ -172,7 +172,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None (extended reasoning) |
 | Input | `{company_info}`, `{market_analysis}`, `{financial_model}` |
 | Output Key | `risk_assessment` |
@@ -202,7 +202,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-pro-preview` |
+| Model | `gemini-3.1-pro-preview` |
 | Tools | None |
 | Input | All previous stages |
 | Output Key | `investor_memo` |
@@ -227,7 +227,7 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
+| Model | `gemini-3.8-flash` |
 | Tools | `generate_html_report` |
 | Input | `{investor_memo}` |
 | Output Key | `html_report_result` |
@@ -250,8 +250,8 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 
 | Property | Value |
 |----------|-------|
-| Model | `gemini-3-flash-preview` |
-| Tools | `generate_infographic` (uses `gemini-3-pro-image-preview`) |
+| Model | `gemini-3.8-flash` |
+| Tools | `generate_infographic` (uses `gemini-3-pro-image`) |
 | Input | `{investor_memo}` |
 | Output Key | `infographic_result` |
 
@@ -314,14 +314,14 @@ outputs/
 
 | Agent | Model | Why |
 |-------|-------|-----|
-| CompanyResearch | `gemini-3-flash-preview` | Fast web search |
-| MarketAnalysis | `gemini-3-flash-preview` | Fast web search |
-| FinancialModeling | `gemini-3-pro-preview` | Complex calculations |
-| RiskAssessment | `gemini-3-pro-preview` | Deep reasoning |
-| InvestorMemo | `gemini-3-pro-preview` | Synthesis quality |
-| ReportGenerator | `gemini-3-flash-preview` | Fast HTML generation |
-| InfographicGenerator | `gemini-3-flash-preview` | Orchestration |
-| Infographic Tool | `gemini-3-pro-image-preview` | Image generation |
+| CompanyResearch | `gemini-3.8-flash` | Fast web search |
+| MarketAnalysis | `gemini-3.8-flash` | Fast web search |
+| FinancialModeling | `gemini-3.1-pro-preview` | Complex calculations |
+| RiskAssessment | `gemini-3.1-pro-preview` | Deep reasoning |
+| InvestorMemo | `gemini-3.1-pro-preview` | Synthesis quality |
+| ReportGenerator | `gemini-3.8-flash` | Fast HTML generation |
+| InfographicGenerator | `gemini-3.8-flash` | Orchestration |
+| Infographic Tool | `gemini-3-pro-image` | Image generation |
 
 ---
 

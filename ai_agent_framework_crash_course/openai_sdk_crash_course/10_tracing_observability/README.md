@@ -168,7 +168,7 @@ from agents import custom_span
 with custom_span("Data Processing") as span:
     # Your custom logic here
     data = process_data()
-    span.add_event("Processing complete", {"records": len(data)})
+    span.span_data.data["Processing complete"] = {"records": len(data)}
 ```
 
 ## 💡 Tracing Design Best Practices

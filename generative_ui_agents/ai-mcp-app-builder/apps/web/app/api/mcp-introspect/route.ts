@@ -1,3 +1,4 @@
+import { directFetch, trustedServer } from "@/lib/mcp-defaults";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
@@ -27,7 +28,7 @@ async function connectClient(url: string) {
       { name: "mcp-studio-introspect", version: "1.0.0" },
       { capabilities: {} },
     );
-    const transport = new StreamableHTTPClientTransport(new URL(url));
+    const transport = new StreamableHTTPClientTransport(new URL(url), { fetch: directFetch });
     await client.connect(transport);
     console.log(`[mcp-introspect] Connected via StreamableHTTP to ${url}`);
     return client;
@@ -41,7 +42,7 @@ async function connectClient(url: string) {
         { name: "mcp-studio-introspect", version: "1.0.0" },
         { capabilities: {} },
       );
-      const transport = new SSEClientTransport(new URL(url));
+      const transport = new SSEClientTransport(new URL(url), { fetch: directFetch });
       await client.connect(transport);
       console.log(`[mcp-introspect] Connected via SSE to ${url}`);
       return client;
@@ -72,6 +73,9 @@ export async function POST(req: NextRequest) {
   }
 
   console.log(`[mcp-introspect] POST received for endpoint: ${endpoint}`);
+  if (!trustedServer(endpoint)) {
+    return Response.json({ error: "Unknown MCP endpoint. Add it with the sidebar form first." }, { status: 403 });
+  }
   let client: Client | null = null;
   try {
     client = await connectClient(endpoint);

@@ -17,7 +17,12 @@ mcp:
 
 openai:
   # Secrets (API keys, etc.) are stored in an mcp_agent.secrets.yaml file which can be gitignored
-  default_model: "gpt-4o-mini"
+  default_model: "gpt-6-luna"
+  # GPT-6 Luna reasons by default and only accepts tool calls on Chat
+  # Completions with reasoning disabled, so keep "none" while using it.
+  # If you switch default_model, set an effort that model accepts
+  # (gpt-6.2-sol rejects "none"; use "low", "medium" or "high").
+  reasoning_effort: "none"
 
 # To run against a local Ollama (or any OpenAI-compatible) server, override
 # the `openai` block above with the commented example below and put a dummy

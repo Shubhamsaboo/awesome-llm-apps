@@ -27,7 +27,11 @@ app = FastAPI(
 # Using "*" for demo purposes - allows any origin including localhost and Railway deployments
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        url.strip() for url in os.getenv(
+            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",") if url.strip()
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -82,7 +86,7 @@ def main():
     """Run the server with uvicorn"""
     import uvicorn
 
-    host = os.getenv("SERVER_HOST", "0.0.0.0")
+    host = os.getenv("SERVER_HOST", "127.0.0.1")
     port = int(os.getenv("SERVER_PORT", "8123"))
 
     print(f"[SERVER] Starting on {host}:{port}")
@@ -90,7 +94,7 @@ def main():
         "main:app",
         host=host,
         port=port,
-        reload=True,
+        reload=os.getenv("SERVER_RELOAD") == "1",
         log_level="info",
     )
 

@@ -39,6 +39,19 @@ export function diff(before, after) {
     tail++;
   const prior = sentences(before),
     next = sentences(after);
+  // "Breakfast is free. Bring a laptop." shares its "B" with "Bring a laptop.", so an added or
+  // deleted sentence can look shifted into the next one. Move it back to whole sentences.
+  const size = Math.abs(after.length - before.length);
+  if (start + tail === Math.min(before.length, after.length)) {
+    const longer = after.length > before.length ? after : before;
+    const starts = new Set((longer === after ? next : prior).map((s) => s.start));
+    let at = start;
+    while (at > 0 && !starts.has(at) && longer[at - 1] === longer[at + size - 1]) at--;
+    if (starts.has(at) && starts.has(at + size)) {
+      tail += start - at;
+      start = at;
+    }
+  }
   const oldEnd = before.length - tail,
     newEnd = after.length - tail;
   let oldParts = prior.filter((s) => s.end > start && s.start < oldEnd);

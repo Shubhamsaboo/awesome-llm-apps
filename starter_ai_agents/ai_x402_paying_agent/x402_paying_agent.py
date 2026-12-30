@@ -6,7 +6,7 @@ and answers with the data. No API keys, no subscriptions, no signup.
 
 The demo pays a seller YOU run locally (see seller.py), settled in testnet USDC
 on Base Sepolia through the public x402.org facilitator, so following along is
-completely free. The payment code is identical on mainnet against any x402 API.
+configured for testnet payments only.
 
 Usage:
     uvicorn seller:app --port 4021          # terminal 1: your own paid API
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import re
 import json
 import os
 import sys
@@ -34,7 +35,7 @@ from x402.mechanisms.evm.exact import ExactEvmScheme
 USDC_DECIMALS = 6  # 1 USDC = 10**6 atomic units; x402 amounts are atomic strings
 
 # Demo catalog: the paid API you run yourself with seller.py (testnet USDC on Base
-# Sepolia, fractions of a cent). The payment code is generic — swap in any x402 API.
+# Sepolia, fractions of a cent). Only exact offers on this network are supported.
 SELLER = os.environ.get("SELLER_URL", "http://localhost:4021")
 
 DEMO_ENDPOINTS = f"""
@@ -81,32 +82,46 @@ TOOLS = [
 ]
 
 
-def build_paying_client(private_key: str, max_price_usdc: Decimal) -> httpx.AsyncClient:
-    """httpx client that auto-pays 402 challenges, refusing anything above max_price_usdc."""
+def atomic_limit(value: Decimal) -> int:
+    if not value.is_finite() or not Decimal("0.000001") <= value <= Decimal("1000000"):
+        raise ValueError("Invalid USDC limit")
+    return int(value * 1_000_000)
+
+
+class RunBudget:
+    """Reserve the quoted maximum before signing. Failed requests still count."""
+
+    def __init__(self, per_call: Decimal):
+        self.limit = atomic_limit(per_call)
+        self.remaining = atomic_limit(Decimal(os.getenv("MAX_TOTAL_USDC", "0.25")))
+
+    def select(self, version, accepts):
+        for offer in accepts:
+            if (offer.network != "eip155:84532" or offer.scheme != "exact"
+                    or offer.asset.lower() != "0x036cbd53842c5426634e7929541ec2318f3dcf7e"):
+                continue
+            price = offer.get_amount() if hasattr(offer, "get_amount") else getattr(offer, "amount", None)
+            if price is None:
+                price = getattr(offer, "max_amount_required", None)
+            if not isinstance(price, str) or not re.fullmatch(r"[0-9]{1,20}", price):
+                continue
+            cost = int(price)
+            if 0 < cost <= min(self.limit, self.remaining):
+                self.remaining -= cost
+                return [offer]
+        raise ValueError("No eligible Base Sepolia USDC quote within budget")
+
+
+def build_paying_client(private_key: str, budget: RunBudget) -> httpx.AsyncClient:
     signer = EthAccountSigner(Account.from_key(private_key))
     client = x402Client()
-    cap_atomic = int(max_price_usdc * (10**USDC_DECIMALS))
-
-    def _budget_cap(version, accepts):
-        allowed = [
-            a
-            for a in accepts
-            if int(getattr(a, "amount", None) or getattr(a, "max_amount_required", 0) or 0) <= cap_atomic
-        ]
-        if not allowed:
-            raise ValueError(
-                f"Refusing to pay: cheapest payment option exceeds the ${max_price_usdc} per-call cap. "
-                "Raise MAX_PRICE_USDC if this is intentional."
-            )
-        return allowed
-
-    client.register_policy(_budget_cap)
-    client.register("eip155:*", ExactEvmScheme(signer))
-    return x402HttpxClient(client, follow_redirects=True, timeout=60.0)
+    client.register_policy(budget.select)
+    client.register("eip155:84532", ExactEvmScheme(signer))
+    return x402HttpxClient(client, follow_redirects=False, timeout=60.0)
 
 
-async def paid_fetch(url: str, private_key: str, max_price_usdc: Decimal) -> str:
-    async with build_paying_client(private_key, max_price_usdc) as client:
+async def paid_fetch(url: str, private_key: str, budget: RunBudget) -> str:
+    async with build_paying_client(private_key, budget) as client:
         resp = await client.get(url)
         if resp.status_code != 200:
             return f"Request failed: HTTP {resp.status_code}: {resp.text[:300]}"
@@ -120,7 +135,9 @@ def run_agent(question: str, private_key: str, max_price_usdc: Decimal) -> None:
     model = os.environ.get("CLAUDE_MODEL", "claude-opus-4-8")
     messages = [{"role": "user", "content": question}]
 
-    while True:
+    budget = RunBudget(max_price_usdc)
+    calls_left = 12
+    for _ in range(12):
         response = client.messages.create(
             model=model,
             max_tokens=2048,
@@ -138,10 +155,13 @@ def run_agent(question: str, private_key: str, max_price_usdc: Decimal) -> None:
         tool_results = []
         for block in response.content:
             if block.type == "tool_use":
+                if not calls_left:
+                    raise RuntimeError("Fetch limit reached")
+                calls_left -= 1
                 url = block.input["url"]
                 print(f"→ fetching (paying if challenged): {url}", file=sys.stderr)
                 try:
-                    result = asyncio.run(paid_fetch(url, private_key, max_price_usdc))
+                    result = asyncio.run(paid_fetch(url, private_key, budget))
                 except Exception as exc:  # payment refused, network error, etc.
                     result = f"Error: {exc}"
                 tool_results.append(
@@ -149,6 +169,7 @@ def run_agent(question: str, private_key: str, max_price_usdc: Decimal) -> None:
                 )
         messages.append({"role": "user", "content": tool_results})
 
+    raise RuntimeError("Agent round limit reached")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI agent that pays for its own data via x402")
@@ -166,7 +187,7 @@ def main() -> None:
     max_price = Decimal(os.environ.get("MAX_PRICE_USDC", "0.05"))
 
     if args.direct:
-        body = asyncio.run(paid_fetch(args.direct, private_key, max_price))
+        body = asyncio.run(paid_fetch(args.direct, private_key, RunBudget(max_price)))
         try:
             print(json.dumps(json.loads(body), indent=2))
         except json.JSONDecodeError:

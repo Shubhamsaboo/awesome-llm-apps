@@ -3,6 +3,7 @@
   "globalEnv": [
     "OPENAI_API_KEY",
     "OPENAI_MODEL",
+    "BUILDER_ACCESS_TOKEN",
     "E2B_API_KEY",
     "E2B_REPO_URL",
     "E2B_TEMPLATE",

@@ -4,5 +4,5 @@ streamlit==1.41.1
 pandas
 requests
 
-openai
+openai>=1.106.0
 exa_py
