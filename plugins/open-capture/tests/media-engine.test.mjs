@@ -646,5 +646,220 @@ describe("media-engine", () => {
       const gifHeader = (await fsp.readFile(outGif)).subarray(0, 6).toString("ascii");
       assert.equal(gifHeader, "GIF89a");
     });
+
+    it("renderScreenplay refuses to write over the source recording", async () => {
+      const recording = path.join(tmpDir, "demo.webm");
+      const hardLink = path.join(tmpDir, "demo-link.webm");
+      await fsp.copyFile(syntheticShortPath, recording);
+      await fsp.link(recording, hardLink);
+      const original = await fsp.readFile(recording);
+      const plan = {
+        version: 1,
+        recording: { path: recording },
+        edit: { clips: [{ start_ms: 0, end_ms: 500, speed: 1 }], cover: { at_ms: 100 } },
+        render: { width: 160, height: 90, fps: 10 },
+      };
+
+      for (const output of [recording, hardLink]) {
+        const error = await renderScreenplay(plan, output).then(() => null, (err) => err);
+        const kept = fs.existsSync(output) && original.equals(fs.readFileSync(output));
+        assert.ok(kept, `the recording was lost by rendering to ${path.basename(output)}`);
+        assert.match(String(error), /must not overwrite the source recording/);
+      }
+    });
+  });
+
+  describe("render output safety", () => {
+    const refused = /must not overwrite the source recording/;
+    const plan = (recording) => ({
+      version: 1,
+      recording: { path: recording },
+      edit: { clips: [{ start_ms: 0, end_ms: 500, speed: 1 }], cover: { at_ms: 100 } },
+      render: { width: 160, height: 90, fps: 10 },
+    });
+    const partials = (dir) => fs.readdirSync(dir).filter((name) => name.includes(".partial."));
+    async function fixture() {
+      const dir = await fsp.mkdtemp(path.join(tmpDir, "output-"));
+      const take = path.join(dir, "take.webm");
+      await fsp.copyFile(syntheticShortPath, take);
+      return { dir, take, out: path.join(dir, "out.webm"), original: await fsp.readFile(take) };
+    }
+
+    it("checks the same normalized paths as ffmpeg, including aliases", async () => {
+      const { dir, take } = await fixture();
+      const gif = path.join(dir, "take.gif");
+      await execFileAsync(getFfmpegPath(), ["-v", "error", "-i", take, gif]);
+      const original = await fsp.readFile(gif);
+      const link = path.join(dir, "link.gif");
+      await fsp.link(gif, link);
+      const cases = [
+        [plan(gif), gif],
+        [{ screenplay: plan("take.gif"), baseDir: dir }, gif],
+        [plan(`${dir}/missing/../take.gif`), gif],
+        [plan(gif), `${dir}/missing/../take.gif`],
+        [plan(`${dir}//./take.gif`), gif],
+        [plan(gif), link],
+      ];
+      if (process.platform !== "win32") {
+        const nested = path.join(dir, "a", "b");
+        await fsp.mkdir(nested, { recursive: true });
+        await fsp.symlink(nested, path.join(dir, "jump"));
+        await fsp.symlink(gif, path.join(dir, "alias.gif"));
+        await fsp.symlink(dir, path.join(dir, "via"));
+        cases.push(
+          [plan(`${dir}/jump/../take.gif`), gif],
+          [plan(path.join(dir, "alias.gif")), gif],
+          [plan(gif), path.join(dir, "via", "take.gif")]
+        );
+      }
+      for (const [input, output] of cases) {
+        await assert.rejects(renderScreenplay(input, output), refused);
+        assert.deepEqual(await fsp.readFile(gif), original);
+        assert.deepEqual(partials(dir), []);
+      }
+    });
+
+    it("refuses case aliases on case-insensitive filesystems", async (t) => {
+      const { dir, take, original } = await fixture();
+      const alias = path.join(dir, "TAKE.WEBM");
+      if (!fs.existsSync(alias)) return t.skip("case-sensitive filesystem");
+      await assert.rejects(renderScreenplay(plan(take), alias), refused);
+      assert.deepEqual(await fsp.readFile(take), original);
+    });
+
+    it("fails closed when stat or realpath cannot identify either file", async (t) => {
+      const { dir, take, out, original } = await fixture();
+      await fsp.writeFile(out, "previous");
+      for (const method of ["stat", "realpath"]) {
+        const originalMethod = fsp[method];
+        for (const failingPath of [take, out]) {
+          for (const code of ["EIO", "EACCES", "ELOOP"]) {
+            const cause = Object.assign(new Error("injected failure"), { code });
+            const stub = t.mock.method(fsp, method, async (file, ...rest) => {
+              if (file === failingPath) throw cause;
+              return originalMethod(file, ...rest);
+            });
+            await assert.rejects(renderScreenplay(plan(take), out), (err) =>
+              err.code === code && err.cause === cause
+            );
+            stub.mock.restore();
+          }
+        }
+      }
+      assert.deepEqual(await fsp.readFile(take), original);
+      assert.equal(await fsp.readFile(out, "utf8"), "previous");
+      assert.deepEqual(partials(dir), []);
+    });
+
+    it("reports missing recordings for both ENOENT and ENOTDIR", async () => {
+      const { dir, take, out } = await fixture();
+      for (const missing of [path.join(dir, "missing.webm"), path.join(take, "file.webm")]) {
+        await assert.rejects(renderScreenplay(plan(missing), out), {
+          message: `Video file not found: ${missing}`,
+        });
+      }
+      assert.deepEqual(await fsp.readdir(dir), ["take.webm"]);
+    });
+
+    it("refuses a hard link created after the initial output check", async (t) => {
+      const { dir, take, out, original } = await fixture();
+      const stat = fsp.stat;
+      let linked = false;
+      t.mock.method(fsp, "stat", async (file, ...rest) => {
+        try {
+          return await stat(file, ...rest);
+        } catch (err) {
+          if (file === out && !linked && err.code === "ENOENT") {
+            await fsp.link(take, out);
+            linked = true;
+          }
+          throw err;
+        }
+      });
+      await assert.rejects(renderScreenplay(plan(take), out), refused);
+      assert.ok(linked);
+      assert.deepEqual(await fsp.readFile(take), original);
+      assert.deepEqual(await fsp.readFile(out), original);
+      assert.deepEqual(partials(dir), []);
+    });
+
+    it("preserves existing output when encoding fails", { skip: process.platform === "win32" }, async () => {
+      const { dir, take, out } = await fixture();
+      await fsp.writeFile(out, "previous");
+      // Decode normally but fail after writing a few bytes from the encoder.
+      const fake = path.join(dir, "ffmpeg-fails");
+      await fsp.writeFile(fake, `#!/bin/sh
+for a in "$@"; do last="$a"; [ "$a" = "pipe:0" ] && enc=1; done
+if [ -n "$enc" ]; then printf junk > "$last"; echo "No space left on device" >&2; exit 1; fi
+exec "${getFfmpegPath()}" "$@"
+`, { mode: 0o755 });
+      const saved = process.env.FFMPEG_PATH;
+      process.env.FFMPEG_PATH = fake;
+      try {
+        await assert.rejects(renderScreenplay(plan(take), out), /FFmpeg encoder|EPIPE|No space left/i);
+      } finally {
+        if (saved === undefined) delete process.env.FFMPEG_PATH;
+        else process.env.FFMPEG_PATH = saved;
+      }
+      assert.equal(await fsp.readFile(out, "utf8"), "previous");
+      assert.deepEqual(partials(dir), []);
+    });
+
+    it("does not replace previous output or leak a partial file when publication fails", async (t) => {
+      const { dir, take, out } = await fixture();
+      await fsp.writeFile(out, "previous");
+      const rename = t.mock.method(fsp, "rename", async (file, dest) => {
+        assert.equal(dest, out);
+        assert.equal(path.dirname(file), dir);
+        assert.match(path.basename(file), /^\.open-capture-\d+-[a-f0-9]{12}\.partial\.webm$/);
+        assert.equal(await fsp.readFile(out, "utf8"), "previous");
+        throw Object.assign(new Error("injected failure"), { code: "EXDEV" });
+      });
+      await assert.rejects(renderScreenplay(plan(take), out), { code: "EXDEV" });
+      assert.equal(rename.mock.callCount(), 1);
+      assert.equal(await fsp.readFile(out, "utf8"), "previous");
+      assert.deepEqual(partials(dir), []);
+    });
+
+    it("publishes complete videos in the chosen format and preserves existing permissions", async () => {
+      const { dir, take, out } = await fixture();
+      await fsp.writeFile(out, "previous", { mode: 0o600 });
+      for (const [name, format, codec] of [
+        ["out.webm", undefined, "vp9"],
+        ["out.mp4", undefined, "h264"],
+        ["out.gif", undefined, "gif"],
+        ["out.m4v", undefined, "h264"],
+        ["clip.bin", "gif", "gif"],
+        ["noext", "mp4", "h264"],
+        ["nested/deeper/out.webm", undefined, "vp9"],
+      ]) {
+        const output = path.join(dir, name);
+        const report = await renderScreenplay(plan(take), output, { format });
+        assert.equal(report.output, output);
+        assert.equal(report.source, take);
+        assert.equal(report.bytes, (await fsp.stat(output)).size);
+        const meta = await inspectVideo(output);
+        assert.ok(meta.duration_ms > 0);
+        assert.equal(meta.codec, codec);
+        assert.deepEqual(partials(path.dirname(output)), []);
+      }
+      if (process.platform !== "win32") assert.equal((await fsp.stat(out)).mode & 0o777, 0o600);
+    });
+
+    it("refuses read-only files, directories and symlinks", async () => {
+      const { dir, take, out } = await fixture();
+      await assert.rejects(renderScreenplay(plan(take), dir), /directory/i);
+      if (process.platform !== "win32") {
+        await fsp.symlink(take, out);
+        await assert.rejects(renderScreenplay(plan(take), out), /symbolic link/i);
+        if (process.getuid() !== 0) {
+          const locked = path.join(dir, "locked.webm");
+          await fsp.writeFile(locked, "previous", { mode: 0o444 });
+          await assert.rejects(renderScreenplay(plan(take), locked), { code: "EACCES" });
+          assert.equal(await fsp.readFile(locked, "utf8"), "previous");
+        }
+      }
+      assert.deepEqual(partials(dir), []);
+    });
   });
 });

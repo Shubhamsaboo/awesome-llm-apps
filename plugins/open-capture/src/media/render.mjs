@@ -16,6 +16,12 @@ import {
   assertSafeSidecarWrite,
   assertNotSymlinkOutput,
 } from "./recorder.mjs";
+import {
+  assertOutputIsNotSource,
+  assertOutputWritable,
+  partialOutputPath,
+  publishOutput,
+} from "./output-guard.mjs";
 
 const VALID_BUTTONS = new Set(["left", "middle", "right", "back", "forward"]);
 const MAX_CDP_ENCODED_FRAMES = 108_000;
@@ -83,9 +89,8 @@ async function loadScreenplayInput(screenplayPathOrObj) {
   }
 
   const normalized = schemaRes.normalized;
-  const recordingPath = path.isAbsolute(normalized.recording.path)
-    ? normalized.recording.path
-    : path.resolve(baseDir, normalized.recording.path);
+  // Always normalized: the overwrite check and every ffmpeg call must mean the same file.
+  const recordingPath = path.resolve(baseDir, normalized.recording.path);
 
   return {
     normalized,
@@ -149,6 +154,9 @@ export async function renderScreenplay(screenplayPathOrObj, outputPath, options 
   const { normalized, recordingPath, explicitRenderFormat } = await loadScreenplayInput(
     screenplayPathOrObj
   );
+  // Rendering over the recording destroys it, usually before it has been read.
+  await assertOutputIsNotSource(recordingPath, resolvedOutput);
+  await assertOutputWritable(resolvedOutput);
   const videoMeta = await inspectVideo(recordingPath);
   const timeline = buildTimeline(normalized, videoMeta);
 
@@ -201,119 +209,135 @@ export async function renderScreenplay(screenplayPathOrObj, outputPath, options 
     };
   }
 
-  const encoder = createVideoEncoder(resolvedOutput, {
-    width: dstW,
-    height: dstH,
-    fps,
-    format,
-    audio: audioConfig,
-  });
-
-  const reader = createVideoFrameReader(recordingPath, {
-    width: srcW,
-    height: srcH,
-    fps: srcFps || 30,
-    durationMs: srcDurationMs,
-  });
-
-  let encodeFailed = false;
+  // Encode beside the output and move the result into place once it is whole. A render that
+  // fails leaves any file already at the output path as it was.
+  const partialOutput = partialOutputPath(resolvedOutput, format);
+  let published = false;
   try {
-    // Write frame 0 cover
-    await encoder.writeFrame(coverRgba);
+    const encoder = createVideoEncoder(partialOutput, {
+      width: dstW,
+      height: dstH,
+      fps,
+      format,
+      audio: audioConfig,
+    });
 
-    // Stream every story frame 0 .. storyFrames - 1
-    for (let frameIdx = 0; frameIdx < storyFrames; frameIdx++) {
-      if (frameIdx % 8 === 0) {
-        await new Promise((r) => setImmediate(r));
-      }
-      const storyMs = Math.min(timeline.storyDurationMs, (frameIdx * 1000) / fps);
-      const sourceState = storyTimeToSource(timeline, storyMs);
-      if (!sourceState) {
-        throw new Error(`Story timestamp ${storyMs}ms fell outside timeline segments.`);
-      }
-      const segMinSourceMs = resolveSegmentMinSourceMs(timeline, sourceState);
-      const srcRgba = await reader.getFrameAt(sourceState.source_ms, {
-        minSourceMs: segMinSourceMs,
+    let reader;
+    try {
+      reader = createVideoFrameReader(recordingPath, {
+        width: srcW,
+        height: srcH,
+        fps: srcFps || 30,
+        durationMs: srcDurationMs,
       });
-      const outRgba = composeFrame({
-        srcRgba,
-        srcW,
-        srcH,
-        dstW,
-        dstH,
-        storyMs,
-        storyDurationMs: timeline.storyDurationMs,
-        sourceState,
-        screenplay: timeline.screenplay,
-        timeline,
-      });
-      await encoder.writeFrame(outRgba);
+
+      // Write frame 0 cover
+      await encoder.writeFrame(coverRgba);
+
+      // Stream every story frame 0 .. storyFrames - 1
+      for (let frameIdx = 0; frameIdx < storyFrames; frameIdx++) {
+        if (frameIdx % 8 === 0) {
+          await new Promise((r) => setImmediate(r));
+        }
+        const storyMs = Math.min(timeline.storyDurationMs, (frameIdx * 1000) / fps);
+        const sourceState = storyTimeToSource(timeline, storyMs);
+        if (!sourceState) {
+          throw new Error(`Story timestamp ${storyMs}ms fell outside timeline segments.`);
+        }
+        const segMinSourceMs = resolveSegmentMinSourceMs(timeline, sourceState);
+        const srcRgba = await reader.getFrameAt(sourceState.source_ms, {
+          minSourceMs: segMinSourceMs,
+        });
+        const outRgba = composeFrame({
+          srcRgba,
+          srcW,
+          srcH,
+          dstW,
+          dstH,
+          storyMs,
+          storyDurationMs: timeline.storyDurationMs,
+          sourceState,
+          screenplay: timeline.screenplay,
+          timeline,
+        });
+        await encoder.writeFrame(outRgba);
+      }
+
+      await encoder.finish();
+    } catch (err) {
+      await encoder.abort();
+      throw err;
+    } finally {
+      await reader?.close();
     }
 
-    await encoder.finish();
-  } catch (err) {
-    encodeFailed = true;
-    await encoder.abort();
-    throw err;
+    // Post-render verification via ffprobe
+    const outMeta = await inspectVideo(partialOutput).catch((err) => {
+      const detail = err.message.replaceAll(partialOutput, () => resolvedOutput);
+      throw new Error(`Post-render verification failed for ${resolvedOutput}: ${detail}`, { cause: err });
+    });
+    if (outMeta.bytes <= 0) {
+      throw new Error(`Post-render verification failed: output file is empty (${resolvedOutput}).`);
+    }
+    if (outMeta.width !== dstW || outMeta.height !== dstH) {
+      throw new Error(
+        `Post-render verification failed: expected ${dstW}x${dstH}, got ${outMeta.width}x${outMeta.height}.`
+      );
+    }
+    if (outMeta.duration_ms <= 0) {
+      throw new Error(`Post-render verification failed: output duration is ${outMeta.duration_ms}ms.`);
+    }
+    if (format === "webm") {
+      if (!String(outMeta.codec).toLowerCase().includes("vp9")) {
+        throw new Error(`Post-render verification failed: expected vp9 codec, got ${outMeta.codec}.`);
+      }
+      if (outMeta.pixel_format !== "yuv420p") {
+        throw new Error(
+          `Post-render verification failed: expected yuv420p pixel format, got ${outMeta.pixel_format}.`
+        );
+      }
+    } else if (format === "mp4") {
+      if (!String(outMeta.codec).toLowerCase().includes("h264")) {
+        throw new Error(`Post-render verification failed: expected h264 codec, got ${outMeta.codec}.`);
+      }
+      if (outMeta.pixel_format !== "yuv420p") {
+        throw new Error(
+          `Post-render verification failed: expected yuv420p pixel format, got ${outMeta.pixel_format}.`
+        );
+      }
+    }
+    if (audioConfig && outMeta.audio_streams < 1) {
+      throw new Error("Post-render verification failed: expected audio stream in output video.");
+    }
+
+    // The output path may have changed while encoding: check again before anything is replaced.
+    await assertNotSymlinkOutput(resolvedOutput);
+    await assertOutputIsNotSource(recordingPath, resolvedOutput);
+    await assertOutputWritable(resolvedOutput);
+    await publishOutput(partialOutput, resolvedOutput);
+    published = true;
+
+    return {
+      output: resolvedOutput,
+      source: recordingPath,
+      format,
+      dimensions: [outMeta.width, outMeta.height],
+      width: outMeta.width,
+      height: outMeta.height,
+      fps,
+      duration_ms: outMeta.duration_ms,
+      bytes: outMeta.bytes,
+      codec: outMeta.codec,
+      pixel_format: outMeta.pixel_format,
+      audio_streams: outMeta.audio_streams,
+      cover_at_ms: timeline.coverAtMs,
+      frame_count: timeline.totalFrames,
+    };
   } finally {
-    await reader.close();
-    if (encodeFailed) {
-      await fsp.rm(resolvedOutput, { force: true }).catch(() => {});
+    if (!published) {
+      await fsp.rm(partialOutput, { force: true }).catch(() => {});
     }
   }
-
-  // Post-render verification via ffprobe
-  const outMeta = await inspectVideo(resolvedOutput);
-  if (outMeta.bytes <= 0) {
-    throw new Error(`Post-render verification failed: output file is empty (${resolvedOutput}).`);
-  }
-  if (outMeta.width !== dstW || outMeta.height !== dstH) {
-    throw new Error(
-      `Post-render verification failed: expected ${dstW}x${dstH}, got ${outMeta.width}x${outMeta.height}.`
-    );
-  }
-  if (outMeta.duration_ms <= 0) {
-    throw new Error(`Post-render verification failed: output duration is ${outMeta.duration_ms}ms.`);
-  }
-  if (format === "webm") {
-    if (!String(outMeta.codec).toLowerCase().includes("vp9")) {
-      throw new Error(`Post-render verification failed: expected vp9 codec, got ${outMeta.codec}.`);
-    }
-    if (outMeta.pixel_format !== "yuv420p") {
-      throw new Error(
-        `Post-render verification failed: expected yuv420p pixel format, got ${outMeta.pixel_format}.`
-      );
-    }
-  } else if (format === "mp4") {
-    if (!String(outMeta.codec).toLowerCase().includes("h264")) {
-      throw new Error(`Post-render verification failed: expected h264 codec, got ${outMeta.codec}.`);
-    }
-    if (outMeta.pixel_format !== "yuv420p") {
-      throw new Error(
-        `Post-render verification failed: expected yuv420p pixel format, got ${outMeta.pixel_format}.`
-      );
-    }
-  }
-  if (audioConfig && outMeta.audio_streams < 1) {
-    throw new Error("Post-render verification failed: expected audio stream in output video.");
-  }
-
-  return {
-    output: resolvedOutput,
-    source: recordingPath,
-    format,
-    dimensions: [outMeta.width, outMeta.height],
-    width: outMeta.width,
-    height: outMeta.height,
-    fps,
-    duration_ms: outMeta.duration_ms,
-    bytes: outMeta.bytes,
-    codec: outMeta.codec,
-    pixel_format: outMeta.pixel_format,
-    audio_streams: outMeta.audio_streams,
-    cover_at_ms: timeline.coverAtMs,
-    frame_count: timeline.totalFrames,
-  };
 }
 
 /**
