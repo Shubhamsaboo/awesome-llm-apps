@@ -183,6 +183,7 @@ npm start
 
 *Agents that reach tools, APIs, and data through the Model Context Protocol (MCP).*
 
+- [AdValorem Starknet MCP](https://github.com/ValoremFoundation/advalorem-starknet-civic/tree/main/mcp) - Zero-dependency Starknet Mainnet MCP server (v2.2.0, 13 tools) for 2.00% STRK & BTC staking/delegation pools, live validator/delegator leaderboard, Hyperliquid perps funding scanner, AVNU Paymaster swaps, AgentNet, and Civic RWA/UBI vaults.
 *   [📦 Dependency Upgrade Advisor](mcp_ai_agents/dependency_upgrade_advisor/) - Finds breaking changes before you upgrade a package
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Routes each request to a specialist with its own MCP tools
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connects OpenAI function calling to remote MCP servers
