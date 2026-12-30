@@ -71,6 +71,7 @@ Connect to existing MCP servers:
 4_4_mcp_tools/
 ├── README.md                    # This file - MCP integration guide
 ├── requirements.txt             # MCP dependencies
+├── .env.example                # Shared environment template
 ├── filesystem_agent/            # Filesystem MCP integration
 │   ├── __init__.py             # Package initialization
 │   ├── agent.py                # Main agent implementation
@@ -91,17 +92,18 @@ Connect to existing MCP servers:
 
 ## 📋 Prerequisites
 
-Before running these examples:
+Start in the repository root and run these commands in order.
 
 1. **Install Dependencies**:
    ```bash
+   cd ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_4_mcp_tools
    pip install -r requirements.txt
    ```
 
 2. **Set up Environment**:
    ```bash
-   # From the root tutorials directory
-   cp env.example .env
+   # If prompted, answer n to keep your existing file.
+   cp -i .env.example .env
    # Edit .env and add your Google AI API key
    ```
 
@@ -154,7 +156,7 @@ agent = LlmAgent(
 
 3. **Run with ADK Web**:
    ```bash
-   # From the root tutorials directory
+   # Run from 4_4_mcp_tools, the directory containing both agents.
    adk web
    ```
 
