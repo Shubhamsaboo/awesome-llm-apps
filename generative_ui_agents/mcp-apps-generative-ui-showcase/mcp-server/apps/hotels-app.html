@@ -1095,7 +1095,9 @@
       </div>
     </div>
 
-    <script>
+    <script type="module">
+      import { addDays, formatBookingDate, localToday } from "./booking-dates.js";
+
       // =============================================================================
       //   MCP APP COMMUNICATION MODULE
       // =============================================================================
@@ -1254,6 +1256,11 @@
       //   STEP 1: SEARCH
       // =============================================================================
 
+      function updateCheckoutMin() {
+        const checkIn = $("checkIn").value;
+        $("checkOut").min = checkIn ? addDays(checkIn, 1) : "";
+      }
+
       function initSearchForm() {
         const citySelect = $("city");
 
@@ -1263,24 +1270,18 @@
           );
         });
 
-        // Set default dates
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const checkout = new Date(tomorrow);
-        checkout.setDate(checkout.getDate() + 3);
+        const today = localToday();
+        const tomorrow = addDays(today, 1);
+        $("checkIn").min = today;
+        $("checkIn").value = tomorrow;
+        $("checkOut").value = addDays(tomorrow, 3);
+        updateCheckoutMin();
 
-        $("checkIn").value = tomorrow.toISOString().split("T")[0];
-        $("checkIn").min = new Date().toISOString().split("T")[0];
-        $("checkOut").value = checkout.toISOString().split("T")[0];
-        $("checkOut").min = tomorrow.toISOString().split("T")[0];
-
-        // Update checkout min when checkin changes
         $("checkIn").addEventListener("change", () => {
-          const checkin = new Date($("checkIn").value);
-          checkin.setDate(checkin.getDate() + 1);
-          $("checkOut").min = checkin.toISOString().split("T")[0];
-          if (new Date($("checkOut").value) <= new Date($("checkIn").value)) {
-            $("checkOut").value = checkin.toISOString().split("T")[0];
+          updateCheckoutMin();
+          const checkOut = $("checkOut");
+          if (checkOut.value && checkOut.value < checkOut.min) {
+            checkOut.value = checkOut.min;
           }
         });
 
@@ -1579,9 +1580,8 @@
       }
 
       function formatDateRange(checkIn, checkOut) {
-        const options = { month: "short", day: "numeric" };
-        const inDate = new Date(checkIn).toLocaleDateString("en-US", options);
-        const outDate = new Date(checkOut).toLocaleDateString("en-US", options);
+        const inDate = formatBookingDate(checkIn, false);
+        const outDate = formatBookingDate(checkOut, false);
         return `${inDate} - ${outDate}`;
       }
 
@@ -1652,11 +1652,11 @@
         </div>
         <div class="summary-row">
           <span class="summary-label">Check-in</span>
-          <span class="summary-value">${new Date($("checkIn").value).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+          <span class="summary-value">${formatBookingDate($("checkIn").value)}</span>
         </div>
         <div class="summary-row">
           <span class="summary-label">Check-out</span>
-          <span class="summary-value">${new Date($("checkOut").value).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+          <span class="summary-value">${formatBookingDate($("checkOut").value)}</span>
         </div>
         <div class="summary-row">
           <span class="summary-label">Nights</span>
@@ -1732,6 +1732,7 @@
             // Prefill dates
             if (args.checkIn) {
               $("checkIn").value = args.checkIn;
+              updateCheckoutMin();
             }
             if (args.checkOut) {
               $("checkOut").value = args.checkOut;

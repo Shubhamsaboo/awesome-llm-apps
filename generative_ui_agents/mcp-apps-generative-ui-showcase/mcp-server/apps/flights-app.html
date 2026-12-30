@@ -1093,7 +1093,9 @@
       </div>
     </div>
 
-    <script>
+    <script type="module">
+      import { addDays, formatBookingDate, localToday } from "./booking-dates.js";
+
       // =============================================================================
       //   MCP APP COMMUNICATION MODULE
       // =============================================================================
@@ -1260,11 +1262,9 @@
           destSelect.add(new Option(optionText, airport.code));
         });
 
-        // Set default date to tomorrow
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        $("departureDate").value = tomorrow.toISOString().split("T")[0];
-        $("departureDate").min = new Date().toISOString().split("T")[0];
+        const today = localToday();
+        $("departureDate").min = today;
+        $("departureDate").value = addDays(today, 1);
 
         // Passenger counter
         $("decPassengers").addEventListener("click", () => {
@@ -1665,7 +1665,7 @@
         </div>
         <div class="summary-row">
           <span class="summary-label">Date</span>
-          <span class="summary-value">${new Date($("departureDate").value).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</span>
+          <span class="summary-value">${formatBookingDate($("departureDate").value)}</span>
         </div>
         <div class="summary-row">
           <span class="summary-label">Departure</span>
