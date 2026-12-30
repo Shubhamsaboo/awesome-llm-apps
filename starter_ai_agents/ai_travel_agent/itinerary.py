@@ -3,6 +3,7 @@
 import os
 import re
 from datetime import date, datetime, timedelta, timezone
+from uuid import uuid4
 
 import httpx
 from agno.agent import Agent
@@ -128,7 +129,7 @@ def to_ics(plan: Itinerary, start: date) -> bytes:
     for offset, day in enumerate(plan.days):
         current = start + timedelta(days=offset)
         event = Event()
-        event.add("uid", f"{current}-day-{offset + 1}@ai-travel-agent")
+        event.add("uid", str(uuid4()))
         event.add("dtstamp", datetime.now(timezone.utc))
         event.add("dtstart", current)
         event.add("dtend", current + timedelta(days=1))  # DTEND is exclusive in iCalendar.

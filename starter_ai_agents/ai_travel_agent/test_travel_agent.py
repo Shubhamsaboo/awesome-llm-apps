@@ -104,6 +104,16 @@ def test_calendar_has_one_full_day_event_per_day():
     assert "Café; tram, 28" in str(events[0]["description"])
 
 
+def test_trips_starting_on_the_same_date_have_distinct_calendar_events():
+    def event_ids(city):
+        plan = make_plan()
+        plan.days[0].title = f"Arrival in {city}"
+        events = Calendar.from_ical(to_ics(plan, START)).walk("VEVENT")
+        return {str(event["uid"]) for event in events}
+
+    assert event_ids("Lisbon").isdisjoint(event_ids("Kyoto"))
+
+
 def submit(monkeypatch, plan_trip_stub, destination="Lisbon", key="offline-key"):
     monkeypatch.setattr(itinerary, "plan_trip", plan_trip_stub)
     app = AppTest.from_file(APP, default_timeout=30).run()
@@ -118,8 +128,11 @@ def submit(monkeypatch, plan_trip_stub, destination="Lisbon", key="offline-key")
 def test_app_keeps_the_plan_across_reruns(monkeypatch):
     calls = []
     app = submit(monkeypatch, lambda *args: calls.append(args) or ("notes", make_plan(3)))
+    download_url = app.download_button[0].url
+    app.download_button[0].click().run()
     app.run()
     assert len(calls) == 1
+    assert app.download_button[0].url == download_url
     assert [item.value for item in app.subheader] == ["Day 1: Stop 1", "Day 2: Stop 2", "Day 3: Stop 3"]
 
 
