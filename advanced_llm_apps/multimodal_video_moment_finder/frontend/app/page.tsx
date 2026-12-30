@@ -164,7 +164,7 @@ export default function Home() {
 
   const jumpToMoment = (moment: Moment) => {
     setVideoTimestamp(moment.timestamp);
-    const switchingVideo = moment.video_id !== selectedVideo;
+    const switchingVideo = moment.video_id !== activeVideo?.video_id;
     setSelectedVideo(moment.video_id);
     const seek = () => {
       if (videoRef.current) {

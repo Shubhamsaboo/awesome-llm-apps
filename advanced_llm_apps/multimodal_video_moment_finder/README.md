@@ -106,6 +106,20 @@ needed. They cover same-name uploads, failed retries, playback filenames, and
 compatibility with existing index rows. The store tests also check that long
 videos keep one embedding per frame across Chroma's write batches.
 
+To check that the first search result plays in the video already on screen,
+run from `frontend/` with ffmpeg (libvpx) on your PATH:
+
+```bash
+npm ci --ignore-scripts
+npm install --no-save --ignore-scripts esbuild@0.25.12 playwright@1.58.2
+npx playwright install chromium
+node --test test/first-result.test.mjs
+```
+
+If you already have Chromium, set `CHROMIUM_PATH` to its executable instead
+of installing it. The test runs the page in an offline browser with a generated
+clip and simulated search results. It needs no backend or API key.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |
