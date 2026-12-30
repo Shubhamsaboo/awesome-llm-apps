@@ -46,6 +46,9 @@ HUNK_RE = re.compile(
     r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$"
 )
 HEADER_PATH_RE = re.compile(r'"(?:\\.|[^"\\])*"|\S+', re.ASCII)
+# A diff ends its lines with a line feed. str.splitlines() also cuts at \f, \v, U+0085, U+2028 and others,
+# which a path that git did not quote and a changed line may hold.
+LINE_END_RE = re.compile(r"\r\n|\r|\n")
 REQUIREMENTS_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9_.-]*)")
 JSON_PROPERTY_RE = re.compile(r'^\s*"([A-Za-z0-9@/_.-]+)"\s*:\s*(.+?)[,]?\s*$')
 PYPROJECT_STRING_RE = re.compile(r'^\s*["\']([A-Za-z0-9][A-Za-z0-9_.-]*)[^"\']*["\']\s*,?\s*(?:\]\s*)?(?:#.*)?$')
@@ -70,6 +73,22 @@ def clean_path(value):
     return value
 
 
+def header_paths(rest):
+    """The two paths of a "diff --git" line.
+
+    Git quotes a path with a quote, a backslash or a control character in it and, unless
+    core.quotePath is off, one with a non-ASCII character. It does not quote a path with a
+    space: `a/my file.txt b/my file.txt`. Where nothing was renamed, both halves are the
+    same path, so the line is cut in its middle. A rename has its own lines.
+    """
+    parts = HEADER_PATH_RE.findall(rest)
+    if len(parts) > 2 and '"' not in rest and len(rest) % 2 and rest[len(rest) // 2] == " ":
+        old, new = rest[:len(rest) // 2], rest[len(rest) // 2 + 1:]
+        if old == new or old.split("/", 1)[1:] == new.split("/", 1)[1:] != []:
+            return clean_path(old), clean_path(new)
+    return [clean_path(part) for part in parts[:2]] + [None] * (2 - len(parts[:2]))
+
+
 def new_file(old_path=None, new_path=None):
     return {
         "old_path": old_path,
@@ -86,12 +105,9 @@ def parse_diff(text):
     hunk = None
     old_remaining = new_remaining = 0
 
-    for raw in text.splitlines():
+    for raw in LINE_END_RE.split(text):
         if raw.startswith("diff --git "):
-            parts = HEADER_PATH_RE.findall(raw)
-            old_path = clean_path(parts[2]) if len(parts) > 2 else None
-            new_path = clean_path(parts[3]) if len(parts) > 3 else None
-            current = new_file(old_path, new_path)
+            current = new_file(*header_paths(raw[len("diff --git "):]))
             files.append(current)
             hunk = None
             continue
@@ -557,9 +573,25 @@ def classify(files, intent, hunk_threshold, manifests=()):
     }
 
 
+# parse_diff() reads the default form of a diff. Many people set diff.mnemonicPrefix (paths start
+# with i/ and w/), colors that stay on in a pipe, or diff.submodule=log (no diff of a submodule).
+GIT_DEFAULTS = [
+    part
+    for setting in (
+        "diff.mnemonicPrefix=false", "diff.noprefix=false", "diff.srcPrefix=a/", "diff.dstPrefix=b/",
+        "diff.relative=false", "diff.submodule=short", "color.diff=false",
+        # A path is quoted the same way for everyone, copies are not searched for, a submodule that
+        # moved is in the diff, and the hunks are cut the same way. These are git's defaults.
+        "core.quotePath=true", "diff.renames=true", "diff.ignoreSubmodules=untracked",
+        "diff.algorithm=myers", "diff.interHunkContext=0",
+    )
+    for part in ("-c", setting)
+]
+
+
 def run_git(repo, args):
     result = subprocess.run(
-        ["git", "-C", repo, *args],
+        ["git", *GIT_DEFAULTS, "-C", repo, *args],
         capture_output=True,
         text=True,
         # Decode git output as UTF-8. With text=True and no encoding, Python uses
