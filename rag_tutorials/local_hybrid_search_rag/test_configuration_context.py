@@ -15,7 +15,7 @@ class State(dict):
 
 class ConfigurationContextTests(unittest.TestCase):
     def run_app(self, *, save=True, upload=False, fail_config=False,
-                fail_ingestion=False, question=None):
+                fail_ingestion=False, question=None, fail_at=None, no_matches=False):
         path = Path(__file__).with_name("local_main.py")
         old_config, new_config = object(), object()
         old_history = [("What is the old policy?", "The old policy allows 30 days.")]
@@ -40,9 +40,11 @@ class ConfigurationContextTests(unittest.TestCase):
         raglite.insert_document = Mock()
         if fail_ingestion:
             raglite.insert_document.side_effect = ValueError("fixture ingestion failure")
-        raglite.hybrid_search = Mock(return_value=(["new-chunk"], [0.9]))
+        raglite.hybrid_search = Mock(return_value=([], []) if no_matches else (["new-chunk"], [0.9]))
         raglite.retrieve_chunks = Mock(return_value=["new evidence"])
         raglite.rerank_chunks = Mock(return_value=["new evidence"])
+        if fail_at:
+            getattr(raglite, fail_at).side_effect = RuntimeError("fixture search failure")
         raglite.rag = Mock(return_value=iter(["new answer"]))
         rerankers = types.ModuleType("rerankers")
         rerankers.Reranker = Mock()
@@ -95,6 +97,24 @@ class ConfigurationContextTests(unittest.TestCase):
             {"role": "user", "content": history[0][0]},
             {"role": "assistant", "content": history[0][1]},
         ])
+        self.assertEqual(state.chat_history, history + [("Follow up", "new answer")])
+
+    def test_search_failure_does_not_add_a_general_answer_to_history(self):
+        for stage in ("hybrid_search", "retrieve_chunks", "rerank_chunks"):
+            with self.subTest(stage=stage):
+                state, ui, model, _, _, history = self.run_app(
+                    save=False, question="Follow up", fail_at=stage)
+                model.rag.assert_not_called()
+                ui.error.assert_called_once()
+                self.assertEqual(state.chat_history, history)
+
+    def test_no_matches_still_uses_general_knowledge(self):
+        state, ui, model, _, _, history = self.run_app(
+            save=False, question="Follow up", no_matches=True)
+        ui.error.assert_not_called()
+        ui.info.assert_called_once_with("Answering from general knowledge.")
+        model.rag.assert_called_once()
+        self.assertEqual(model.rag.call_args.kwargs["search"], [])
         self.assertEqual(state.chat_history, history + [("Follow up", "new answer")])
 
     def test_failed_configuration_keeps_the_working_context(self):

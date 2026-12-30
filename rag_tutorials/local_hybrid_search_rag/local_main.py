@@ -4,7 +4,7 @@ import logging
 import streamlit as st
 from raglite import RAGLiteConfig, insert_document, hybrid_search, retrieve_chunks, rerank_chunks, rag
 from rerankers import Reranker
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from pathlib import Path
 import time
 import warnings
@@ -71,7 +71,7 @@ def process_document(file_path: str) -> bool:
         logger.error(f"Error processing document: {str(e)}")
         return False
 
-def perform_search(query: str) -> List[dict]:
+def perform_search(query: str) -> Optional[List[Any]]:
     """Conducts a hybrid search and returns reranked results.
 
     This function performs a hybrid search using the provided query and
@@ -82,8 +82,7 @@ def perform_search(query: str) -> List[dict]:
         query (str): The search query string.
 
     Returns:
-        List[dict]: A list of dictionaries containing reranked search results.
-        Returns an empty list if no results are found or if an error occurs."""
+        Reranked chunks, an empty list for no matches, or None if the search failed."""
     try:
         chunk_ids, scores = hybrid_search(query, num_results=10, config=st.session_state.my_config)
         if not chunk_ids:
@@ -92,7 +91,7 @@ def perform_search(query: str) -> List[dict]:
         return rerank_chunks(query, chunks, config=st.session_state.my_config)
     except Exception as e:
         logger.error(f"Search error: {str(e)}")
-        return []
+        return None
 
 def handle_fallback(query: str) -> str:
     try:
@@ -210,7 +209,10 @@ def main():
                 message_placeholder = st.empty()
                 try:
                     reranked_chunks = perform_search(query=user_input)
-                    if not reranked_chunks or len(reranked_chunks) == 0:
+                    if reranked_chunks is None:
+                        st.error("Could not search your documents. Please try again.")
+                        return
+                    if not reranked_chunks:
                         logger.info("No relevant documents found. Falling back to local LLM.")
                         with st.spinner("Using general knowledge to answer..."):
                             full_response = handle_fallback(user_input)
