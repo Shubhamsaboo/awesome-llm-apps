@@ -131,7 +131,7 @@ Once connected, your AI agent gets four diagramming tools and renders an interac
 | `⌥T` (`Alt + T`) | Create a new blank canvas tab (standalone) |
 | `⌥[` / `⌥]` (`Alt + [` / `]`) | Step to previous / next canvas tab (standalone) |
 | `⌥1` – `⌥9` (`Alt + 1..9`) | Switch directly to canvas tab 1–9 (standalone) |
-| `Ctrl/⌘ + Z` / `Ctrl/⌘ + Shift + Z` | Undo / Redo |
+| `Ctrl/⌘ + Z` / `Ctrl/⌘ + Shift + Z` | Undo / Redo. Selecting a shape without moving it keeps Redo available. |
 | `Ctrl/⌘ + D` | Duplicate selection |
 | `Ctrl/⌘ + \` | Show or hide the left style panel |
 
