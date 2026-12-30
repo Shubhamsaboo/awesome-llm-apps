@@ -314,17 +314,50 @@ def load_package_json(text):
     return entries
 
 
-def load_manifest(path):
-    """Select a parser from the manifest name."""
-    # pip and npm skip a byte order mark; pyproject.toml must not have one.
-    encoding = "utf-8" if path.name == "pyproject.toml" else "utf-8-sig"
+# Longest marks first: the UTF-32 LE mark begins with the UTF-16 LE mark.
+BYTE_ORDER_MARKS = (
+    (codecs.BOM_UTF32_LE, "UTF-32"),
+    (codecs.BOM_UTF32_BE, "UTF-32"),
+    (codecs.BOM_UTF8, "UTF-8"),
+    (codecs.BOM_UTF16_LE, "UTF-16"),
+    (codecs.BOM_UTF16_BE, "UTF-16"),
+)
+
+
+def read_manifest(path):
+    """Decode a manifest as the tool that owns it does, or refuse it by name."""
     try:
         data = path.read_bytes()
-        if path.suffix == ".txt" and data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
-            encoding = "utf-16"  # Windows PowerShell writes `pip freeze > requirements.txt` like this
-        text = data.decode(encoding)
-    except (OSError, UnicodeDecodeError) as error:
+    except OSError as error:
         raise ValueError("could not read %s: %s" % (path, error)) from error
+
+    mark = next((name for bom, name in BYTE_ORDER_MARKS if data.startswith(bom)), "")
+    if path.name == "pyproject.toml":
+        # TOML is UTF-8 with no byte order mark, and tomllib rejects one.
+        codecs_by_mark = {"": "utf-8"}
+    elif path.name == "package.json":
+        # npm reads UTF-8 and skips its mark.
+        codecs_by_mark = {"": "utf-8", "UTF-8": "utf-8-sig"}
+    else:
+        # pip skips a UTF-8 mark and decodes UTF-16, which Windows PowerShell
+        # writes for `pip freeze > requirements.txt`.
+        codecs_by_mark = {"": "utf-8", "UTF-8": "utf-8-sig", "UTF-16": "utf-16"}
+    if mark not in codecs_by_mark:
+        raise ValueError(
+            "could not read %s: a %s byte order mark is not supported in %s; "
+            "save the file as UTF-8 without a byte order mark" % (path, mark, path.name)
+        )
+    try:
+        text = data.decode(codecs_by_mark[mark])
+    except UnicodeDecodeError as error:
+        raise ValueError("could not read %s: %s" % (path, error)) from error
+    # Path.read_text() translated CRLF and CR; keep those files on the same lines.
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def load_manifest(path):
+    """Select a parser from the manifest name."""
+    text = read_manifest(path)
 
     if path.name == "package.json":
         return load_package_json(text)
