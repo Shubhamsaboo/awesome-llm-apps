@@ -214,6 +214,28 @@ class SpeechSynthesisTests(unittest.TestCase):
 
 
 class StreamlitSessionTests(unittest.TestCase):
+    def test_empty_research_or_script_shows_the_original_error(self):
+        for replies, message in [
+            ([""], "Gemini returned empty history research for Rome."),
+            (["History notes", " "], "Gemini returned an empty tour script for Rome."),
+        ]:
+            with (
+                self.subTest(message=message),
+                patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True),
+                patch.object(tour_agent, "_create_client") as client,
+                patch.object(tour_agent, "synthesize_speech") as speak,
+            ):
+                models = client.return_value.aio.__aenter__.return_value.models
+                models.generate_content = AsyncMock(side_effect=[SimpleNamespace(text=t) for t in replies])
+                app = AppTest.from_file(str(APP_PATH)).run()
+                next(w for w in app.text_input if w.label == "Location").set_value("Rome")
+                app.multiselect[0].set_value(["History"])
+                app.button[0].click().run()
+
+                self.assertEqual(list(app.exception), [])
+                self.assertIn(message, app.error[0].value)
+                speak.assert_not_called()
+
     def test_tour_survives_reruns_and_keeps_its_original_location(self):
         wav = _make_wav(b"\x00\x00" * 160)
         with (
