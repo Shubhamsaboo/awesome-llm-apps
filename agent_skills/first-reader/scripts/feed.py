@@ -322,6 +322,15 @@ def chunk(text):
     return out
 
 
+def read_draft(path):
+    """Require a first passage before resetting any reader's session."""
+    text = Path(path).read_text(encoding="utf-8")
+    chunks = chunk(text)
+    if not chunks:
+        sys.exit("Cannot start a read with an empty draft.")
+    return text, chunks
+
+
 BRIEFING = ("You are this persona encountering this text cold. React honestly; "
             "your persona's patience budget is real, and quitting is a finding, "
             "not a failure.")
@@ -347,8 +356,7 @@ def dwell_floor(text, factor):
 
 class Feed:
     def __init__(self, draft, run_dir, names, persona_titles, dwell):
-        text = Path(draft).read_text(encoding="utf-8")
-        self.chunks = chunk(text)
+        text, self.chunks = read_draft(draft)
         self.words = words(text)
         self.run_dir = Path(run_dir)
         self.dwell = dwell
@@ -615,9 +623,8 @@ def cmd_start(args):
         return _print_served(_call(base, "start"))
     if not args.draft or not args.session:
         sys.exit("file mode needs: feed.py start <draft> --session <dir>  (or set READER_FEED)")
+    text, chunks = read_draft(args.draft)
     d = Path(args.session); d.mkdir(parents=True, exist_ok=True)
-    text = Path(args.draft).read_text(encoding="utf-8")
-    chunks = chunk(text)
     state = {"draft": str(args.draft), "persona": args.persona or "unnamed",
              "chunks": chunks, "cursor": 0, "done": False, "started": time.time()}
     save(d, state)

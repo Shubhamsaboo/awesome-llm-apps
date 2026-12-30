@@ -19,6 +19,9 @@ offline, has no dependencies, and sends nothing off your machine.
 
 ## Use
 
+The feed rejects empty drafts and drafts containing only whitespace before
+it replaces any previous session or reading log.
+
 Point your agent at a draft file, or paste the draft, and say who it is for:
 
 > review this, it's a launch post for backend engineers on our blog
