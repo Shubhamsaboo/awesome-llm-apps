@@ -34,7 +34,7 @@ Then: "hand this task to my labmate", "package this for my student", "write a ta
 | `REF_MISSING` (warning) | BRIEF.md or START_HERE.md names a file that is neither in the bundle nor in the manifest |
 | `CRITERIA_MISSING`, `CRITERIA_VAGUE` | no acceptance table, or a row without a command in backticks or without an expected output ("works" does not count) |
 | `NO_PROMPT` | START_HERE.md has no paste-in prompt, or it does not point the agent at BRIEF.md |
-| `SECRET`, `CRED_FILE`, `JUNK` | keys, tokens and passwords (placeholders like `<your key>` and code like `api_key = os.environ["API_KEY"]` pass; prefixed/quoted keys require a digit in the value, so review digitless passphrases manually), `.env` and key files (`.env.example` passes), `.git/` and caches |
+| `SECRET`, `CRED_FILE`, `JUNK` | Keys, tokens, passwords, credential files, `.git/` and caches. Placeholders and `.env.example` pass. A lone lookup like `api_key = os.environ["API_KEY"]` passes in source files (including comments), programming-language fences in Markdown and inline backticks. Treat lookups in config, prose and untagged blocks as values. The checker flags non-placeholder literal fallbacks of 8+ non-space characters containing a digit or resembling a JWT, even in code. Review digitless passphrases and multiline defaults manually. |
 | `ABS_PATH`, `USERNAME` | `/Users/<name>/`, `/home/<name>/`, `C:\Users\<name>\`, and any name passed with `--user` |
 | `NOTEBOOK_OUTPUT` (warning) | notebooks that still carry outputs |
 | `NOT_READ` (warning) | a file over 50 MB, which is not searched for secrets, paths and names |
