@@ -106,6 +106,19 @@
       "evals_dir": "agent_skills/evals/shift-brief"
     },
     {
+      "name": "sql-null-rewrite-auditor",
+      "path": "agent_skills/sql-null-rewrite-auditor",
+      "description": "Audits SQL queries, migrations, and refactored WHERE/aggregate clauses for three-valued logic (NULL) bugs where a seemingly equivalent rewrite silently changes query results when a column can be NULL. Runs a deterministic Python checker over SQL files or inline queries, respects NOT NULL DDL constraints, and prints concrete two-row counterexamples for unsafe NOT IN subqueries, unequal filters, negated predicates, CASE col WHEN NULL, SUM(a + b), COUNT(col), AVG(col), and ORDER BY LIMIT 1 traps. Use when reviewing SQL queries, auditing SQL rewrites, refactoring SQL migrations, checking nullable columns, or when the user asks to check SQL for NULL safety or three-valued logic bugs.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "zuhalsicim",
+        "version": "1.0.0",
+        "source": "https://github.com/zuhalsicim/sql-rewrite-scorecard"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/sql-null-rewrite-auditor",
+      "evals_dir": "agent_skills/evals/sql-null-rewrite-auditor"
+    },
+    {
       "name": "thinking-out-loud",
       "path": "agent_skills/thinking-out-loud",
       "description": "A contract for what the agent does when a long, messy, stream-of-consciousness ramble arrives (usually voice dictation): act on nothing until the echo brief is approved. The echo audits the entire transfer, mission, locked decisions and constraints, open questions, flips and parked tangents, with the model's inferences and guesses quarantined away from the user's own phrasing, so the user verifies what the model believes, not just what it doubts. Use when the user says \"let me think out loud\" or wants to ramble a bit before building anything, when a message opens with a speech-to-text preamble like \"switching to voice, sorry for typos\", when input is a long weakly punctuated stream with restarts and mid-message reversals (\"actually no, wait, scrap that idea entirely\"), or when the user asks to be interviewed about a fuzzy half-formed idea. Includes an optional capture mode for rambles spread across several messages and an optional targeted interview.",

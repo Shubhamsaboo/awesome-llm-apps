@@ -82,6 +82,7 @@ npm start
 *   [🎙️ Thinking Out Loud](agent_skills/thinking-out-loud/) - Turns a voice ramble into a brief you approve before the agent acts
 *   [🧾 Notary](agent_skills/notary/) - Makes your agent show a checkable source for every number it reports
 *   [📨 Shift Brief](agent_skills/shift-brief/) - Packs a task and its files so a teammate's agent can start on its own
+*   [🛡️ SQL NULL Rewrite Auditor](agent_skills/sql-null-rewrite-auditor/) - Audits SQL queries and migrations for three-valued logic (`NULL`) bugs with two-row counterexamples
 *   [♾️ Self-Improving Agent Skills](agent_skills/self-improving-agent-skills/) - Tests and rewrites your skills with Gemini and Google ADK
 
 ### 🔌 Coding Agent Plugins

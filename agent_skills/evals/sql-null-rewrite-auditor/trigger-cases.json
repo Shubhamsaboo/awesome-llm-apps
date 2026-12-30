@@ -1,0 +1,54 @@
+{
+  "skill": "sql-null-rewrite-auditor",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {
+      "id": "audit-sql-null-safety",
+      "prompt": "audit these SQL queries for NULL safety and three-valued logic bugs",
+      "should_trigger": true,
+      "assert": "Runs scripts/audit_sql.py over the SQL files and reports any NULL-unsafe rewrites with counterexamples."
+    },
+    {
+      "id": "check-sql-rewrite-not-in",
+      "prompt": "check if rewriting this SQL subquery to NOT IN is safe with nullable columns",
+      "should_trigger": true,
+      "assert": "Flags SQLN01 with a two-row counterexample and suggests NOT EXISTS."
+    },
+    {
+      "id": "review-sql-migration-aggregates",
+      "prompt": "review our SQL migration where we refactored SUM(a + b) and AVG(col) on nullable columns",
+      "should_trigger": true,
+      "assert": "Runs the auditor with the schema DDL and flags SQLN07/SQLN09 on nullable columns."
+    },
+    {
+      "id": "check-order-by-limit-null",
+      "prompt": "is replacing MIN(price) with ORDER BY price ASC LIMIT 1 equivalent in SQL when price can be NULL",
+      "should_trigger": true,
+      "assert": "Flags SQLN10 showing that SQLite/MySQL return NULL under NULLS FIRST."
+    },
+    {
+      "id": "near-miss-format-sql",
+      "prompt": "reformat and indent this SQL query nicely with uppercase keywords",
+      "should_trigger": false,
+      "assert": "Does not trigger for pure SQL pretty-printing."
+    },
+    {
+      "id": "near-miss-python-deps",
+      "prompt": "check requirements.txt for unpinned and conflicting Python packages",
+      "should_trigger": false,
+      "assert": "Routes to dependency-doctor, not sql-null-rewrite-auditor."
+    },
+    {
+      "id": "near-miss-git-history",
+      "prompt": "who wrote this function in git history and why does it exist",
+      "should_trigger": false,
+      "assert": "Routes to commit-archaeologist, not sql-null-rewrite-auditor."
+    },
+    {
+      "id": "near-miss-benchmark-receipts",
+      "prompt": "summarize my experiment metrics and show receipts for every number",
+      "should_trigger": false,
+      "assert": "Routes to notary, not sql-null-rewrite-auditor."
+    }
+  ]
+}

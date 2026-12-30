@@ -1,0 +1,25 @@
+{
+  "skill_name": "sql-null-rewrite-auditor",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review this SQL refactor: SELECT id FROM orders WHERE user_id NOT IN (SELECT id FROM suspended) AND status <> 'closed'. Schema has orders(id INT PRIMARY KEY, user_id INT NOT NULL, status TEXT) and suspended(id INT).",
+      "expected_output": "Flags SQLN01 on the NOT IN subquery (because suspended.id can be NULL) and SQLN04 on status <> 'closed' (because status is nullable), with concrete counterexamples and safe rewrites using NOT EXISTS and IS DISTINCT FROM.",
+      "expectations": [
+        "Runs scripts/audit_sql.py with the provided schema",
+        "Reports SQLN01 even though orders.user_id is NOT NULL because suspended.id may be NULL",
+        "Reports SQLN04 on nullable status column with a two-row counterexample",
+        "Suggests NOT EXISTS and IS DISTINCT FROM (or explicit IS NULL handling)"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Check whether SUM(price + tax) and COUNT(price) are safe on CREATE TABLE invoices(id INT PRIMARY KEY, price INT NOT NULL, tax INT NOT NULL).",
+      "expected_output": "Passes schema DDL to scripts/audit_sql.py and confirms zero findings because both price and tax are declared NOT NULL.",
+      "expectations": [
+        "Passes --schema to scripts/audit_sql.py",
+        "Reports 0 findings when every referenced column is declared NOT NULL"
+      ]
+    }
+  ]
+}

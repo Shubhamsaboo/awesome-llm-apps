@@ -27,6 +27,7 @@ Most "skills" on registries are text-only prompt dumps: advice the model already
 | [🔭 scope-creep-detector](scope-creep-detector/) | Checks a diff against its stated intent, flags unrelated files and scope signals, and recommends what to keep, split, or justify |
 | [♾️ self-improving-agent-skills](self-improving-agent-skills/) | Automatically optimizes agent skills using Gemini and ADK |
 | [📨 shift-brief](shift-brief/) | Packages a sub-task for a labmate or coauthor as a bundle their agent can start from alone: traces the files it needs, strips secrets and machine paths, writes acceptance criteria as commands, then `check_bundle.py` and a fresh agent with only the bundle find what is missing before anything is sent |
+| [🛡️ sql-null-rewrite-auditor](sql-null-rewrite-auditor/) | Audits SQL queries, migrations, and refactored clauses for three-valued logic (`NULL`) bugs using a zero-dependency offline checker that respects `NOT NULL` DDL schemas and prints concrete two-row counterexamples |
 | [🎙️ thinking-out-loud](thinking-out-loud/) | Audit what your agent heard before it acts: on any voice ramble it echoes back a scannable brief with its own guesses quarantined and your reversals flagged, because follow-up questions only verify what the model doubts, while the echo verifies what it believes |
 
 More coming, released one at a time.
