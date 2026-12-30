@@ -1,4 +1,5 @@
 from code_blocks import match_code_blocks
+from column_kinds import column_kind, read_dates
 import os
 import hashlib
 import tempfile
@@ -9,6 +10,17 @@ from agno.agent import Agent
 from agno.models.openai import OpenAIResponses
 from agno.tools.duckdb import DuckDbTools
 from agno.tools.pandas import PandasTools
+
+def compact_dates(values):
+    """Read whole numbers such as 20241231 as dates. Any other column is returned as it is."""
+    present = values.dropna()
+    if present.empty or not pd.api.types.is_numeric_dtype(present):
+        return values
+    if not (present.between(10_000_000, 99_999_999).all() and (present % 1 == 0).all()):
+        return values
+    dates = pd.to_datetime(values, format='%Y%m%d', errors='coerce')
+    return dates if dates.notna().any() else values
+
 
 # Function to preprocess and save the uploaded file
 def preprocess_and_save(file):
@@ -24,18 +36,15 @@ def preprocess_and_save(file):
             st.error("Unsupported file format. Please upload a CSV or Excel file.")
             return None, None, None
         
+        # Numeric YYYYMMDD values in a date column are dates, not nanoseconds since 1970.
+        for col in df.columns:
+            if column_kind(col) == 'date':
+                df[col] = compact_dates(df[col])
+
         # Parse dates and numeric columns
         for col in df.columns:
-            if 'date' in col.lower():
-                # Numeric YYYYMMDD values otherwise become nanoseconds since 1970.
-                values = df[col].dropna()
-                compact = (
-                    not values.empty
-                    and pd.api.types.is_numeric_dtype(values)
-                    and values.between(10_000_000, 99_999_999).all()
-                    and (values % 1 == 0).all()
-                )
-                df[col] = pd.to_datetime(df[col], format='%Y%m%d' if compact else None, errors='coerce')
+            if column_kind(col) == 'date':
+                df[col] = read_dates(df[col])
             elif df[col].dtype == 'object':
                 try:
                     df[col] = pd.to_numeric(df[col])

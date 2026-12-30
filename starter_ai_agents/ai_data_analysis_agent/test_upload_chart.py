@@ -84,3 +84,68 @@ def test_compact_dates_match_in_preview_and_yearly_totals(monkeypatch, tmp_path,
         "SELECT year(visit_date), sum(visits) FROM uploaded_data GROUP BY 1 ORDER BY 1 NULLS LAST"
     )
     assert totals.fetchall() == [(2024, 12), (2025, 8), (None, 1)]
+
+
+def _fill(upload, extension, header, rows):
+    if extension == "xlsx":
+        workbook = Workbook()
+        for row in [header] + rows:
+            workbook.active.append(row)
+        workbook.save(upload)
+    else:
+        for row in [header] + rows:
+            upload.write((",".join("" if cell is None else str(cell) for cell in row) + "\n").encode())
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+def test_date_shaped_identifiers_and_counts_are_not_dates(monkeypatch, tmp_path, extension):
+    upload = BytesIO()
+    upload.name = f"votes.{extension}"
+    header = ["update_count", "date_count", "candidate_id", "update_id", "candidate", "visits"]
+    _fill(upload, extension, header, [[20241231] * 5 + [12], [20250101] * 5 + [8]])
+
+    app, connection = _run_upload(monkeypatch, tmp_path, upload)
+    preview = app.dataframe[0].value
+    for column in header[:5]:
+        assert preview[column].tolist() == [20241231, 20250101]
+    assert app.selectbox[0].options == header
+    kept = connection.sql(
+        "SELECT count(update_count), count(date_count), count(candidate_id), count(update_id), count(candidate),"
+        " sum(update_count), sum(date_count), max(candidate_id), typeof(candidate_id), typeof(update_id)"
+        " FROM uploaded_data GROUP BY ALL"
+    )
+    assert kept.fetchall() == [(2, 2, 2, 2, 2, 40491332, 40491332, 20250101, "BIGINT", "BIGINT")]
+
+
+@pytest.mark.parametrize("column", ["VisitDate", "Visit Date", "visitdate", "updated_at", "CreatedOn"])
+def test_compact_dates_in_every_kind_of_date_column(monkeypatch, tmp_path, column):
+    upload = BytesIO()
+    upload.name = "visits.csv"
+    _fill(upload, "csv", [column, "visits"], [[20241231, 12], [20250101, 8], [None, 1]])
+
+    app, connection = _run_upload(monkeypatch, tmp_path, upload)
+    dates = app.dataframe[0].value[column]
+    assert dates.dt.strftime("%Y-%m-%d").fillna("").tolist() == ["2024-12-31", "2025-01-01", ""]
+    totals = connection.sql(f'SELECT year("{column}"), sum(visits) FROM uploaded_data GROUP BY 1 ORDER BY 1 NULLS LAST')
+    assert totals.fetchall() == [(2024, 12), (2025, 8), (None, 1)]
+
+
+@pytest.mark.parametrize("extension", ["xlsx", "csv"])
+@pytest.mark.parametrize(
+    "numbers",
+    [
+        [45000, 45001],  # Excel day numbers
+        [20241231, 5],  # not eight digits throughout
+        [99999999, 12345678],  # eight digits, but no date among them
+        [1704067200, 1704153600],  # seconds since 1970
+    ],
+)
+def test_other_numbers_in_a_date_column_are_kept(monkeypatch, tmp_path, extension, numbers):
+    upload = BytesIO()
+    upload.name = f"visits.{extension}"
+    _fill(upload, extension, ["visit_date", "visits"], [[numbers[0], 12], [numbers[1], 8]])
+
+    app, connection = _run_upload(monkeypatch, tmp_path, upload)
+    assert app.dataframe[0].value["visit_date"].tolist() == numbers
+    kept = connection.sql("SELECT visit_date, typeof(visit_date) FROM uploaded_data ORDER BY visits DESC")
+    assert kept.fetchall() == [(numbers[0], "BIGINT"), (numbers[1], "BIGINT")]
