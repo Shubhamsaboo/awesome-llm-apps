@@ -70,4 +70,11 @@ def read_dates(values):
     if not present.empty and pd.api.types.is_numeric_dtype(present):
         return values  # pandas would count a number as nanoseconds since 1970.
     dates = pd.to_datetime(values, errors='coerce')
+    # pandas can infer one precision from the first timestamp and drop the other.
+    missing = values[dates.isna()].dropna()
+    if not missing.empty and dates.notna().any():
+        timestamps = missing[missing.astype(str).str.match(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:")]
+        recovered = pd.to_datetime(timestamps, format="ISO8601", errors="coerce")
+        if recovered.dtype == dates.dtype:
+            dates = dates.fillna(recovered)
     return dates if present.empty or dates.notna().any() else values
