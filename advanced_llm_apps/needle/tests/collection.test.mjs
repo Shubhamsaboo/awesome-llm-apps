@@ -13,7 +13,22 @@ function openPage(t, html, { reply, segmenter = true } = {}) {
     pretendToBeVisual: true,
   });
   t.after(() => window.close());
-  const counts = { contains: 0, style: 0, rects: 0 };
+  const counts = { contains: 0, style: 0, rects: 0, ancestors: 0 };
+  for (const method of ["matches", "closest"]) {
+    const original = window.Element.prototype[method];
+    window.Element.prototype[method] = function (selector) {
+      if (selector.includes("contenteditable")) {
+        // closest() searches the entire ancestor chain for these nested quotes.
+        for (
+          let el = this;
+          el;
+          el = method === "closest" ? el.parentElement : null
+        )
+          counts.ancestors++;
+      }
+      return original.call(this, selector);
+    };
+  }
   const style = window.getComputedStyle.bind(window);
   // jsdom computes styles but has no layout boxes.
   window.Element.prototype.getClientRects = function () {
@@ -307,4 +322,18 @@ test("large pages stop containment, layout and style checks at the passage limit
     assert.ok(page.counts.style <= 648);
     assert.match(page.detail(), /some content omitted/);
   }
+});
+
+test("deep quotes reuse ancestor checks and keep intervening navigation out", async (t) => {
+  const depth = 40;
+  const page = openPage(
+    t,
+    "<blockquote>".repeat(depth) +
+      "<div role='menu'><p>Hidden navigation in a quote.</p></div>" +
+      article +
+      "</blockquote>".repeat(depth),
+  );
+  assert.deepEqual(await page.search(), expected);
+  assert.ok(page.counts.ancestors <= 2 * (depth + 10));
+  assert.ok(page.counts.contains <= 2 * (depth + 2));
 });

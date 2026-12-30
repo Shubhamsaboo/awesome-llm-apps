@@ -23,9 +23,13 @@
     closed = false,
     blocks = [],
     highlightStyle = null;
-  function isReadable(el) {
+  const excluded = `${globalThis.NeedleText.CHROME},[hidden]`;
+  function isReadable(el, checkedParent = null) {
+    // The open parent and its ancestors have already passed this check.
+    for (let node = el; node !== checkedParent; node = node.parentElement) {
+      if (node.matches(excluded)) return false;
+    }
     return (
-      !el.closest(`${globalThis.NeedleText.CHROME},[hidden]`) &&
       el.getClientRects().length &&
       getComputedStyle(el).visibility === "visible"
     );
@@ -63,7 +67,7 @@
     for (const el of candidates) {
       while (!full && open.length && !open.at(-1).el.contains(el)) finish();
       if (full) break;
-      if (!isReadable(el)) continue;
+      if (!isReadable(el, open.at(-1)?.el)) continue;
       if (open.length) open.at(-1).nested = true;
       open.push({ el, nested: false, found: false });
     }
