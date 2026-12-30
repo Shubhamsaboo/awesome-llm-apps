@@ -14,7 +14,7 @@ This mode sends the documents to Ollama on localhost. Run Streamlit locally to k
 2. Click **Analyze Resume** to see a recommendation and private feedback. This step sends no email and creates no meeting. If the analysis fails, retry it.
 3. Choose **Invite to interview** or **Decline**. You can choose either outcome regardless of the recommendation.
 4. Check the recipient and subject, edit the message and click **Send invitation email** or **Send rejection email**. The app sends the reviewed text directly. If delivery is uncertain, check sent mail before retrying.
-5. After sending an invitation, click **Schedule interview and email details** to let the scheduling and email agents coordinate the Zoom follow-up.
+5. After sending an invitation, click **Schedule interview and email details** to let the scheduling and email agents coordinate the Zoom follow-up. The candidate is emailed only the join link, time, meeting ID and topic that Zoom returned. If scheduling cannot be confirmed, check Zoom and sent mail, tick the retry box and try again. A meeting that was booked is kept, so the retry only sends the email.
 
 Changing the role, resume or recipient clears the review. Choose **New Application** to start over. Send and scheduling status only persist in the current Streamlit session.
 
