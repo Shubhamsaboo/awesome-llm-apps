@@ -1,6 +1,8 @@
-streamlit 
-agno>=2.2.10
-openai
-ollama
-google-search-results
-icalendar
+streamlit>=1.69.0
+agno>=3.3.6
+openai>=3.76.1
+ollama>=0.6.5
+httpx>=0.28.1
+icalendar>=7.3.3
+pydantic>=2.14.4
+python-dotenv>=1.2.5

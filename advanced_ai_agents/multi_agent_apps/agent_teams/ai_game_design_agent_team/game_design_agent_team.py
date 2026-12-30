@@ -1,5 +1,22 @@
 import asyncio
+import os
 import streamlit as st
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
+
+
+def openai_config_entry(api_key):
+    """Build the AutoGen config_list entry for the selected OpenAI model."""
+    entry = {"model": OPENAI_MODEL, "api_key": api_key}
+    if OPENAI_MODEL.lower().startswith("gpt-6-luna"):
+        # GPT-6 Luna reasons by default, and Chat Completions only accepts its
+        # function calls with reasoning disabled. Other models (e.g. gpt-6.2-sol)
+        # reject "none", so the override is Luna-only.
+        entry["reasoning_effort"] = "none"
+    return entry
+
+
 from autogen import (
     SwarmAgent,
     SwarmResult,
@@ -114,7 +131,7 @@ if st.button("Generate Game Concept"):
             - Detail Level: {depth}
             """
 
-            llm_config = {"config_list": [{"model": "gpt-4o-mini","api_key": api_key}]}
+            llm_config = {"config_list": [openai_config_entry(api_key)]}
 
             # initialize context variables
             context_variables = {

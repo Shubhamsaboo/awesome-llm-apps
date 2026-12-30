@@ -1,2 +1,2 @@
 streamlit==1.41.1
-autogen
+autogen==0.6.1

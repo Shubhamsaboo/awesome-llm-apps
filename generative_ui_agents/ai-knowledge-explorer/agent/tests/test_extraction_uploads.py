@@ -1,4 +1,5 @@
 """Uploaded sources must survive an unsuccessful extraction so users can retry."""
+import io
 import json
 from types import SimpleNamespace
 
@@ -106,3 +107,18 @@ def test_cleanup_failure_does_not_discard_extraction(monkeypatch, upload, capsys
     assert result.update["documents"][0]["name"] == "report.txt"
     assert upload.exists()
     assert "file is locked" in capsys.readouterr().out
+
+
+def test_non_ascii_name_in_cleanup_error_does_not_discard_extraction(monkeypatch, upload):
+    named = upload.rename(upload.with_name("1234-报告.txt"))
+    set_reply(monkeypatch, '{"nodes": [], "edges": []}')
+
+    def fail_remove(path):
+        raise PermissionError(13, "file is locked", path)
+
+    monkeypatch.setattr(tools.os, "remove", fail_remove)
+    # A Windows console pipe cannot encode the file name.
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(io.BytesIO(), encoding="cp1252"))
+    result = tools.extract_knowledge.func(runtime())
+    assert result.update["documents"][0]["name"] == "报告.txt"
+    assert named.exists()

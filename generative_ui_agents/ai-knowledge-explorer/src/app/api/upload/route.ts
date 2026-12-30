@@ -11,9 +11,13 @@ export async function POST(req: NextRequest) {
   await mkdir(UPLOAD_DIR, { recursive: true });
 
   const saved: { name: string; path: string }[] = [];
-  for (const file of files) {
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const path = join(UPLOAD_DIR, `${Date.now()}-${safeName}`);
+  const now = Date.now();
+  for (const [i, file] of files.entries()) {
+    let safeName = file.name.replace(/[^\p{L}\p{M}\p{N}._-]/gu, "_");
+    // File systems allow 255 bytes per name; drop the start so the extension stays.
+    while (Buffer.byteLength(safeName) > 241) safeName = safeName.slice(1);
+    // The agent strips a digits-only prefix, so keep it unique without a separator.
+    const path = join(UPLOAD_DIR, `${now + i}-${safeName}`);
     await writeFile(path, file.content, "utf-8");
     saved.push({ name: file.name, path });
   }

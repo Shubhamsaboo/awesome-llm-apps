@@ -1,5 +1,7 @@
+import { auth } from '@/lib/auth';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { recordStartFailure } from '@/lib/plan-attempts';
 
 interface TripFormData {
   name: string;
@@ -27,11 +29,18 @@ interface TripFormData {
 }
 
 export async function POST(request: NextRequest) {
+  let pending: string | undefined;
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id;
+    if (!userId) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+    const secret = process.env.BACKEND_API_SECRET?.trim();
+    if (!secret || !process.env.BACKEND_API_URL) {
+      return NextResponse.json({ error: 'Plan service unavailable' }, { status: 503 });
+    }
     const tripData: TripFormData = await request.json();
 
     // Log the trip data for debugging
-    console.log('Received trip planning data:', JSON.stringify(tripData, null, 2));
 
     // Validate required fields
     if (!tripData.name || !tripData.destination || !tripData.startingLocation) {
@@ -70,13 +79,12 @@ export async function POST(request: NextRequest) {
         beenThereBefore: tripData.beenThereBefore || null,
         lovedPlaces: tripData.lovedPlaces || null,
         additionalInfo: tripData.additionalInfo || null,
-        // userId can be added later when auth is implemented
-        userId: null
+        userId
       }
     });
 
-    console.log('Trip plan saved to database:', savedTripPlan.id);
 
+    pending = savedTripPlan.id;
     const requestBody = {
       trip_plan_id: savedTripPlan.id,
       travel_plan: {
@@ -108,30 +116,21 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    console.log('Request body:', JSON.stringify(requestBody, null, 2));
 
     // Call backend API to trigger trip planning
     const backendResponse = await fetch(`${process.env.BACKEND_API_URL}/api/plan/trigger`, {
       method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(30000),
       headers: {
         'Content-Type': 'application/json',
+        'X-Plan-Key': secret,
       },
       body: JSON.stringify(requestBody)
     });
 
-    if (!backendResponse.ok) {
-      console.error('Backend API error:', await backendResponse.text());
-      return NextResponse.json(
-        {
-          success: false,
-          message: 'Failed to trigger trip planning'
-        },
-        { status: 500 }
-      );
-    }
-
+    if (!backendResponse.ok) throw new Error('Plan service rejected the request');
     const responseData = await backendResponse.json();
-    console.log('Backend response:', JSON.stringify(responseData, null, 2));
 
     return NextResponse.json(
       {
@@ -142,8 +141,13 @@ export async function POST(request: NextRequest) {
       },
       { status: 200 }
     );
-  } catch (error) {
-    console.error('Error processing trip submission:', error);
+  } catch {
+    if (pending) {
+      // A new trip has no accepted attempt yet. If the backend accepted this one
+      // after all (for example after a timeout), its status is left alone.
+      await recordStartFailure(prisma, pending, null)
+        .catch(() => console.error('Could not record failed plan submission'));
+    }
     return NextResponse.json(
       {
         success: false,

@@ -9,7 +9,7 @@ import { NextRequest } from "next/server";
 import { MCPAppsMiddleware, getServerHash } from "@ag-ui/mcp-apps-middleware";
 import { map } from "rxjs/operators";
 import { E2BWorkspaceProvider } from "@/lib/workspace/e2b";
-import { getDefaultMcpServers, type McpServerConfig } from "@/lib/mcp-defaults";
+import { selectedServers, type McpServerConfig } from "@/lib/mcp-defaults";
 
 // Allow up to 5 minutes for long agent loops
 export const maxDuration = 300;
@@ -19,24 +19,6 @@ export const maxDuration = 300;
  * (e.g. direct API calls, curl tests).
  * In normal frontend usage the header is always sent by DynamicCopilotKitProvider.
  */
-function readMcpServersFromHeader(req: NextRequest): McpServerConfig[] {
-  try {
-    const raw = req.headers.get("x-mcp-servers");
-    if (raw == null) return getDefaultMcpServers();
-    const parsed = JSON.parse(raw) as McpServerConfig[];
-    if (!Array.isArray(parsed)) return getDefaultMcpServers();
-    console.log(
-      "[copilotkit] MCP servers from header:",
-      parsed.map((s) => s.url),
-    );
-    return parsed;
-  } catch {
-    console.warn(
-      "[copilotkit] Failed to parse x-mcp-servers header, using defaults",
-    );
-    return getDefaultMcpServers();
-  }
-}
 
 /**
  * Subclass that fixes widget HTML for CSP-safe rendering:
@@ -575,7 +557,7 @@ Always pass the workspaceId from provision_workspace to every subsequent backend
 // issues e.g. #2416 (tool result / RunError handling) and runtime agent-loop options.
 
 export const POST = async (req: NextRequest) => {
-  const mcpServers = readMcpServersFromHeader(req);
+  const mcpServers = selectedServers(req.headers);
 
   const middleware = new MCPAppsMiddlewareFixBase({ mcpServers });
 

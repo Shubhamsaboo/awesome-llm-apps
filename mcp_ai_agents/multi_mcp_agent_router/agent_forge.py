@@ -54,8 +54,8 @@ AGENTS = {
             "Use the available tools to read files and fetch repository data."
         ),
         mcp_servers=[
-            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "/tmp"]},
         ],
     ),
     "security_auditor": Agent(
@@ -75,8 +75,8 @@ AGENTS = {
             "Use the available tools to fetch content and inspect repositories."
         ),
         mcp_servers=[
-            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"]},
-            {"name": "fetch", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-fetch"]},
+            {"name": "github", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-github@2025.4.8"]},
+            {"name": "fetch", "command": "uvx", "args": ["mcp-server-fetch==2026.12.25"]},
         ],
     ),
     "researcher": Agent(
@@ -93,8 +93,8 @@ AGENTS = {
             "Use the available tools to fetch web pages and save research notes."
         ),
         mcp_servers=[
-            {"name": "fetch", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-fetch"]},
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "fetch", "command": "uvx", "args": ["mcp-server-fetch==2026.12.25"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "/tmp"]},
         ],
     ),
     "bim_engineer": Agent(
@@ -114,7 +114,7 @@ AGENTS = {
             "Use the available tools to read and write project files."
         ),
         mcp_servers=[
-            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]},
+            {"name": "filesystem", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem@2.6.0", "/tmp"]},
         ],
     ),
 }
@@ -163,7 +163,11 @@ async def connect_mcp_servers(agent: Agent) -> tuple[AsyncExitStack, list[dict],
 
     try:
         for srv_config in agent.mcp_servers:
-            env = {**os.environ}
+            env = {key: os.environ[key] for key in
+                   ("PATH", "HOME", "USER", "SYSTEMROOT", "TEMP", "TMP", "LANG")
+                   if key in os.environ}
+            if srv_config["name"] == "github" and "GITHUB_PERSONAL_ACCESS_TOKEN" in os.environ:
+                env["GITHUB_PERSONAL_ACCESS_TOKEN"] = os.environ["GITHUB_PERSONAL_ACCESS_TOKEN"]
             if "env" in srv_config:
                 env.update(srv_config["env"])
 
@@ -210,7 +214,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
     messages = history + [{"role": "user", "content": query}]
 
     if not agent.mcp_servers:
-        response = client.messages.create(
+        response = await asyncio.to_thread(
+            client.messages.create,
             model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
@@ -223,7 +228,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
     stack, tools, session_map = await connect_mcp_servers(agent)
 
     try:
-        response = client.messages.create(
+        response = await asyncio.to_thread(
+            client.messages.create,
             model=CLAUDE_MODEL,
             max_tokens=4096,
             system=agent.system_prompt,
@@ -233,7 +239,11 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
         )
 
         # Agentic loop: handle tool calls until we get a final text response
+        rounds_left = 20
         while response.stop_reason == "tool_use":
+            if not rounds_left:
+                raise RuntimeError("Tool round limit reached")
+            rounds_left -= 1
             tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
             tool_results = []
 
@@ -273,7 +283,8 @@ async def run_agent_async(client: Anthropic, agent: Agent, query: str, history: 
             messages.append({"role": "assistant", "content": response.content})
             messages.append({"role": "user", "content": tool_results})
 
-            response = client.messages.create(
+            response = await asyncio.to_thread(
+                client.messages.create,
                 model=CLAUDE_MODEL,
                 max_tokens=4096,
                 system=agent.system_prompt,
@@ -309,8 +320,6 @@ def main():
         st.header("\U0001f511 Configuration")
         api_key = st.text_input("Anthropic API Key", type="password",
                                 help="Get yours at console.anthropic.com")
-        if api_key:
-            os.environ["ANTHROPIC_API_KEY"] = api_key
 
         st.markdown("---")
         st.header("\U0001f916 Agents")

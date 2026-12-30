@@ -116,3 +116,73 @@ def test_rendering_keeps_model_io_responsive_and_closes_clients(monkeypatch, edi
             client.close()
 
     asyncio.run(run())
+
+
+def test_model_defaults_and_env_overrides(monkeypatch):
+    from pathlib import Path
+    from . import agent as agent_module
+
+    for var in ("GEMINI_FLASH_MODEL", "GEMINI_PRO_MODEL", "GEMINI_IMAGE_MODEL"):
+        monkeypatch.delenv(var, raising=False)
+
+    assert agent_module.get_gemini_flash_model() == "gemini-3.8-flash"
+    assert tools.get_gemini_pro_model() == "gemini-3.1-pro-preview"
+    assert tools.get_gemini_image_model() == "gemini-3-pro-image"
+
+    monkeypatch.setenv("GEMINI_FLASH_MODEL", " gemini-custom-flash ")
+    monkeypatch.setenv("GEMINI_PRO_MODEL", " gemini-custom-pro ")
+    monkeypatch.setenv("GEMINI_IMAGE_MODEL", " gemini-custom-image ")
+
+    assert agent_module.get_gemini_flash_model() == "gemini-custom-flash"
+    assert tools.get_gemini_pro_model() == "gemini-custom-pro"
+    assert tools.get_gemini_image_model() == "gemini-custom-image"
+
+    app_dir = Path(__file__).resolve().parent
+    for filename in ("agent.py", "tools.py"):
+        source = (app_dir / filename).read_text(encoding="utf-8")
+        assert "gemini-3-pro-preview" not in source
+        assert "gemini-3-pro-image-preview" not in source
+
+
+def test_rendering_requests_use_configured_models(monkeypatch):
+    async def run():
+        seen_paths = []
+        image_bytes = b"offline-model-rendering"
+
+        async def handle_async(request):
+            seen_paths.append(request.url.path)
+            if ":streamGenerateContent" in request.url.path:
+                chunk = {"candidates": [{"content": {"role": "model", "parts": [
+                    {"inlineData": {"mimeType": "image/png",
+                                    "data": base64.b64encode(image_bytes).decode()}},
+                ]}}]}
+                return httpx.Response(
+                    200, headers={"content-type": "text/event-stream"},
+                    content=f"data: {json.dumps(chunk)}\n\n".encode(),
+                )
+            return httpx.Response(200, json={"candidates": [{"content": {
+                "role": "model", "parts": [{"text": "A room rendering"}]
+            }}]})
+
+        client = genai.Client(api_key="offline-test-key", http_options=types.HttpOptions(
+            base_url="https://example.invalid",
+            async_client_args={"transport": httpx.MockTransport(handle_async)},
+        ))
+        monkeypatch.setattr(tools, "genai", SimpleNamespace(Client=lambda: client))
+        monkeypatch.setenv("GOOGLE_API_KEY", "offline-test-key")
+        monkeypatch.delenv("GEMINI_PRO_MODEL", raising=False)
+        monkeypatch.delenv("GEMINI_IMAGE_MODEL", raising=False)
+        context = SimpleNamespace(state={}, save_artifact=AsyncMock(return_value=0))
+        try:
+            result = await tools.generate_renovation_rendering(
+                context,
+                tools.GenerateRenovationRenderingInput(prompt="A kitchen", asset_name="kitchen"),
+            )
+            assert "successfully" in result
+            assert any("models/gemini-3.1-pro-preview" in p for p in seen_paths), seen_paths
+            assert any("models/gemini-3-pro-image" in p for p in seen_paths), seen_paths
+        finally:
+            await client.aio.aclose()
+            client.close()
+
+    asyncio.run(run())

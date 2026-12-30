@@ -85,6 +85,8 @@ The LLM extracts:
 
 The app lists each distinct reference in order of first mention. If an answer cites only `[3]`, the source keeps its original label `[3]`. References outside the retrieved context are flagged. Check the passages yourself to assess whether they support the answer.
 
+When you add a document, each entity gets an excerpt of up to 200 characters around the first mention of its name. If the model uses a name that doesn't appear in the text, the excerpt shows the start of the document.
+
 ```
 ┌─────────────┐     ┌─────────────┐     ┌──────────────────┐
 │   Context   │ ──► │  Generate   │ ──► │  Answer with     │

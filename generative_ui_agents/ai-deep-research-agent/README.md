@@ -85,7 +85,7 @@ Deep Agent (research_assistant)
 | `TAVILY_API_KEY`           | Yes      | -                       | [Get API key](https://app.tavily.com/home)          |
 | `OPENAI_MODEL`             | No       | `gpt-5.5`               | Model to use (`gpt-5.5`)                            |
 | `LANGGRAPH_DEPLOYMENT_URL` | No       | `http://localhost:8123` | Backend URL                                         |
-| `SERVER_HOST`              | No       | `0.0.0.0`               | Backend host                                        |
+| `SERVER_HOST`              | No       | `127.0.0.1`               | Backend host                                        |
 | `SERVER_PORT`              | No       | `8123`                  | Backend port                                        |
 
 ## Learn more
@@ -102,3 +102,5 @@ Upstream license applies — see [`CopilotKit/CopilotKit`](https://github.com/Co
 ## Research a topic within a domain
 
 Try “Research battery storage in the context of electric utilities.” The plan breaks the topic into five questions. Follow the searches in the workspace and check the sources behind each finding. In **Files**, download **final_report.md** to keep the report locally. You can request a shorter plan in the prompt.
+
+Set SERVER_RELOAD=1 only for local development. Set ALLOWED_ORIGINS to a comma-separated list of trusted frontend origins when using a different host or port.

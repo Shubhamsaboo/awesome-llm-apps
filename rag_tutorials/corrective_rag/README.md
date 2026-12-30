@@ -71,3 +71,7 @@ Run the graph tests from this folder without live services or API keys.
 uv run --no-project --with langchain-core==0.3.28 --with langgraph==0.2.53 \
   --with tavily-python==0.5.0 --with tenacity==8.5.0 python -m unittest -v test_web_fallback
 ```
+
+### Document storage
+
+Each new index uses a separate Qdrant collection. Reruns can reuse the active document within the same session. Changing sources or starting a new session can leave old collections on the server. Review retention and remove unused collections before storing sensitive documents.

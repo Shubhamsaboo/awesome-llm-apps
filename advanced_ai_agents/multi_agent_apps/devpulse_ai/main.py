@@ -38,9 +38,9 @@ from adapters.huggingface import fetch_huggingface_models
 # Import pipeline components
 from agents import (
     SignalCollector,  # Utility — no LLM
-    RelevanceAgent,   # Agent — gpt-4.1-mini
-    RiskAgent,        # Agent — gpt-4.1-mini
-    SynthesisAgent,   # Agent — gpt-4.1
+    RelevanceAgent,   # Agent — gpt-6-luna
+    RiskAgent,        # Agent — gpt-6-luna
+    SynthesisAgent,   # Agent — gpt-6.2-sol
 )
 
 
@@ -81,9 +81,9 @@ def run_pipeline():
     Pipeline stages:
     1. Signal Collection — Aggregate from sources (utility, no LLM)
     2. Normalization    — Deduplicate and normalize (utility, no LLM)
-    3. Relevance Score  — Rate signals 0-100 (agent, gpt-4.1-mini)
-    4. Risk Assessment  — Identify risks (agent, gpt-4.1-mini)
-    5. Synthesis        — Produce digest (agent, gpt-4.1)
+    3. Relevance Score  — Rate signals 0-100 (agent, gpt-6-luna)
+    4. Risk Assessment  — Identify risks (agent, gpt-6-luna)
+    5. Synthesis        — Produce digest (agent, gpt-6.2-sol)
     """
     print("=" * 60)
     print("🧠 DevPulseAI — Signal Intelligence Pipeline")
@@ -103,7 +103,7 @@ def run_pipeline():
     normalized = collector.collect(raw_signals)
     print(f"  ✓ {collector.summarize_collection(normalized)}")
 
-    # Stage 3: Score for relevance (agent — gpt-4.1-mini)
+    # Stage 3: Score for relevance (agent — gpt-6-luna)
     relevance = RelevanceAgent()
     print("\n📊 [3/4] Scoring Relevance...")
     scored = relevance.score_batch(normalized)
@@ -112,7 +112,7 @@ def run_pipeline():
     )
     print(f"  ✓ {high_relevance}/{len(scored)} signals rated high-relevance")
 
-    # Stage 4: Assess risks (agent — gpt-4.1-mini)
+    # Stage 4: Assess risks (agent — gpt-6-luna)
     risk = RiskAgent()
     print("\n⚠️  [4/4] Assessing Risks...")
     assessed = risk.assess_batch(scored)
@@ -123,7 +123,7 @@ def run_pipeline():
     )
     print(f"  ✓ {critical}/{len(assessed)} signals with elevated risk")
 
-    # Stage 5: Synthesize digest (agent — gpt-4.1)
+    # Stage 5: Synthesize digest (agent — gpt-6.2-sol)
     synthesis = SynthesisAgent()
     print("\n📋 Generating Intelligence Digest...")
     digest = synthesis.synthesize(assessed)

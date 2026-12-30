@@ -1,158 +1,54 @@
-from textwrap import dedent
-from agno.agent import Agent
-from agno.run.agent import RunOutput
-from agno.tools.serpapi import SerpApiTools
+import os
+from datetime import date, timedelta
+
 import streamlit as st
-import re
-from agno.models.openai import OpenAIChat
-from icalendar import Calendar, Event
-from datetime import datetime, timedelta
+from dotenv import load_dotenv
 
+from itinerary import build_agents, plan_trip, to_ics
 
-def generate_ics_content(plan_text:str, start_date: datetime = None) -> bytes:
-    """
-        Generate an ICS calendar file from a travel itinerary text.
+load_dotenv()
 
-        Args:
-            plan_text: The travel itinerary text
-            start_date: Optional start date for the itinerary (defaults to today)
+st.title("🛫 AI Travel Agent")
+st.caption("One agent researches your trip. A second turns the notes into a day-by-day plan.")
 
-        Returns:
-            bytes: The ICS file content as bytes
-        """
-    cal = Calendar()
-    cal.add('prodid','-//AI Travel Planner//github.com//' )
-    cal.add('version', '2.0')
+provider = st.sidebar.radio("Run with", ["OpenAI", "Ollama (local)"])
+api_key = None
+if provider == "OpenAI":
+    typed_key = st.sidebar.text_input("OpenAI API key", type="password", help="Or set OPENAI_API_KEY in .env")
+    api_key = (typed_key or os.getenv("OPENAI_API_KEY") or "").strip() or None
 
-    if start_date is None:
-        start_date = datetime.today()
+with st.form("trip"):
+    destination = st.text_input("Where to?", placeholder="Lisbon, Portugal").strip()
+    start = st.date_input("Start date", value=date.today() + timedelta(days=30))
+    num_days = st.number_input("Days", min_value=1, max_value=14, value=3)
+    interests = st.text_input("Interests (optional)", placeholder="food, architecture, easy walks").strip()
+    submitted = st.form_submit_button("Plan my trip", type="primary")
 
-    # Split the plan into days
-    day_pattern = re.compile(r'Day (\d+)[:\s]+(.*?)(?=Day \d+|$)', re.DOTALL)
-    days = day_pattern.findall(plan_text)
-
-    if not days: # If no day pattern found, create a single all-day event with the entire content
-        event = Event()
-        event.add('summary', "Travel Itinerary")
-        event.add('description', plan_text)
-        event.add('dtstart', start_date.date())
-        event.add('dtend', start_date.date())
-        event.add("dtstamp", datetime.now())
-        cal.add_component(event)  
+if submitted:
+    st.session_state.pop("result", None)
+    if not destination:
+        st.warning("Enter a destination.")
+    elif provider == "OpenAI" and not api_key:
+        st.warning("Enter your OpenAI API key in the sidebar.")
     else:
-        # Process each day
-        for day_num, day_content in days:
-            day_num = int(day_num)
-            current_date = start_date + timedelta(days=day_num - 1)
-            
-            # Create a single event for the entire day
-            event = Event()
-            event.add('summary', f"Day {day_num} Itinerary")
-            event.add('description', day_content.strip())
-            
-            # Make it an all-day event
-            event.add('dtstart', current_date.date())
-            event.add('dtend', current_date.date())
-            event.add("dtstamp", datetime.now())
-            cal.add_component(event)
+        try:
+            with st.spinner("Researching and planning..."):
+                agents = build_agents(provider, api_key)
+                research, plan = plan_trip(*agents, destination, num_days, start, interests)
+            # Keep event IDs stable when downloading the same plan again.
+            calendar_data = to_ics(plan, start)
+            st.session_state["result"] = (destination, start, research, plan, calendar_data)
+        except Exception as error:
+            st.error(f"Could not plan this trip. {error}")
 
-    return cal.to_ical()
-
-# Set up the Streamlit app
-st.title("AI Travel Planner ")
-st.caption("Plan your next adventure with AI Travel Planner by researching and planning a personalized itinerary on autopilot using GPT-4o")
-
-# Initialize session state to store the generated itinerary
-if 'itinerary' not in st.session_state:
-    st.session_state.itinerary = None
-
-# Get OpenAI API key from user
-openai_api_key = st.text_input("Enter OpenAI API Key to access GPT-4o", type="password")
-
-# Get SerpAPI key from the user
-serp_api_key = st.text_input("Enter Serp API Key for Search functionality", type="password")
-
-if openai_api_key and serp_api_key:
-    researcher = Agent(
-        name="Researcher",
-        role="Searches for travel destinations, activities, and accommodations based on user preferences",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
-        description=dedent(
-            """\
-        You are a world-class travel researcher. Given a travel destination and the number of days the user wants to travel for,
-        generate a list of search terms for finding relevant travel activities and accommodations.
-        Then search the web for each term, analyze the results, and return the 10 most relevant results.
-        """
-        ),
-        instructions=[
-            "Given a travel destination and the number of days the user wants to travel for, first generate a list of 3 search terms related to that destination and the number of days.",
-            "For each search term, `search_google` and analyze the results.",
-            "From the results of all searches, return the 10 most relevant results to the user's preferences.",
-            "Remember: the quality of the results is important.",
-        ],
-        tools=[SerpApiTools(api_key=serp_api_key)],
-        add_datetime_to_context=True,
-    )
-    planner = Agent(
-        name="Planner",
-        role="Generates a draft itinerary based on user preferences and research results",
-        model=OpenAIChat(id="gpt-4o", api_key=openai_api_key),
-        description=dedent(
-            """\
-        You are a senior travel planner. Given a travel destination, the number of days the user wants to travel for, and a list of research results,
-        your goal is to generate a draft itinerary that meets the user's needs and preferences.
-        """
-        ),
-        instructions=[
-            "Given a travel destination, the number of days the user wants to travel for, and a list of research results, generate a draft itinerary that includes suggested activities and accommodations.",
-            "Ensure the itinerary is well-structured, informative, and engaging.",
-            "Ensure you provide a nuanced and balanced itinerary, quoting facts where possible.",
-            "Remember: the quality of the itinerary is important.",
-            "Focus on clarity, coherence, and overall quality.",
-            "Never make up facts or plagiarize. Always provide proper attribution.",
-        ],
-        add_datetime_to_context=True,
-    )
-
-    # Input fields for the user's destination and the number of days they want to travel for
-    destination = st.text_input("Where do you want to go?")
-    num_days = st.number_input("How many days do you want to travel for?", min_value=1, max_value=30, value=7)
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        if st.button("Generate Itinerary"):
-            with st.spinner("Researching your destination..."):
-                # First get research results
-                research_results: RunOutput = researcher.run(f"Research {destination} for a {num_days} day trip", stream=False)
-
-                # Show research progress
-                st.write(" Research completed")
-                
-            with st.spinner("Creating your personalized itinerary..."):
-                # Pass research results to planner
-                prompt = f"""
-                Destination: {destination}
-                Duration: {num_days} days
-                Research Results: {research_results.content}
-                
-                Please create a detailed itinerary based on this research.
-                """
-                response: RunOutput = planner.run(prompt, stream=False)
-                # Store the response in session state
-                st.session_state.itinerary = response.content
-                st.write(response.content)
-    
-    # Only show download button if there's an itinerary
-    with col2:
-        if st.session_state.itinerary:
-            # Generate the ICS file
-            ics_content = generate_ics_content(st.session_state.itinerary)
-            
-            # Provide the file for download
-            st.download_button(
-                label="Download Itinerary as Calendar (.ics)",
-                data=ics_content,
-                file_name="travel_itinerary.ics",
-                mime="text/calendar"
-            )
+if "result" in st.session_state:
+    destination, start, research, plan, calendar_data = st.session_state["result"]
+    st.header(destination)
+    st.write(plan.summary)
+    for offset, day in enumerate(plan.days):
+        st.subheader(f"Day {offset + 1}: {day.title}")
+        st.caption(f"{start + timedelta(days=offset):%A, %d %B %Y}")
+        st.markdown(f"**Morning:** {day.morning}\n\n**Afternoon:** {day.afternoon}\n\n**Evening:** {day.evening}")
+    with st.expander("Research notes and sources"):
+        st.markdown(research)
+    st.download_button("Download calendar (.ics)", calendar_data, "itinerary.ics", "text/calendar")

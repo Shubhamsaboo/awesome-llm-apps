@@ -10,6 +10,8 @@ services:
         sync: false
       - key: OPENAI_MODEL
         value: gpt-5.5
+      - key: BUILDER_ACCESS_TOKEN
+        sync: false
       - key: E2B_API_KEY
         sync: false
       - key: E2B_REPO_URL

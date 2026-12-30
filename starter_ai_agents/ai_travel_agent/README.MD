@@ -1,62 +1,53 @@
-## 🛫 AI Travel Agent
+# 🛫 AI Travel Agent
 
-This Streamlit app is an AI-powered travel Agent that generates personalized travel itineraries using OpenAI GPT-4o. It automates the process of researching, planning, and organizing your dream vacation, allowing you to explore exciting destinations with ease.
+Enter a destination and dates. One agent researches the trip on the web, a second turns the notes into a day-by-day plan, and you can download the result as a calendar file.
 
-### Features
-- Research and discover exciting travel destinations, activities, and accommodations
-- Customize your itinerary based on the number of days you want to travel
-- Utilize the power of GPT-4o to generate intelligent and personalized travel plans
-- Download your itinerary as a calendar (.ics) file to import into Google Calendar, Apple Calendar, or other calendar apps
+## Run it
 
-### How to get Started?
-
-1. Clone the GitHub repository
+You need Python 3.11 or newer and an [OpenAI API key](https://platform.openai.com/api-keys). Model and web search usage is billed to your OpenAI account.
 
 ```bash
 git clone https://github.com/Shubhamsaboo/awesome-llm-apps.git
 cd awesome-llm-apps/starter_ai_agents/ai_travel_agent
-```
-2. Install the required dependencies:
-
-```bash
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-3. Get your OpenAI API Key
-
-- Sign up for an [OpenAI account](https://platform.openai.com/) (or the LLM provider of your choice) and obtain your API key.
-
-4. Get your SerpAPI Key
-
-- Sign up for an [SerpAPI account](https://serpapi.com/) and obtain your API key.
-
-5. Run the Streamlit App
-```bash
 streamlit run travel_agent.py
 ```
 
-For local LLM usage (with Ollama):
+Enter your key in the sidebar, or copy `.env.example` to `.env` and set it there.
+
+### Run the model locally
+
+Install [Ollama](https://ollama.com/download), then download the default model (about 7 GB):
+
 ```bash
-streamlit run local_travel_agent.py
+ollama pull qwen3.5
 ```
 
-### How it Works?
+Choose **Ollama (local)** in the sidebar. No API key is needed. The model runs on your machine and reads travel guides from [Wikivoyage](https://en.wikivoyage.org/).
 
-The AI Travel Agent has two main components:
-- **Researcher:** Responsible for generating search terms based on the user's destination and travel duration, and searching the web for relevant activities and accommodations using SerpAPI.
-- **Planner:** Takes the research results and user preferences to generate a personalized draft itinerary that includes suggested activities, dining options, and accommodations.
+## How it works
 
-### Using the Calendar Download Feature
+1. **Researcher** searches the web (OpenAI) or Wikivoyage (Ollama) and returns short notes with links.
+2. **Planner** has no tools. It turns the notes into an `Itinerary`, a Pydantic model with one entry per day.
+3. Plain Python checks the number of days, adds the dates and writes the `.ics` file. Each trip gets its own calendar event IDs, even when two trips start on the same date. Downloading the same plan again keeps those IDs.
 
-After generating your travel itinerary:
-1. Click the "Download Itinerary as Calendar (.ics)" button that appears next to the "Generate Itinerary" button
-2. Save the .ics file to your computer
-3. Import the file into your preferred calendar application (Google Calendar, Apple Calendar, Outlook, etc.)
-4. Each day of your itinerary will appear as an all-day event in your calendar
-5. The complete details for each day's activities are included in the event description
+Read [`itinerary.py`](itinerary.py) for the agents and calendar, then [`travel_agent.py`](travel_agent.py) for the Streamlit page. Check opening hours and prices before you book.
 
-This feature makes it easy to keep track of your travel plans and have your itinerary available on all your devices, even offline.
+## Settings
 
-### Local vs Cloud Version
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | none | Used when the sidebar field is empty |
+| `OPENAI_MODEL` | `gpt-6-luna` | Any Responses API model with web search and structured outputs |
+| `OLLAMA_MODEL` | `qwen3.5` | Any Ollama model that supports tools |
 
-- **travel_agent.py**: Uses OpenAI's GPT-4o for high-quality itineraries (requires OpenAI API key)
-- **local_travel_agent.py**: Uses Ollama for local LLM inference without sending data to external APIs (requires Ollama to be installed and running)
+## Test it
+
+The tests mock every model call, so they need no key:
+
+```bash
+pip install pytest
+python -m pytest -v
+```

@@ -103,7 +103,8 @@ python -m unittest -v test_video_store test_video_uploads
 The upload tests use real generated video clips, Chroma persistence and FastAPI
 routes. Only the Gemini HTTP response is replaced; no API key or model request is
 needed. They cover same-name uploads, failed retries, playback filenames, and
-compatibility with existing index rows.
+compatibility with existing index rows. The store tests also check that long
+videos keep one embedding per frame across Chroma's write batches.
 
 ## API Endpoints
 
@@ -125,3 +126,5 @@ compatibility with existing index rows.
 ## Key Insight
 
 Gemini Embedding 2 embeds images and text into the same vector space natively. This means you can search for a visual moment using either another image or a text description, without any intermediate captioning or transcription step. The model understands what's in the frame directly.
+
+The server listens on loopback by default. SERVER_HOST controls the bind address and ALLOWED_ORIGINS lists trusted frontend origins. Video uploads are limited to 100 MiB and image queries to 10 MiB. Also set request limits at your proxy. Deleting a video removes its indexed frames and generated upload file.

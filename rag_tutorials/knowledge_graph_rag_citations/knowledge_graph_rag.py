@@ -175,6 +175,23 @@ class KnowledgeGraphManager:
 # LLM-based Entity Extraction
 # ============================================================================
 
+def _source_excerpt(text: str, name: str) -> str:
+    """Center the citation on the first mention, falling back to the document preview for aliases."""
+    limit = 200
+    if len(text) <= limit:
+        return text
+
+    name = name.strip() if isinstance(name, str) else ""
+    match = name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)
+    if not match:
+        return text[:limit] + "..."
+
+    padding = max(0, (limit - len(match.group())) // 2)
+    start = min(max(0, match.start() - padding), len(text) - limit)
+    end = start + limit
+    return ("..." if start else "") + text[start:end] + ("..." if end < len(text) else "")
+
+
 def extract_entities_with_llm(text: str, source_doc: str, model: str = "llama3.2") -> Tuple[List[Entity], List[Relationship]]:
     """Use LLM to extract entities and relationships from text."""
     
@@ -225,7 +242,7 @@ Respond in JSON format:
                 entity_type=e['type'],
                 description=e['description'],
                 source_doc=source_doc,
-                source_chunk=text[:200] + "..."
+                source_chunk=_source_excerpt(text, e['name'])
             ))
         
         relationships = []

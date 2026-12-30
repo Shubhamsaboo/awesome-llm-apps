@@ -68,5 +68,11 @@ The offline tests run the real agent team against a fake OpenAI endpoint and che
 
 ```bash
 pip install -r requirements.txt pytest
-pytest -v test_openai_model.py
+pytest -v test_openai_model.py test_credential_changes.py
 ```
+
+`test_credential_changes.py` drives the app through reruns: clearing a credential field disconnects the app, and changing the Qdrant URL or key empties the upload widget so a contract chosen for one cluster is not indexed into another.
+
+### Document storage
+
+Each new index uses a separate Qdrant collection. Reruns can reuse the active document within the same session. Changing sources or starting a new session can leave old collections on the server. Review retention and remove unused collections before storing sensitive documents.

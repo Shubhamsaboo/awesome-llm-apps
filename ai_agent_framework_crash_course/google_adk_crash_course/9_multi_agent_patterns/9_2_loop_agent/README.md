@@ -27,6 +27,7 @@ Topic → LoopAgent → [Refine Plan] → [Increment Iteration] → [Check Compl
 9_2_loop_agent/
 ├── agent.py              # LoopAgent with 3 sub-agents and session-state control
 ├── app.py                # Streamlit UI to run the loop refinement
+├── test_loop_state.py    # Offline test (python -m unittest test_loop_state)
 └── README.md             # This documentation
 ```
 
@@ -52,7 +53,7 @@ streamlit run app.py
 ## 🧪 How It Works
 
 - **plan_refiner (LlmAgent)**: Produces a concise, improved plan each iteration.
-- **increment_iteration (BaseAgent)**: Increments `session.state['iteration']`.
+- **increment_iteration (BaseAgent)**: Increments `iteration` with `EventActions(state_delta=...)`, which saves it to the session.
 - **check_completion (BaseAgent)**: Escalates (to stop) if `accepted=True` or `iteration >= target_iterations`.
 
 The `LoopAgent` sequences these sub-agents on every iteration, persisting and updating state until a stop condition is met.

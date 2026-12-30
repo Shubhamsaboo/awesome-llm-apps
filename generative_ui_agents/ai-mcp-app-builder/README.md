@@ -21,7 +21,7 @@ From the project root (`generative_ui_agents/ai-mcp-app-builder`):
 ```powershell
 pnpm i
 Copy-Item .env.example .env
-# Edit .env: set OPENAI_API_KEY=sk-proj-... at minimum; add E2B_* for sandbox provisioning (see below)
+# Edit .env: set OPENAI_API_KEY=sk-proj-... and BUILDER_ACCESS_TOKEN (a long random password); add E2B_* for sandbox provisioning (see below)
 pnpm dev
 ```
 
@@ -35,11 +35,11 @@ pnpm dev
 | Three.js MCP sample (local sidebar default)     | `cd apps/threejs-server && pnpm dev`                                  |
 | `mcp-use-server` (local MCP, not the E2B image) | `cd apps/mcp-use-server && pnpm dev`                                  |
 
-Open the URL shown by Next (usually `http://localhost:3000`).
+Open the URL shown by Next (usually `http://localhost:3000`). Sign in with the username `builder` and your `BUILDER_ACCESS_TOKEN` as the password. Without the token every page returns 503.
 
 ## Dynamic MCP UI (sidebar)
 
-- **MCP servers:** add/remove by URL (+ optional `serverId`); list is sent as **`x-mcp-servers`**. Built-in default: **Excalidraw** (`https://mcp.excalidraw.com`). Override via **`NEXT_PUBLIC_DEFAULT_MCP_SERVERS`** / **`DEFAULT_MCP_SERVERS`**.
+- **MCP servers:** add/remove by URL (+ optional `serverId`); list is sent as **`x-mcp-servers`**. URLs must use `https`, or `http` on localhost. Servers you add are trusted until the web server restarts; add them again after a restart. Built-in default: **Excalidraw** (`https://mcp.excalidraw.com/mcp`). Override via **`NEXT_PUBLIC_DEFAULT_MCP_SERVERS`** / **`DEFAULT_MCP_SERVERS`**.
 - **Tools:** compact list; open a tool for **detail + preview** in a **modal** (not a third mobile tab).
 - **Chat:** CopilotKit v2 chat with suggestions.
 
@@ -66,3 +66,7 @@ Open the URL shown by Next (usually `http://localhost:3000`).
 - [CopilotKit](https://docs.copilotkit.ai)
 - [Next.js](https://nextjs.org/docs)
 - [MCP Apps / UI](https://mcpui.dev/guide/introduction)
+
+### Private deployment
+
+Set BUILDER_ACCESS_TOKEN to a long random password on the web server. Sign in as builder over HTTPS or loopback. This is a single-operator tool. Anyone with access can run workspace commands and use your paid services. Only add or configure servers you trust. The server also recognizes workspaces it provisioned or reconnected within the last hour. Use a single server process and refresh workspace info after restart. Restrict outbound traffic at deployment, including third-party SDK connections.

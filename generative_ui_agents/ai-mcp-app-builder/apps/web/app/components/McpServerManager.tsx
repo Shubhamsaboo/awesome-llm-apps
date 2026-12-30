@@ -15,19 +15,20 @@ function AddServerForm({
   onAdd,
   onCancel,
 }: {
-  onAdd: (entry: McpServerEntry) => void;
+  /** Resolves to an error message, or null once the server is added. */
+  onAdd: (entry: McpServerEntry) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const [endpoint, setEndpoint] = useState("");
   const [serverId, setServerId] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const url = endpoint.trim();
     if (!url) return;
-    onAdd({ endpoint: url, serverId: serverId.trim() || undefined });
-    setEndpoint("");
-    setServerId("");
+    // On success the parent closes this form.
+    setError(await onAdd({ endpoint: url, serverId: serverId.trim() || undefined }));
   };
 
   return (
@@ -50,6 +51,11 @@ function AddServerForm({
         placeholder="Server ID (optional, e.g. threejs)"
         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-400"
       />
+      {error && (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      )}
       <div className="flex gap-2">
         <button
           type="submit"
@@ -122,9 +128,20 @@ export function McpServerManager({
     syncToRuntime(servers);
   }, [servers, syncToRuntime]);
 
-  const addServer = (entry: McpServerEntry) => {
-    setServers([...servers, entry]);
+  const addServer = async (entry: McpServerEntry) => {
+    const res = await fetch("/api/mcp-servers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: entry.endpoint }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null);
+      return body?.error ?? "Could not add the server. Try again.";
+    }
+    // Adding a listed server again restores it after a restart, so replace it.
+    setServers((prev) => [...prev.filter((s) => s.endpoint !== entry.endpoint), entry]);
     setShowAddForm(false);
+    return null;
   };
 
   const removeServer = (index: number) => {

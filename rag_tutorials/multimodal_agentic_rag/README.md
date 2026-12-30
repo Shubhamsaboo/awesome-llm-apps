@@ -129,3 +129,5 @@ From `backend/`, run `python -m unittest discover -p 'test_*.py'`. The projectio
 The concurrent request tests hold an embedding response in the transport while checking health, snapshots, deletion, and another ingestion. They also verify atomic publication on success or failure and coherent retrieval after a source is deleted during query embedding.
 
 The PCA view retains its deterministic 24-step power iteration. NumPy performs the repeated covariance-vector products without building a dimensions-by-dimensions covariance matrix; cosine retrieval continues to use the original embeddings.
+
+URL ingestion checks each redirect destination and follows up to five redirects. Leave ALLOW_PRIVATE_URLS disabled and enforce outbound network restrictions on the host. DNS checks alone cannot guarantee which address a connection reaches.

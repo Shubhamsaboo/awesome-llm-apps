@@ -12,9 +12,17 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { Sandbox } from "e2b";
+import { registerHooks } from "node:module";
 
-import { E2BWorkspaceProvider } from "../lib/workspace/e2b.ts";
+const sdk = registerHooks({
+  resolve(id, context, next) {
+    if (id !== "e2b") return next(id, context);
+    return { url: "data:text/javascript,export const Sandbox={connect(){throw Error('missing fixture')}}", shortCircuit: true };
+  },
+});
+const { Sandbox } = await import("e2b");
+const { E2BWorkspaceProvider } = await import("../lib/workspace/e2b.ts");
+sdk.deregister();
 
 function sandboxFixture(t, failArchive = false) {
   const root = mkdtempSync(path.join(tmpdir(), "mcp-workspace-export-"));

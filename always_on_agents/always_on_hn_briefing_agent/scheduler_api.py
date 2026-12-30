@@ -1,12 +1,15 @@
 """Scheduler-facing API for AgentScout.
 
 Run locally with:
-    uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
+    uvicorn scheduler_api:app --host 127.0.0.1 --port 8000
 """
 
 from __future__ import annotations
 
 import base64
+import os
+import secrets
+from fastapi import HTTPException
 import json
 from json import JSONDecodeError
 from typing import Any, Optional
@@ -81,13 +84,30 @@ def run_scheduled_scout(payload: dict[str, Any] | None = None) -> dict[str, Any]
     }
 
 
+def checked_payload(request: Request, payload: Any) -> dict:
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Expected an object")
+    # Freeze the resolved mode so the worker runs the same request we authorized.
+    live = _as_bool(payload.get("live"), default=None)
+    if live is None:
+        live = _as_bool(os.getenv("AGENTSCOUT_LIVE_HN"), default=False)
+    dry = _as_bool(payload.get("dry_run"), default=True)
+    if live or not dry:
+        key = os.getenv("AGENTSCOUT_TRIGGER_SECRET", "").strip()
+        provided = request.headers.get("x-trigger-key", "")
+        if not key or not secrets.compare_digest(key.encode(), provided.encode()):
+            raise HTTPException(403, "Scheduler authorization required")
+    return dict(payload, live=live, dry_run=dry)
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
 @app.get("/agent-scout/dry-run")
-def dry_run_preview(top_n: int = 5, live: Optional[bool] = None) -> dict[str, Any]:
+def dry_run_preview(request: Request, top_n: int = 5, live: Optional[bool] = None) -> dict[str, Any]:
+    live = checked_payload(request, {"live": live})["live"]
     return run_scheduled_scout({"dry_run": True, "top_n": top_n, "live": live})
 
 
@@ -97,6 +117,7 @@ async def scheduler_trigger(request: Request) -> dict[str, Any]:
         payload = await request.json() if request.headers.get("content-length") else {}
     except JSONDecodeError:
         payload = {}
+    payload = checked_payload(request, payload)
     return await run_in_threadpool(run_scheduled_scout, payload)
 
 
@@ -114,4 +135,5 @@ async def pubsub_trigger(request: Request) -> dict[str, Any]:
             payload = json.loads(decoded)
         except (ValueError, JSONDecodeError):
             payload = {}
+    payload = checked_payload(request, payload)
     return await run_in_threadpool(run_scheduled_scout, payload)
