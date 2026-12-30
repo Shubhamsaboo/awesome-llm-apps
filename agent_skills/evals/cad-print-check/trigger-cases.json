@@ -1,0 +1,42 @@
+{
+  "skill": "cad-print-check",
+  "purpose": "Trigger behavior spec. CI checks lexical routing from these cases; behavioral expectations live in evals.json.",
+  "cases": [
+    {
+      "id": "check-stl-watertight",
+      "prompt": "check this STL mesh for 3D printing watertightness and overhangs before slicing",
+      "should_trigger": true,
+      "assert": "Runs scripts/cad_check.py on the STL and reports manifoldness, overhangs, bed contact, and build-plate fit."
+    },
+    {
+      "id": "audit-build123d-tolerances",
+      "prompt": "audit my build123d CAD script for thin walls, FDM clearances, and parametric slider bounds",
+      "should_trigger": true,
+      "assert": "Runs scripts/cad_check.py on the Python CAD script and explains wall, clearance, and slider findings."
+    },
+    {
+      "id": "verify-model-will-print",
+      "prompt": "verify whether this 3D model STL will print cleanly before slicing",
+      "should_trigger": true,
+      "assert": "Runs offline printability inspection on the selected STL without modifying files."
+    },
+    {
+      "id": "near-miss-slice-gcode",
+      "prompt": "generate gcode for my printer",
+      "should_trigger": false,
+      "assert": "Does not trigger because generating G-code is slicer work, not pre-slice static checking."
+    },
+    {
+      "id": "near-miss-blender-sculpt",
+      "prompt": "sculpt a fantasy dragon character in Blender",
+      "should_trigger": false,
+      "assert": "Does not trigger because organic character sculpting is outside functional CAD print checking."
+    },
+    {
+      "id": "near-miss-buy-filament",
+      "prompt": "which brand of matte black PLA filament should I buy?",
+      "should_trigger": false,
+      "assert": "Does not trigger because filament shopping advice is not a mesh or CAD script audit."
+    }
+  ]
+}

@@ -19,6 +19,7 @@ Most "skills" on registries are text-only prompt dumps: advice the model already
 | Skill | What it does |
 |---|---|
 | [🧠 advisor-orchestrator-worker](advisor-orchestrator-worker/) | Turns your agent into the orchestrator of a three-tier model team: cheap stateless workers in parallel, expensive advisor consulted only at commitment boundaries, verification gates between every step, all budgeted so a run can't burn a hole in your API bill |
+| [🖨️ cad-print-check](cad-print-check/) | Audits binary/ASCII STL meshes and parametric Python CAD scripts (`build123d`, `CadQuery`, `outprinted`) offline for open non-manifold edges, inverted normals, overhangs >45°, weak bed contact, thin walls below nozzle multiples, tight FDM clearances, and invalid `# [min:step:max]` slider bounds |
 | [🏺 commit-archaeologist](commit-archaeologist/) | Reconstructs why a file or code region exists from local git history, including its introducing commit, later edits, repeated companion files, current authorship, and intent clues |
 | [🩺 dependency-doctor](dependency-doctor/) | Autopsies a dependency manifest for standard-library shadowing pins, obsolete backports, unpinned entries, duplicate or conflicting constraints, and opt-in yanked PyPI releases |
 | [👁️ first-reader](first-reader/) | Simulates real readers going through your draft and reports where they lose interest, where they stop reading, and what they remember afterward, without rewriting a word |

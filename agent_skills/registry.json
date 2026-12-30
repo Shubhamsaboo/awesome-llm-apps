@@ -15,6 +15,19 @@
       "evals_dir": "agent_skills/evals/advisor-orchestrator-worker"
     },
     {
+      "name": "cad-print-check",
+      "path": "agent_skills/cad-print-check",
+      "description": "Audits 3D printing STL meshes and parametric Python CAD scripts (build123d, CadQuery, outprinted) for printability defects before slicing: open non-manifold edges, inverted normals, unsupported overhangs above 45 degrees, weak bed contact, build-plate overflow, thin walls below nozzle multiples, tight FDM clearances, and invalid parametric slider bounds. Use when the user asks to check an STL for 3D printing, verify a build123d or CAD part before slicing, inspect overhangs or watertightness, audit parametric tolerances or wall thicknesses, or check whether a 3D model will print cleanly. Runs completely offline with Python stdlib only.",
+      "license": "Apache-2.0",
+      "metadata": {
+        "author": "Aner Cohen",
+        "version": "1.0.0",
+        "source": "https://github.com/Shubhamsaboo/awesome-llm-apps"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/cad-print-check",
+      "evals_dir": "agent_skills/evals/cad-print-check"
+    },
+    {
       "name": "commit-archaeologist",
       "path": "agent_skills/commit-archaeologist",
       "description": "Reconstructs why code exists from local git history, including the introducing commit, later changes, current authors, repeated companion files, and likely intent. Use when the user asks \"why does this code exist\", \"who wrote this function and why\", or to \"explain the history of this function\" before a rewrite, refactor, or risky edit. Runs entirely locally.",

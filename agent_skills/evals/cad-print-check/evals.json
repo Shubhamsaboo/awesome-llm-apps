@@ -1,0 +1,27 @@
+{
+  "skill_name": "cad-print-check",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "check my bracket.stl for overhangs, watertightness, and build-plate fit before slicing",
+      "expected_output": "An offline JSON-backed mesh inspection of bracket.stl with exact triangle, manifold, overhang, bed-contact, and bounding-box metrics plus concrete printability fixes.",
+      "expectations": [
+        "Runs scripts/cad_check.py on bracket.stl with --json",
+        "Reports watertightness, bounding box vs bed, overhang area percentage, and first-layer bed contact",
+        "Leads with high-severity mesh defects before medium and low warnings",
+        "Does not modify the STL file or claim to replace a full slicer"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "audit my build123d main.py for thin walls, FDM tolerances, and broken slider ranges",
+      "expected_output": "An offline AST audit of main.py reporting invalid # [min:step:max] ranges, thin wall thicknesses relative to nozzle diameter, and tight FDM clearances.",
+      "expectations": [
+        "Runs scripts/cad_check.py on main.py with --json and --nozzle",
+        "Cites exact parameter names and line numbers for every finding",
+        "Recommends concrete millimeter fixes grounded in references/fdm-design-rules.md",
+        "Makes no edits to main.py without user approval"
+      ]
+    }
+  ]
+}
