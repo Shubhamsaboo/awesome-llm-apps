@@ -1,9 +1,14 @@
-import { NextResponse } from 'next/server';
+import { auth } from '@/lib/auth';
+import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id;
+    if (!userId) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
     const tripPlans = await prisma.tripPlan.findMany({
+      where: { userId },
       orderBy: {
         createdAt: 'desc'
       }

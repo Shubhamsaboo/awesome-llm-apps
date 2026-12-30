@@ -27,6 +27,8 @@ MOBILE_LINES_PER_SCREEN = 14
 FIRST_WORDS = 9
 FIRST_CHARS_CJK = 30
 
+LIST_MARKER_RE = re.compile(r"^[\s>]*(?:(?:[-*+]|\d+\.)\s+)?")
+
 
 def paragraphs(text):
     return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
@@ -112,7 +114,7 @@ def main():
             continue
         if p.startswith(("- ", "* ", "1.", "> ")):
             for line in p.splitlines()[:6]:
-                print("  " + first_words(line.lstrip("->*1234567890. "), lang=lang))
+                print("  " + first_words(LIST_MARKER_RE.sub("", line), lang=lang))
             continue
         body_count += 1
         if body_count <= 2:

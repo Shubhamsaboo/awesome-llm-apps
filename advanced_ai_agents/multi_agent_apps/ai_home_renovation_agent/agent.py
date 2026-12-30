@@ -1,6 +1,6 @@
 """AI Home Renovation Planner - Coordinator/Dispatcher Pattern with Multimodal Vision
 
-This demonstrates ADK's Coordinator/Dispatcher Pattern with Gemini 3 Flash's multimodal
+This demonstrates ADK's Coordinator/Dispatcher Pattern with Gemini's multimodal
 capabilities where a routing agent analyzes requests and delegates to specialists:
 
 - General questions → Quick info agent
@@ -9,6 +9,7 @@ capabilities where a routing agent analyzes requests and delegates to specialist
 Pattern Reference: https://google.github.io/adk-docs/agents/multi-agents/#coordinator-dispatcher-pattern
 """
 
+import os
 from google.adk.agents import LlmAgent, SequentialAgent
 from google.adk.tools import google_search
 from google.adk.tools.agent_tool import AgentTool
@@ -18,6 +19,15 @@ from .tools import (
     list_renovation_renderings,
     list_reference_images,
 )
+
+DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
+
+
+def get_gemini_flash_model() -> str:
+    return (os.getenv("GEMINI_FLASH_MODEL") or "").strip() or DEFAULT_GEMINI_FLASH_MODEL
+
+
+GEMINI_FLASH_MODEL = get_gemini_flash_model()
 
 
 # ============================================================================
@@ -29,7 +39,7 @@ from .tools import (
 
 search_agent = LlmAgent(
     name="SearchAgent",
-    model="gemini-3-flash-preview",  # google_search requires Gemini 2.0+ models
+    model=GEMINI_FLASH_MODEL,  # google_search requires Gemini 2.0+ models
     description="Searches for renovation costs, contractors, materials, and design trends",
     instruction="""You are a search specialist. When asked to find information about renovation costs, 
 contractors, materials, or design trends, the search capability is automatically enabled. 
@@ -113,7 +123,7 @@ def calculate_timeline(
 
 info_agent = LlmAgent(
     name="InfoAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Handles general renovation questions and provides system information",
     instruction="""
 You are the Info Agent for the AI Home Renovation Planner.
@@ -140,7 +150,7 @@ Be enthusiastic about home improvement and helpful!
 
 rendering_editor = LlmAgent(
     name="RenderingEditor",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Edits existing renovation renderings based on user feedback",
     instruction="""
 You refine existing renovation renderings.
@@ -185,7 +195,7 @@ After editing, briefly confirm the change.
 
 visual_assessor = LlmAgent(
     name="VisualAssessor",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Analyzes room photos and inspiration images using visual AI",
     instruction="""
 You are a visual AI specialist. Analyze ANY uploaded images and detect their type automatically.
@@ -276,7 +286,7 @@ Be EXTREMELY DETAILED about the layout - the rendering must match this layout EX
 
 design_planner = LlmAgent(
     name="DesignPlanner",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Creates detailed renovation design plan",
     instruction="""
 Read from state: room_analysis, style_preferences, room_type, key_issues, opportunities, budget_constraint
@@ -352,7 +362,7 @@ Be SPECIFIC with product names, colors, dimensions. The rendering must show the 
 
 project_coordinator = LlmAgent(
     name="ProjectCoordinator",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Coordinates renovation timeline, budget, execution plan, and generates photorealistic renderings",
     instruction="""
 Read conversation history to extract:
@@ -471,7 +481,7 @@ planning_pipeline = SequentialAgent(
 
 root_agent = LlmAgent(
     name="HomeRenovationPlanner",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Intelligent coordinator that routes renovation requests to the appropriate specialist or planning pipeline. Supports image analysis!",
     instruction="""
 You are the Coordinator for the AI Home Renovation Planner.

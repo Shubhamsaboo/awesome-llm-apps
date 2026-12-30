@@ -16,6 +16,11 @@ import subprocess
 import sys
 import tempfile
 
+try:
+    import tomllib
+except ImportError:  # Python 3.10 and older
+    tomllib = None
+
 
 SCRIPT = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
@@ -71,6 +76,48 @@ def write(root, path, content):
         handle.write(content)
 
 
+# In these files the new dependency, kleur, is more than three lines (the default
+# diff context) below its heading. The change also adds an entry that looks the
+# same outside the dependencies.
+LONG_NAMES = ["axios", "chalk", "express", "jinja2", "lodash", "pino", "react", "uuid"]
+
+
+def long_package_json(indent, changed):
+    names = sorted(LONG_NAMES + ["kleur"] * changed)
+    manifest = {
+        "dependencies": {name: "^1.0.0" for name in names},
+        "config": {name: "1.0.0" for name in ["a", "b", "c", "d"] + ["decoy"] * changed + ["e"]},
+    }
+    return json.dumps(manifest, indent=indent) + "\n"
+
+
+def long_pep621(changed):
+    names = sorted(LONG_NAMES + ["kleur"] * changed)
+    keywords = ["a", "b", "c", "d"] + ["decoy"] * changed + ["e"]
+    return "[project]\ndependencies = [\n%s]\nkeywords = [\n%s]\n" % (
+        "".join('  "%s>=1",\n' % name for name in names),
+        "".join('  "%s",\n' % name for name in keywords),
+    )
+
+
+def long_poetry(changed):
+    names = sorted(LONG_NAMES + ["kleur"] * changed)
+    scripts = ["a", "b", "c", "d"] + ["decoy"] * changed + ["e"]
+    return "[tool.poetry.dependencies]\n%s\n[tool.poetry.scripts]\n%s" % (
+        "".join('%s = "^1"\n' % name for name in names),
+        "".join('%s = "app:main"\n' % name for name in scripts),
+    )
+
+
+LONG_MANIFESTS = {
+    "long/package.json": lambda changed: long_package_json(2, changed),
+    "long/four-spaces/package.json": lambda changed: long_package_json(4, changed),
+    "long/tabs/package.json": lambda changed: long_package_json("\t", changed),
+    "long/pep621/pyproject.toml": long_pep621,
+    "long/poetry/pyproject.toml": long_poetry,
+}
+
+
 def build_repo(root):
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "config", "user.email", "scope-eval@example.com"], cwd=root, check=True)
@@ -109,6 +156,8 @@ def build_repo(root):
         "  \"click==8.1.7\",\n"
         "]\n",
     )
+    for path, content in LONG_MANIFESTS.items():
+        write(root, path, content(changed=False))
     write(root, ".gitattributes", "*.bin diff=scope-eval-textconv\n")
     write(root, "inline/pyproject.toml", "[project]\n")
     write(root, "assets/sample.bin", "before\x00data\n")
@@ -168,6 +217,8 @@ def build_repo(root):
         "  \"rich==13.7.1\",\n"
         "]\n",
     )
+    for path, content in LONG_MANIFESTS.items():
+        write(root, path, content(changed=True))
     write(root, "assets/sample.bin", "after\x00data\n")
     write(
         root,
@@ -215,6 +266,242 @@ def build_repo(root):
         "  test:\n"
         "    runs-on: ubuntu-latest\n",
     )
+
+
+def write_all(root, files):
+    for path, content in files.items():
+        if content is None:
+            os.remove(os.path.join(root, path))
+        else:
+            write(root, path, content)
+
+
+# Runs the script as on Python 3.10 and older, where tomllib does not exist.
+WITHOUT_TOMLLIB = (
+    "import runpy, sys; sys.modules['tomllib'] = None; del sys.argv[0]; "
+    "runpy.run_path(sys.argv[0], run_name='__main__')"
+)
+
+
+def report_change(before, after, mode, subdirectory="", interpreter=()):
+    """Commit `before`, change the files to `after` and return the script's report."""
+    root = tempfile.mkdtemp(prefix="scope-creep-change-")
+    git = ["git", "-C", root, "-c", "user.name=scope eval", "-c", "user.email=scope-eval@example.com"]
+    try:
+        subprocess.run([*git, "init", "-q"], check=True)
+        write_all(root, before)
+        subprocess.run([*git, "add", "-A"], check=True)
+        subprocess.run([*git, "commit", "-qm", "before"], check=True)
+        subprocess.run([*git, "tag", "before"], check=True)
+        write_all(root, after)
+        if mode != "worktree":
+            subprocess.run([*git, "add", "-A"], check=True)
+        if mode == "base":
+            subprocess.run([*git, "commit", "-qm", "after"], check=True)
+        options = {"worktree": [], "staged": ["--staged"], "base": ["--base", "before"]}[mode]
+        command = [sys.executable, *interpreter, SCRIPT, "--repo", os.path.join(root, subdirectory), *options]
+        result = subprocess.run(
+            [*command, "--intent", "parser", "--json"], capture_output=True, text=True, check=True
+        )
+        return json.loads(result.stdout)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def check_manifest_changes():
+    print("manifest changes:")
+    package = {changed: long_package_json(2, changed) for changed in (False, True)}
+
+    def found(before, after, mode="staged", subdirectory="", interpreter=()):
+        report = report_change(before, after, mode, subdirectory, interpreter)
+        return [(item["path"], item["name"], item["line"]) for item in report["new_deps"]]
+
+    kleur = ("package.json", "kleur", '"kleur": "^1.0.0",')
+    for mode in ("worktree", "staged", "base"):
+        before = {"package.json": package[False], "web/index.js": "run()\n"}
+        deps = found(before, {"package.json": package[True]}, mode, subdirectory="web")
+        check("dependency is detected from a subdirectory, %s" % mode, deps == [kleur], deps)
+
+    report = report_change({"package.json": package[False]}, {"package.json": package[True]}, "staged")
+    changed = [item for item in report["likely_creep"] if item["path"] == "package.json"]
+    check(
+        "whole files are only used for dependencies",
+        report["stats"]["additions"] == 2 and [item["signals"] for item in changed] == [["new_dependency"]],
+        report["stats"],
+    )
+
+    deps = found(
+        {"package.json": '{\n  "dependencies": {\n    "a": "1"\n  }\n}\n'},
+        {"package.json": '{\n  "dependencies": {\n    "a": "1",\n    "b": "2"\n  },\n  "license": "MIT"\n}\n'},
+    )
+    check("dependency before a new top-level key is detected", [dep[1] for dep in deps] == ["b"], deps)
+
+    deps = found({"package.json.tmpl": package[False]}, {"package.json.tmpl": None, "package.json": package[False]})
+    check("renaming a file to a manifest adds no dependencies", deps == [], deps)
+
+    for mode in ("staged", "base"):
+        deps = found(
+            {"package.json.tmpl": package[False]},
+            {"package.json.tmpl": None, "package.json": package[True]},
+            mode,
+        )
+        check("renaming a file to a manifest while adding a dependency detects it, %s" % mode, deps == [kleur], deps)
+
+    deps = found(
+        {"package.json": '{\n  "scripts": {\n    "a": "1"\n  },\n  "dependencies": {\n    "a": "1"\n  }\n}\n'},
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1",\n    "k": "run"\n  },\n'
+            '  "dependencies": {\n    "a": "1",\n    "k": "^2"\n  }\n}\n'
+        },
+    )
+    check("a script with the same name is not the evidence", deps == [("package.json", "k", '"k": "^2"')], deps)
+
+    deps = found(
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1"\n  },\n'
+            '  "dependencies": {\n    "scope-creep-probe": "1"\n  }\n}\n'
+        },
+        {
+            "package.json": '{\n  "scripts": {\n    "a": "1",\n    "k": "run"\n  },\n'
+            '  "dependencies": {\n    "scope-creep-probe": "1",\n    "k": "^2"\n  }\n}\n'
+        },
+    )
+    check(
+        "probe name collision does not pick a script as evidence",
+        deps == [("package.json", "k", '"k": "^2"')],
+        deps,
+    )
+
+    deps = found({"package.json": "{}\n"}, {"package.json": '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}\n'})
+    expected = [("package.json", "e", '{"scripts": {"e": "run"}, "dependencies": {"e": "^2"}}')]
+    check("a dependency in a one-line manifest has its line", deps == expected, deps)
+
+    deps = found(
+        {"package.json": "{}\n"},
+        {"package.json": json.dumps({key: {"react": "^19"} for key in ("devDependencies", "peerDependencies")}, indent=2)},
+    )
+    check("a dependency in two sections has its line", deps == [("package.json", "react", '"react": "^19"')], deps)
+
+    deps = found(
+        {"package.json": package[False], "pyproject.toml": "[project]\ndependencies = [\n]\n"},
+        {"package.json": package[True], "pyproject.toml": '[project]\ndependencies = [\n  "click>=8",\n]\n'},
+        interpreter=("-c", WITHOUT_TOMLLIB),
+    )
+    check(
+        "without tomllib package.json is parsed and pyproject.toml is read by line",
+        deps == [kleur, ("pyproject.toml", "click", '"click>=8",')],
+        deps,
+    )
+
+    if tomllib:
+        check_pyproject_changes(found)
+    else:
+        print("  SKIP pyproject.toml checks, they need Python 3.11")
+
+    deps = found({"package.json": package[False]}, {"package.json": package[True] + "broken\n"})
+    check("a manifest that cannot be parsed does not stop the report", deps == [], deps)
+
+
+def check_pyproject_changes(found):
+    lists = '[project]\ndependencies = ["click>=8"]\nclassifiers = [\n%s]\n'
+    names = ["Topic :: %s" % name for name in "ABCDEF"]
+    deps = found(
+        {"pyproject.toml": lists % "".join('  "%s",\n' % name for name in names)},
+        {"pyproject.toml": lists % "".join('  "%s",\n' % name for name in names + ["Typing :: Typed"])},
+    )
+    check("a list after one-line dependencies is not read as dependencies", deps == [], deps)
+
+    deps = found(
+        {"pyproject.toml": long_poetry(False)},
+        {"pyproject.toml": long_poetry(False) + '\n[[tool.poetry.source]]\nname = "mirror"\n'},
+    )
+    check("a Poetry source is not a dependency", deps == [], deps)
+
+    deps = found(
+        {"pyproject.toml": "[project]\ndependencies = [\n]\n"},
+        {"pyproject.toml": '[project]\nkeywords = ["click"]\ndependencies = [\n  "clickhouse",\n  "click",\n]\n'},
+    )
+    expected = [("pyproject.toml", "click", '"click",'), ("pyproject.toml", "clickhouse", '"clickhouse",')]
+    check("a keyword or a longer name is not the evidence", deps == expected, deps)
+
+    poetry = "[tool.poetry.dependencies]\n"
+    for line in ('click = "^8"', 'click.version = "^8"', "[tool.poetry.dependencies.click]"):
+        added = 'clickhouse = "1"\n%s\n' % line + 'version = "^8"\n' * line.startswith("[")
+        deps = found({"pyproject.toml": poetry}, {"pyproject.toml": poetry + added})
+        expected = [("pyproject.toml", "click", line), ("pyproject.toml", "clickhouse", 'clickhouse = "1"')]
+        check("Poetry dependency has its line: %s" % line, deps == expected, deps)
+
+    deps = found(
+        {"pyproject.toml": '[project]\nname = "app"\n'},
+        {"pyproject.toml": '[project]\nname = "app"\ndependencies = ["dependencies>=1", "pen"]\n'},
+    )
+    line = 'dependencies = ["dependencies>=1", "pen"]'
+    expected = [("pyproject.toml", name, line) for name in ("dependencies", "pen")]
+    check("a name that is also in the key has its line", deps == expected, deps)
+
+
+def check_api_renames():
+    print("API renames:")
+
+    def found(before, after):
+        report = report_change({"src/api.py": before}, {"src/api.py": after}, "staged")
+        return [(item["kind"], item["from"], item["to"]) for item in report["api_renames"]]
+
+    renames = found(
+        "def parse(text):\n    return text\n",
+        "def parse(text, strict=False):\n    return text\n\ndef validate(text):\n    return bool(text)\n",
+    )
+    check("a changed signature next to a new function is not a rename", renames == [], renames)
+
+    renames = found(
+        "def parse(text):\n    return text\n\ndef load(path):\n    return path\n",
+        "def parse(text, strict=False):\n    return text\n\ndef read(path):\n    return path\n",
+    )
+    check("a rename next to a changed signature is detected", renames == [("function", "load", "read")], renames)
+
+    renames = found("def foo(): pass\n", "def bar(): pass\nclass foo: pass\n")
+    check("a new class with the old function name does not hide a rename", renames == [("function", "foo", "bar")], renames)
+
+    renames = found(
+        "class A:\n    def foo(self): pass\nclass B:\n    def foo(self): pass\n",
+        "class A:\n    def foo(self, x): pass\nclass B:\n    def bar(self): pass\n",
+    )
+    check("a method renamed in one of two classes is detected", renames == [("function", "foo", "bar")], renames)
+
+
+def check_quoted_paths():
+    print("paths that git quotes:")
+    before = {"café/package.json": long_package_json(2, False), "docs/it's.md": "one\n"}
+    after = {
+        "café/package.json": long_package_json(2, True),
+        "docs/it's.md": "two\n",
+        "docs/日本語.md": "one\n",
+        "docs/empty-é.md": "",  # only the "diff --git" line names an empty file
+    }
+    report = report_change(before, after, "staged")
+    paths = sorted(item["path"] for item in report["likely_creep"])
+    check("paths are reported as they are on disk", paths == sorted(after), paths)
+    deps = [(item["path"], item["name"]) for item in report["new_deps"]]
+    check("dependency is detected in a non-ASCII folder", deps == [("café/package.json", "kleur")], deps)
+
+    for name, header in [
+        ("café.py", r'"a/caf\303\251.py" "b/caf\303\251.py"'),
+        ('say "hi".py', r'"a/say \"hi\".py" "b/say \"hi\".py"'),
+        ("back\\303.py", r'"a/back\\303.py" "b/back\\303.py"'),
+        # With core.quotePath=false, git leaves non-ASCII characters as they are.
+        ('日 "é".py', r'"a/日 \"é\".py" "b/日 \"é\".py"'),
+        ("Screenshot\u202fPM.png", "a/Screenshot\u202fPM.png b/Screenshot\u202fPM.png"),
+    ]:
+        diff = "diff --git %s\nold mode 100644\nnew mode 100755\n" % header
+        result = subprocess.run(
+            [sys.executable, SCRIPT, "--diff", "-", "--intent", "parser"],
+            input=diff.encode("utf-8"),
+            capture_output=True,
+            env={**os.environ, "PYTHONIOENCODING": "cp1252"},  # as when piped on Windows
+        )
+        shown = result.stdout.decode("utf-8", "replace").splitlines()[-1:]
+        expected = ["  SPLIT OR JUSTIFY: %s (no intent/path keyword overlap)" % name]
+        check("piped diff shows %r" % name, shown == expected, shown or result.stderr.decode()[-200:])
 
 
 def main():
@@ -281,6 +568,21 @@ def main():
         check("extras and comments do not close the inline fixture list", "httpx" in inline_deps, inline_deps)
         check("dependency on the inline closing line is detected", "rich" in inline_deps, inline_deps)
         check("classifiers after an inline closer are not dependencies", inline_deps == {"httpx", "rich"}, inline_deps)
+        for path in LONG_MANIFESTS:
+            if path.endswith(".toml") and not tomllib:
+                continue
+            long_deps = [item.get("name") for item in deps if item.get("path") == path]
+            check("dependency far below its heading is detected in %s" % path, long_deps == ["kleur"], long_deps)
+        long_churn = {
+            item["path"]: (item["additions"], item["deletions"])
+            for item in report.get("likely_creep", [])
+            if item["path"] in LONG_MANIFESTS
+        }
+        check(
+            "reading whole manifests does not change the churn",
+            long_churn == {path: (2, 0) for path in LONG_MANIFESTS},
+            long_churn,
+        )
         check("dependency file is likely creep", "requirements.txt" in creep, sorted(creep))
         check(
             "public API rename is detected",
@@ -346,6 +648,15 @@ def main():
             and plain_report.get("in_scope", [{}])[0].get("path") == "src/parser.py",
             plain_result.stderr.strip() or plain_result.stdout.strip(),
         )
+
+        print()
+        check_manifest_changes()
+
+        print()
+        check_api_renames()
+
+        print()
+        check_quoted_paths()
 
         print()
         if all(checks):

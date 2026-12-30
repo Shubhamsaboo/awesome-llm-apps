@@ -3,7 +3,7 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-home-renovation-planner-agent-using-nano-banana) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-A multi-agent system built with Google ADK that analyzes photos of your space, creates personalized renovation plans, and generates photorealistic renderings using Gemini 3 Flash and Gemini 3 Pro's multimodal capabilities.
+A multi-agent system built with Google ADK that analyzes photos of your space, creates personalized renovation plans, and generates photorealistic renderings using Gemini (`gemini-3.8-flash`, `gemini-3.1-pro-preview`, and `gemini-3-pro-image`, configurable via `GEMINI_FLASH_MODEL`, `GEMINI_PRO_MODEL`, and `GEMINI_IMAGE_MODEL`).
 
 ## Features
 
@@ -50,7 +50,7 @@ The system uses a **Coordinator/Dispatcher pattern** with three specialized agen
    ```bash
    export GOOGLE_API_KEY="your_gemini_api_key"
    ```
-   Or create a `.env` file:
+   Or copy `.env.example` to `.env` and set your key (optionally overriding `GEMINI_FLASH_MODEL`, `GEMINI_PRO_MODEL`, and `GEMINI_IMAGE_MODEL`):
    ```
    GOOGLE_API_KEY=your_gemini_api_key
    ```

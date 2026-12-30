@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import (
 )
 from loguru import logger
 
+from services.errors import SupersededAttempt
+
 # Database connection string from environment variable
 # Convert psycopg to SQLAlchemy format if needed
 DATABASE_URL = os.getenv("DATABASE_URL", "")
@@ -100,6 +102,10 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
     async with _session_factory() as session:
         try:
             yield session
+        except SupersededAttempt:
+            # Expected when a retry replaces a running attempt; not a database fault.
+            await session.rollback()
+            raise
         except Exception as e:
             await session.rollback()
             logger.error(f"Database session operation failed: {e}")

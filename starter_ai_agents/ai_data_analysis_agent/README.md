@@ -3,12 +3,12 @@
 ### 🎓 FREE Step-by-Step Tutorial 
 **👉 [Click here to follow our complete step-by-step tutorial](https://www.theunwindai.com/p/build-an-ai-data-analysis-agent) and learn how to build this from scratch with detailed code walkthroughs, explanations, and best practices.**
 
-An AI data analysis Agent built using the Agno Agent framework and Openai's gpt-4o model. This agent helps users analyze their data - csv, excel files through natural language queries, powered by OpenAI's language models and DuckDB for efficient data processing - making data analysis accessible to users regardless of their SQL expertise.
+An AI data analysis Agent built using the Agno Agent framework and OpenAI's GPT-6 Luna by default. This agent helps users analyze their data - csv, excel files through natural language queries, powered by OpenAI's language models and DuckDB for efficient data processing - making data analysis accessible to users regardless of their SQL expertise.
 
 ## Features
 
 - 📤 **File Upload Support**: 
-  - Upload CSV and Excel files
+  - Upload CSV and Excel files with column names in the first row. Year labels such as `2024` and `2025` stay column names in previews, charts and queries.
   - Automatic data type detection and schema inference
   - Support for multiple file formats
 
@@ -42,6 +42,7 @@ An AI data analysis Agent built using the Agno Agent framework and Openai's gpt-
 
 2. **Configure API Keys**
    - Get OpenAI API key from [OpenAI Platform](https://platform.openai.com)
+   - Optionally set `OPENAI_MODEL` to override the default `gpt-6-luna` model
 
 3. **Run the Application**
    ```bash

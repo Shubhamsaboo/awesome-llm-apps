@@ -34,7 +34,8 @@ def configure_logger(console_level: str = "INFO", log_format: str = None) -> Non
         level=console_level,
         colorize=True,
         backtrace=True,
-        diagnose=True,
+        # Tracebacks must not print variable values: they include API keys.
+        diagnose=False,
     )
 
     # # Add file handler

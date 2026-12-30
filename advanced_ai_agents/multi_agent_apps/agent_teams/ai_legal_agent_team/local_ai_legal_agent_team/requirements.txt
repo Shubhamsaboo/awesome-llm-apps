@@ -1,4 +1,6 @@
 agno>=2.2.10
 streamlit==1.40.2
 qdrant-client==1.12.1
+openai
+pypdf
 ollama==0.4.4

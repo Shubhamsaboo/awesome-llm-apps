@@ -1,6 +1,14 @@
 """Run the research-to-planning handoff independently of the Streamlit UI."""
 
+import os
+
 from agno.run.base import RunStatus
+
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
+
+
+def get_openai_model_id() -> str:
+    return os.getenv("OPENAI_MODEL", "").strip() or DEFAULT_OPENAI_MODEL
 
 
 def generate_financial_plan(researcher, planner, financial_goals, current_situation):
@@ -27,11 +35,12 @@ def generate_financial_plan(researcher, planner, financial_goals, current_situat
 
 def research_goal(goals, situation, openai_key, search_key):
     from agno.agent import Agent
-    from agno.models.openai import OpenAIChat
+    from agno.models.openai import OpenAIResponses
     from agno.tools.serpapi import SerpApiTools
 
+    model_id = get_openai_model_id()
     researcher = Agent(
-        model=OpenAIChat(id="gpt-4o", api_key=openai_key),
+        model=OpenAIResponses(id=model_id, api_key=openai_key),
         tools=[SerpApiTools(api_key=search_key)],
         instructions=[
             "Search for public information relevant to the goal. Use generic queries only.",
@@ -39,7 +48,7 @@ def research_goal(goals, situation, openai_key, search_key):
         ],
     )
     planner = Agent(
-        model=OpenAIChat(id="gpt-4o", api_key=openai_key),
+        model=OpenAIResponses(id=model_id, api_key=openai_key),
         instructions=["Draft a budget and savings plan. Cite the supplied research and list assumptions."],
     )
     return generate_financial_plan(researcher, planner, goals, situation)

@@ -1,4 +1,30 @@
+import os
+
 from agents import Agent, Runner, RunConfig, ModelSettings
+from openai.types.shared import Reasoning
+
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+
+
+def supports_sampling_settings(model: str) -> bool:
+    """Return True when `temperature` and `top_p` can be sent to the model.
+
+    GPT-6 and GPT-5.6 models reason by default and reject sampling settings while
+    reasoning is enabled. GPT-6 Luna can turn reasoning off (effort "none");
+    the Sol models cannot, so they never accept sampling settings.
+    """
+    return model.strip().lower().startswith("gpt-6-luna")
+
+
+def build_model_settings(model: str, temperature: float, top_p: float) -> ModelSettings:
+    """Build model settings that the selected model accepts."""
+    if supports_sampling_settings(model):
+        return ModelSettings(
+            reasoning=Reasoning(effort="none"),
+            temperature=temperature,
+            top_p=top_p,
+        )
+    return ModelSettings()
 
 # Create an agent for demonstrating run configuration
 root_agent = Agent(
@@ -11,8 +37,9 @@ async def model_config_example():
     """Demonstrates run configuration with model overrides and settings"""
     
     run_config = RunConfig(
-        model="gpt-4o",  # Override agent's default model
-        model_settings=ModelSettings(temperature=0.1, top_p=0.9),
+        model=OPENAI_MODEL,  # Override agent's default model
+        # Sampling settings require reasoning to be off; see build_model_settings.
+        model_settings=build_model_settings(OPENAI_MODEL, temperature=0.1, top_p=0.9),
         workflow_name="demo_workflow",  # For tracing
         trace_metadata={"experiment": "config_demo"}
     )

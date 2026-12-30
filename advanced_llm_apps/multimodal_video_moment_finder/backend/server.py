@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, Form, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pathlib import Path
 from urllib.parse import quote
 
@@ -23,7 +23,11 @@ from video_store import VideoStore
 app = FastAPI(title="Multimodal Video Moment Finder")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        url.strip() for url in os.getenv(
+            "ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        ).split(",") if url.strip()
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -47,28 +51,31 @@ from typing import Optional
 class TextSearchRequest(BaseModel):
     query: str
     video_id: Optional[str] = None
-    top_k: int = 5
+    top_k: int = Field(5, ge=1, le=50)
 
 
 @app.post("/upload-video")
-async def upload_video(
+def upload_video(
     file: UploadFile = File(...),
-    fps: float = Form(1.0),
+    fps: float = Form(1.0, gt=0, le=10),
 ):
     """Upload and process a video. Extracts frames and embeds each one."""
-    data = await file.read()
-    if len(data) > 100 * 1024 * 1024:  # 100MB limit
-        raise HTTPException(400, "Video too large (100MB max)")
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in {".mp4", ".webm", ".mov", ".avi", ".mkv"}:
+        raise HTTPException(400, "Unsupported video extension")
 
     # Each upload owns its media file, even when display filenames are equal.
     video_path = None
     try:
         with tempfile.NamedTemporaryFile(
             dir=uploads_dir, prefix="video-",
-            suffix=Path(file.filename or "").suffix, delete=False,
+            suffix=suffix, delete=False,
         ) as target:
             video_path = Path(target.name)
-            target.write(data)
+            while chunk := file.file.read(1024 * 1024):
+                if target.tell() + len(chunk) > 100 * 1024 * 1024:
+                    raise HTTPException(413, "Video exceeds 100 MB")
+                target.write(chunk)
 
         result = store.ingest_video(str(video_path), file.filename, fps=fps)
         if "error" in result:
@@ -81,13 +88,15 @@ async def upload_video(
 
 
 @app.post("/find-moment")
-async def find_moment(
+def find_moment(
     image: UploadFile = File(...),
     video_id: Optional[str] = Form(None),
-    top_k: int = Form(5),
+    top_k: int = Form(5, ge=1, le=50),
 ):
     """Find video moments matching an uploaded image."""
-    data = await image.read()
+    data = image.file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(413, "Image exceeds 10 MB")
     mime = image.content_type or "image/jpeg"
     try:
         moments = store.find_moment(data, mime, top_k=top_k, video_id=video_id)
@@ -112,7 +121,7 @@ async def find_moment(
 
 
 @app.post("/find-moment-text")
-async def find_moment_text(req: TextSearchRequest):
+def find_moment_text(req: TextSearchRequest):
     """Find video moments matching a text description."""
     moments = store.find_moment_by_text(
         req.query, top_k=req.top_k, video_id=req.video_id,
@@ -133,7 +142,7 @@ async def find_moment_text(req: TextSearchRequest):
 
 
 @app.get("/videos")
-async def list_videos():
+def list_videos():
     """List all processed videos."""
     videos = store.list_videos()
     # Add video URLs
@@ -144,15 +153,17 @@ async def list_videos():
 
 
 @app.delete("/videos/{video_id}")
-async def delete_video(video_id: str):
+def delete_video(video_id: str):
     ok = store.delete_video(video_id)
-    if not ok:
+    if ok is None:
         raise HTTPException(404, "Video not found")
+    if not ok:
+        raise HTTPException(500, "Could not remove the video index. Retry later.")
     return {"deleted": video_id}
 
 
 @app.get("/health")
-async def health():
+def health():
     videos = store.list_videos()
     total_frames = sum(v["total_frames"] for v in videos)
     return {
@@ -165,4 +176,4 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
     port = int(os.getenv("PORT", "8890"))
-    uvicorn.run(app, host="0.0.0.0", port=port)
+    uvicorn.run(app, host=os.getenv("SERVER_HOST", "127.0.0.1"), port=port)

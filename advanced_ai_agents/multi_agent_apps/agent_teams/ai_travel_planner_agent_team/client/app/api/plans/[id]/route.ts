@@ -1,15 +1,19 @@
+import { auth } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id;
+    if (!userId) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
     const { id } = await params;
 
     const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+      where: { id, userId },
       include: {
         status: true,
         output: true,
@@ -47,14 +51,17 @@ export async function GET(
 
 export async function DELETE(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const session = await auth.api.getSession({ headers: request.headers });
+    const userId = session?.user.id;
+    if (!userId) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+    const { id } = await params;
 
     // First check if the plan exists
     const tripPlan = await prisma.tripPlan.findUnique({
-      where: { id },
+      where: { id, userId },
     });
 
     if (!tripPlan) {
@@ -67,18 +74,9 @@ export async function DELETE(
       );
     }
 
-    // Delete related records first (status and output)
-    await prisma.tripPlanStatus.deleteMany({
-      where: { tripPlanId: id },
-    });
-
-    await prisma.tripPlanOutput.deleteMany({
-      where: { tripPlanId: id },
-    });
-
     // Delete the trip plan
     await prisma.tripPlan.delete({
-      where: { id },
+      where: { id, userId },
     });
 
     return NextResponse.json(

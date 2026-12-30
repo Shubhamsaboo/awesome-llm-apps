@@ -28,6 +28,7 @@ import {
   Eye,
 } from "lucide-react";
 import { format } from "date-fns";
+import { parseTravelDate } from "@/lib/travel-dates";
 import Link from "next/link";
 import { toast } from "sonner";
 
@@ -77,7 +78,7 @@ const formatDate = (dateString: string, inputType: string) => {
     return dateString || "Flexible dates";
   }
   try {
-    return format(new Date(dateString), "MMM dd, yyyy");
+    return format(parseTravelDate(dateString), "MMM dd, yyyy");
   } catch {
     return dateString;
   }

@@ -1,6 +1,22 @@
+import os
 from google.adk.agents import LlmAgent, SequentialAgent
 from google.adk.tools import google_search
 from .tools import generate_battle_card_html, generate_comparison_chart
+
+DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_PRO_MODEL = "gemini-3.1-pro-preview"
+
+
+def get_gemini_flash_model() -> str:
+    return (os.getenv("GEMINI_FLASH_MODEL") or "").strip() or DEFAULT_GEMINI_FLASH_MODEL
+
+
+def get_gemini_pro_model() -> str:
+    return (os.getenv("GEMINI_PRO_MODEL") or "").strip() or DEFAULT_GEMINI_PRO_MODEL
+
+
+GEMINI_FLASH_MODEL = get_gemini_flash_model()
+GEMINI_PRO_MODEL = get_gemini_pro_model()
 
 
 # ============================================================================
@@ -9,7 +25,7 @@ from .tools import generate_battle_card_html, generate_comparison_chart
 
 competitor_research_agent = LlmAgent(
     name="CompetitorResearchAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Researches competitor company information using web search",
     instruction="""
 You are a competitive intelligence analyst researching a competitor company.
@@ -60,7 +76,7 @@ Be thorough and cite specific sources where possible.
 
 product_feature_agent = LlmAgent(
     name="ProductFeatureAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Analyzes competitor product features and capabilities",
     instruction="""
 You are a product analyst comparing competitor features.
@@ -111,7 +127,7 @@ Create a detailed feature inventory for comparison.
 
 positioning_analyzer_agent = LlmAgent(
     name="PositioningAnalyzer",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Analyzes competitor positioning and messaging",
     instruction="""
 You are a marketing strategist analyzing competitor positioning.
@@ -164,7 +180,7 @@ Identify messaging we can counter or leverage.
 
 swot_agent = LlmAgent(
     name="StrengthsWeaknessesAgent",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Synthesizes SWOT analysis from research",
     instruction="""
 You are a competitive strategist creating a SWOT analysis.
@@ -212,7 +228,7 @@ Be strategic but honest. Sales reps lose credibility if we overstate our advanta
 
 objection_handler_agent = LlmAgent(
     name="ObjectionHandlerAgent",
-    model="gemini-3-pro-preview",
+    model=GEMINI_PRO_MODEL,
     description="Creates objection handling scripts",
     instruction="""
 You are a sales enablement expert creating objection handling scripts.
@@ -264,7 +280,7 @@ Make responses conversational and confident, not defensive.
 
 battle_card_generator_agent = LlmAgent(
     name="BattleCardGenerator",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Generates professional HTML battle card",
     instruction="""
 You create professional sales battle cards.
@@ -311,7 +327,7 @@ The tool will create a sales-friendly HTML battle card that reps can use during 
 
 comparison_chart_agent = LlmAgent(
     name="ComparisonChartAgent",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="Creates visual comparison infographic using AI image generation",
     instruction="""
 You create visual comparison infographics for sales teams using AI image generation.
@@ -396,7 +412,7 @@ battle_card_pipeline = SequentialAgent(
 
 root_agent = LlmAgent(
     name="BattleCardAnalyst",
-    model="gemini-3-flash-preview",
+    model=GEMINI_FLASH_MODEL,
     description="AI-powered competitive intelligence analyst for sales teams",
     instruction="""
 You are a competitive intelligence analyst helping sales teams win against competitors.

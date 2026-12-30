@@ -32,7 +32,8 @@ must point to where it came from, and that pointer must check out.
    that was not logged, a test that was not run: the value is `N/A`, with an `na`
    receipt saying why. `0` means "measured, and it was zero".
 3. **Quote, don't paraphrase.** `quote` is copied character for character from
-   the file or the command output, and it contains the source number.
+   the file or the command output, and it contains the whole source number:
+   `accuracy 0.82` does not quote `accuracy 0.8290`.
 4. **Read before you cite.** Run the command or open the file in this session.
    A number remembered from earlier in the conversation, from a README table or
    from a config default is not a measurement of the current state. Re-read it.
@@ -62,8 +63,8 @@ Write `.notary/turn.json` (overwrite it for each report):
 |---|---|---|
 | `file` | `path` (relative to project), `quote` | the file as it is now |
 | `cmd` | `command` (exactly as you ran it), `quote` | the logged output of that same command in `.notary/log.jsonl`. A quote you typed yourself, or one from another command's output, will not be found. **Receipts expire**: if a file named in the command has changed since that output, run it again |
-| `calc` | `expr` over receipt ids (`+ - * / **`) | recomputed; fails if any input fails or is N/A |
-| `user` | `quote` | the user's messages in the transcript. Only the Stop hook (or `check --transcript`) can see it; without one the receipt shows as `??` unchecked, not `ok` |
+| `calc` | `expr` over receipt ids (`+ - * / **`) | recomputed; fails if it uses no other receipt, or if any input fails or is N/A |
+| `user` | `quote` with the number | the user's messages in the transcript. Only the Stop hook (or `check --transcript`) can see it; without one the receipt shows as `??` unchecked, not `ok` |
 | `na` | `why`; value `N/A` | that it is not dressed up as a number |
 
 ## Workflow

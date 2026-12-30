@@ -1,3 +1,4 @@
+import { directFetch, trustedServer } from "@/lib/mcp-defaults";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
@@ -9,14 +10,14 @@ async function connectClient(url: string) {
       { name: "mcp-studio-call-tool", version: "1.0.0" },
       { capabilities: {} },
     );
-    await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+    await client.connect(new StreamableHTTPClientTransport(new URL(url), { fetch: directFetch }));
     return client;
   } catch {
     const client = new Client(
       { name: "mcp-studio-call-tool", version: "1.0.0" },
       { capabilities: {} },
     );
-    await client.connect(new SSEClientTransport(new URL(url)));
+    await client.connect(new SSEClientTransport(new URL(url), { fetch: directFetch }));
     return client;
   }
 }
@@ -41,6 +42,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (!trustedServer(endpoint)) {
+    return Response.json({ error: "Unknown MCP endpoint. Add it with the sidebar form first." }, { status: 403 });
+  }
   let client: Client | null = null;
   try {
     client = await connectClient(endpoint);

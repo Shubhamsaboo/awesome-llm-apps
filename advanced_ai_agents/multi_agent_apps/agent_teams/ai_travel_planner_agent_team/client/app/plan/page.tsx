@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { authClient } from "@/lib/auth-client";
+import { parseTravelDate, serializeTravelDate } from "@/lib/travel-dates";
 import {
   Card,
   CardContent,
@@ -717,7 +718,7 @@ export default function Plan() {
                                       >
                                         <CalendarIcon className="mr-2 h-4 w-4" />
                                         {field.value ? (
-                                          format(new Date(field.value), "PPP")
+                                          format(parseTravelDate(field.value), "PPP")
                                         ) : (
                                           <span>Pick start date</span>
                                         )}
@@ -731,12 +732,12 @@ export default function Plan() {
                                         mode="single"
                                         selected={
                                           field.value
-                                            ? new Date(field.value)
+                                            ? parseTravelDate(field.value)
                                             : undefined
                                         }
                                         onSelect={(date) => {
                                           if (date) {
-                                            field.onChange(date.toISOString());
+                                            field.onChange(serializeTravelDate(date));
                                           } else {
                                             field.onChange("");
                                           }
@@ -771,7 +772,7 @@ export default function Plan() {
                                       >
                                         <CalendarIcon className="mr-2 h-4 w-4" />
                                         {field.value ? (
-                                          format(new Date(field.value), "PPP")
+                                          format(parseTravelDate(field.value), "PPP")
                                         ) : (
                                           <span>Pick end date</span>
                                         )}
@@ -785,12 +786,12 @@ export default function Plan() {
                                         mode="single"
                                         selected={
                                           field.value
-                                            ? new Date(field.value)
+                                            ? parseTravelDate(field.value)
                                             : undefined
                                         }
                                         onSelect={(date) => {
                                           if (date) {
-                                            field.onChange(date.toISOString());
+                                            field.onChange(serializeTravelDate(date));
                                           } else {
                                             field.onChange("");
                                           }
@@ -799,7 +800,7 @@ export default function Plan() {
                                           const startDate =
                                             form.getValues("travelDates.start");
                                           return startDate
-                                            ? date < new Date(startDate)
+                                            ? date < parseTravelDate(startDate)
                                             : false;
                                         }}
                                         initialFocus

@@ -4,12 +4,24 @@ Provides HTML battle card generation and comparison chart creation.
 """
 
 import logging
+import os
 from pathlib import Path
 from datetime import datetime
 from google.adk.tools import ToolContext
 from google.genai import types, Client
 
 logger = logging.getLogger("BattleCardPipeline")
+
+DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
+DEFAULT_GEMINI_IMAGE_MODEL = "gemini-3-pro-image"
+
+
+def get_gemini_flash_model() -> str:
+    return (os.getenv("GEMINI_FLASH_MODEL") or "").strip() or DEFAULT_GEMINI_FLASH_MODEL
+
+
+def get_gemini_image_model() -> str:
+    return (os.getenv("GEMINI_IMAGE_MODEL") or "").strip() or DEFAULT_GEMINI_IMAGE_MODEL
 
 # Create outputs directory for generated files
 OUTPUTS_DIR = Path(__file__).parent / "outputs"
@@ -65,10 +77,11 @@ Make it visually impressive but FAST TO SCAN. Sales reps have seconds, not minut
 
 Generate complete, valid HTML with embedded CSS and JavaScript for collapsible sections."""
 
+    client = None
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-flash-preview",
+            model=get_gemini_flash_model(),
             contents=prompt,
         )
 
@@ -109,6 +122,10 @@ Generate complete, valid HTML with embedded CSS and JavaScript for collapsible s
     except Exception as e:
         logger.error(f"Error generating battle card: {e}")
         return {"status": "error", "message": str(e)}
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()
 
 
 async def generate_comparison_chart(
@@ -160,10 +177,11 @@ Colors:
 
 Generate a visually compelling infographic that sales reps can share with prospects."""
 
+    client = None
     try:
         client = Client()
         response = await client.aio.models.generate_content(
-            model="gemini-3-pro-image-preview",
+            model=get_gemini_image_model(),
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_modalities=["TEXT", "IMAGE"]
@@ -206,4 +224,8 @@ Generate a visually compelling infographic that sales reps can share with prospe
     except Exception as e:
         logger.error(f"Error generating comparison infographic: {e}")
         return {"status": "error", "message": str(e)}
+    finally:
+        if client is not None:
+            await client.aio.aclose()
+            client.close()
 

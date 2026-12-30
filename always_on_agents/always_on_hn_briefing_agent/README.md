@@ -72,10 +72,11 @@ Use the scheduler API when you want AgentScout to run like an always-on backend 
 Start the scheduler backend:
 
 ```bash
+export AGENTSCOUT_TRIGGER_SECRET="your_long_random_value"
 uvicorn scheduler_api:app --host 0.0.0.0 --port 8000
 ```
 
-In another terminal, preview a scheduled run without delivery:
+In another terminal, set the same `AGENTSCOUT_TRIGGER_SECRET` value, then preview a scheduled run without delivery:
 
 ```bash
 curl "http://127.0.0.1:8000/agent-scout/dry-run?top_n=3&live=false"
@@ -91,7 +92,7 @@ curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
 
 Dry-run mode returns the rendered brief and delivery status, but it does not send anything.
 
-Enable live Hacker News scanning for the current process:
+Live reads and deliveries need the `X-Trigger-Key` header. To make live Hacker News scanning the default, set this before starting the server. Requests that do not set `"live": false` then need the header too:
 
 ```bash
 export AGENTSCOUT_LIVE_HN=true
@@ -102,6 +103,7 @@ You can also override live mode per request:
 ```bash
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Key: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": true, "top_n": 5, "live": true}'
 ```
 
@@ -129,6 +131,7 @@ export AGENTSCOUT_GMAIL_REFRESH_TOKEN="your_gmail_refresh_token"
 
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Key: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": false, "top_n": 5, "live": true}'
 ```
 
@@ -145,6 +148,7 @@ export AGENTSCOUT_WEBHOOK_TOKEN="optional_bearer_token"
 
 curl -X POST "http://127.0.0.1:8000/agent-scout/trigger" \
   -H "Content-Type: application/json" \
+  -H "X-Trigger-Key: $AGENTSCOUT_TRIGGER_SECRET" \
   -d '{"dry_run": false, "top_n": 5, "live": true}'
 ```
 
@@ -159,6 +163,8 @@ Direct HTTP trigger:
 ```text
 https://YOUR_CLOUD_RUN_URL/agent-scout/trigger
 ```
+
+Set `AGENTSCOUT_TRIGGER_SECRET` in the service environment and send the same value in the `X-Trigger-Key` header. Without it, live reads and deliveries return 403.
 
 Request body:
 
@@ -184,7 +190,7 @@ Pub/Sub push endpoint:
 https://YOUR_CLOUD_RUN_URL/agent-scout/pubsub
 ```
 
-For Pub/Sub push, send the same JSON payload as base64-encoded message data.
+For Pub/Sub push, send the same JSON payload as base64-encoded message data. A push subscription cannot add `X-Trigger-Key` itself, so live reads and deliveries need the gateway described under Scheduler authorization.
 
 ## Example Output
 
@@ -205,3 +211,7 @@ For Pub/Sub push, send the same JSON payload as base64-encoded message data.
   ]
 }
 ```
+
+## Scheduler authorization
+
+Only offline previews are public. Set `AGENTSCOUT_TRIGGER_SECRET` and send its value in `X-Trigger-Key` over HTTPS for live reads or deliveries. For push subscriptions use an authenticated gateway that injects the header after validating the caller. Do not put the key in the request body or URL.

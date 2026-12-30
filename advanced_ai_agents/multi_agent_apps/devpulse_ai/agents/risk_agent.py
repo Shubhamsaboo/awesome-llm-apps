@@ -7,20 +7,20 @@ notices. It's a legitimate agent because risk assessment requires
 contextual understanding of technical implications.
 
 Model Selection:
-    Uses a structured-reasoning model (gpt-4.1-mini by default) because
+    Uses a structured-reasoning model (gpt-6-luna by default) because
     risk assessment benefits from careful, step-by-step analysis. For
     production workloads with high-stakes decisions, consider upgrading
-    to gpt-4.1 or o4-mini via the MODEL_RISK environment variable.
+    to gpt-6.2-sol via the MODEL_RISK environment variable.
 """
 
 import json
 from typing import Dict, Any, List
 from agno.agent import Agent
-from agno.models.openai import OpenAIChat
+from agno.models.openai import OpenAIResponses
 
 # Central model config — override via MODEL_RISK env var
 import os
-DEFAULT_MODEL = os.environ.get("MODEL_RISK", "gpt-4.1-mini")
+DEFAULT_MODEL = os.environ.get("MODEL_RISK", "").strip() or "gpt-6-luna"
 
 
 class RiskAgent:
@@ -46,12 +46,12 @@ class RiskAgent:
         Initialize the Risk Agent.
 
         Args:
-            model_id: OpenAI model to use. Defaults to gpt-4.1-mini.
+            model_id: OpenAI model to use. Defaults to gpt-6-luna.
         """
         self.model_id = model_id or DEFAULT_MODEL
         self.agent = Agent(
             name="Risk Assessor",
-            model=OpenAIChat(id=self.model_id),
+            model=OpenAIResponses(id=self.model_id),
             role="Assesses security and breaking change risks in technical signals",
             instructions=[
                 "Analyze signals for security vulnerabilities.",
