@@ -187,6 +187,7 @@ npm start
 *   [🔀 Multi-MCP Agent Router](mcp_ai_agents/multi_mcp_agent_router/) - Routes each request to a specialist with its own MCP tools
 *   [🔌 OpenAI Remote MCP Tool Bridge](mcp_ai_agents/openai_remote_mcp_bridge/) - Connects OpenAI function calling to remote MCP servers
 *   [🌐 Browser MCP Agent](mcp_ai_agents/browser_mcp_agent/) - Controls a real browser with plain-English commands
+*   [⚡ MicroVM Swarm Sandbox MCP Agent](mcp_ai_agents/chronovm_swarm_mcp_agent/) - Connects an OpenAI tool loop (or zero-signup CLI) to remote Wasm & Linux KVM microVM sandboxes over Streamable HTTP MCP
 
 ### 📚 RAG (Retrieval Augmented Generation)
 
