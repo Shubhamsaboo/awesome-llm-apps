@@ -57,6 +57,12 @@ An AI data analysis Agent built using the Agno Agent framework and OpenAI's GPT-
 4. Ask questions about your data in natural language
 5. View the results and generated visualizations
 
+## Dates in your data
+
+The agent looks for date columns by name. It recognizes names such as `order_date`, `OrderDate`, `Order Date`, `orderdate`, `created_at`, `UpdatedOn`, `last_update` and `timestamp`. If any text values parse as dates, cells with placeholders such as `Pending` are left empty. If none parse, the original values are kept.
+
+Columns such as `candidate`, `candidate_name`, `date_count`, `update_id`, `updated_by` and `is_updated` keep their values even though their names contain the letters “date”.
+
 ## Plot your data
 
 Open **Plot the uploaded data** after uploading a CSV or XLSX file. Choose a numeric column and plot it by row, date or group. Ask for Python in the answer to download the snippets in order for review. The download never runs generated code.

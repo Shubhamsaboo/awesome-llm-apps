@@ -1,4 +1,5 @@
 from code_blocks import match_code_blocks
+from column_kinds import column_kind, read_dates
 import os
 import hashlib
 import tempfile
@@ -26,8 +27,8 @@ def preprocess_and_save(file):
         
         # Parse dates and numeric columns
         for col in df.columns:
-            if 'date' in col.lower():
-                df[col] = pd.to_datetime(df[col], errors='coerce')
+            if column_kind(col) == 'date':
+                df[col] = read_dates(df[col])
             elif df[col].dtype == 'object':
                 try:
                     df[col] = pd.to_numeric(df[col])
