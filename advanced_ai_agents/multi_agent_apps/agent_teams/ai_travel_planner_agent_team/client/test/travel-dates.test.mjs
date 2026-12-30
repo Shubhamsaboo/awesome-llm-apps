@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseTravelDate, serializeTravelDate } from "../lib/travel-dates.ts";
+import { isEndBeforeStart, parseTravelDate, serializeTravelDate } from "../lib/travel-dates.ts";
 
 function useTimeZone(t, zone) {
   const previous = process.env.TZ;
@@ -28,4 +28,13 @@ test("saved dates and itinerary days west of UTC use local calendar days", (t) =
 test("timestamps on existing plans keep their original instant", () => {
   const timestamp = "2026-12-31T15:00:00.000Z";
   assert.equal(parseTravelDate(timestamp).toISOString(), timestamp);
+});
+
+test("moving the start past the selected end invalidates only earlier end dates", () => {
+  const end = "2027-01-12";
+  assert.equal(isEndBeforeStart("2027-01-10", end), false);
+  assert.equal(isEndBeforeStart("2027-01-15", end), true);
+  assert.equal(isEndBeforeStart(end, end), false);
+  assert.equal(isEndBeforeStart("2027-01-15", ""), false);
+  assert.equal(isEndBeforeStart("", end), false);
 });
