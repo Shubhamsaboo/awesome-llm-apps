@@ -12,6 +12,8 @@ DEFAULT_REPO = os.environ.get("PR_REPO", "Shubhamsaboo/awesome-llm-apps")
 API = "https://api.github.com"
 DEFAULT_LIMIT = int(os.environ.get("PR_LIMIT", "10"))
 DEFAULT_DAYS = int(os.environ.get("PR_DAYS", "7"))
+# GitHub lists at most 3,000 files per PR. Give check runs the same request budget.
+MAX_PAGES = 30
 
 # Labels match whole names only, so "debug" is not "bug" and "low-priority" is not urgent.
 URGENT_LABELS = {"security", "vulnerability", "bug", "critical", "regression", "hotfix",
@@ -96,6 +98,20 @@ def list_week_prs(repo: str = DEFAULT_REPO, days: int = DEFAULT_DAYS, limit: int
     }
 
 
+class _PageLimit(Exception):
+    pass
+
+
+def _pages(path: str):
+    """Yield pages without collecting every patch or check result in memory."""
+    for page in range(1, MAX_PAGES + 1):
+        response = _get(path, per_page=100, page=page)
+        yield response.json()
+        if "next" not in response.links:
+            return
+    raise _PageLimit
+
+
 def get_pr(number: int, repo: str = DEFAULT_REPO) -> dict:
     """Get one pull request: branch, size, changed files, the top-level folders it touches and its CI status.
 
@@ -105,15 +121,24 @@ def get_pr(number: int, repo: str = DEFAULT_REPO) -> dict:
     """
     try:
         pr = _get(f"/repos/{repo}/pulls/{number}").json()
-        files = _get(f"/repos/{repo}/pulls/{number}/files", per_page=100).json()
-        checks = _get(f"/repos/{repo}/commits/{pr['head']['sha']}/check-runs", per_page=100).json()
+        pages = _pages(f"/repos/{repo}/pulls/{number}/files")
+        paths = [f["filename"] for files in pages for f in files]
+        if len(paths) != pr["changed_files"]:
+            return {"error": f"GitHub did not return the full list of files for PR #{number}."}
+
+        total, failing, pending = 0, [], []
+        for checks in _pages(f"/repos/{repo}/commits/{pr['head']['sha']}/check-runs"):
+            for run in checks["check_runs"]:
+                total += 1
+                if run.get("conclusion") in ("failure", "timed_out", "cancelled"):
+                    failing.append(run["name"])
+                if run.get("status") != "completed":
+                    pending.append(run["name"])
     except httpx.HTTPError as e:
         return _github_error(e)
-    paths = [f["filename"] for f in files]
+    except _PageLimit:
+        return {"error": f"Too many pages of files or check runs to review PR #{number} completely."}
     areas = sorted({"/".join(p.split("/")[:2]) if p.count("/") >= 2 else p.split("/")[0] for p in paths})
-    runs = checks.get("check_runs", [])
-    failing = [c["name"] for c in runs if c.get("conclusion") in ("failure", "timed_out", "cancelled")]
-    pending = [c["name"] for c in runs if c.get("status") != "completed"]
     return {
         "number": number,
         "title": pr["title"],
@@ -127,7 +152,7 @@ def get_pr(number: int, repo: str = DEFAULT_REPO) -> dict:
         "changed_files": pr["changed_files"],
         "files": paths[:60],
         "areas": areas,
-        "ci": {"total": len(runs), "failing": failing, "pending": pending},
+        "ci": {"total": total, "failing": failing, "pending": pending},
         "clone": {
             "repo_url": f"https://github.com/{repo}.git",
             "fetch_ref": f"pull/{number}/head",

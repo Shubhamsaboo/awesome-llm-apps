@@ -53,7 +53,9 @@ the board. You can also run the agents on their own and talk to them over
    `PR_LIMIT` by priority), then for each PR calls `get_pr`, tests it on its computer, deletes the
    clone and calls `record_verdict`. At the end it calls `mark_review_done`. If a GitHub call
    fails, the tool returns the error instead of stopping the run, and the Engineer marks that PR
-   BLOCKED and moves on.
+   BLOCKED and moves on. `get_pr` shows the first 60 paths, but uses every file to identify the
+   areas touched. It reads up to 30 pages each of files and CI check runs (100 per page) and
+   returns an error if it cannot cover the full list.
 3. `wait_for_review` returns every verdict, or after 50 minutes the verdicts so far and the PRs
    still pending. The Product Manager sends them to the Reporter, then calls `pr_board_ui` and
    OpenBot's `generateSandboxedUi` to draw the board.

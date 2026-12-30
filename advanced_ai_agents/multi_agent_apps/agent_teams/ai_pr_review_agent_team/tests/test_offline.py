@@ -22,6 +22,7 @@ def fresh_reviews():
 class FakeResponse:
     def __init__(self, data):
         self._data = data
+        self.links = {}
 
     def json(self):
         return self._data
@@ -127,6 +128,55 @@ def test_get_pr_reports_areas_and_failing_checks(monkeypatch):
     assert out["areas"] == ["README.md", "rag_tutorials/x"]
     assert out["ci"] == {"total": 3, "failing": ["tests"], "pending": ["build"]}
     assert out["clone"] == {"repo_url": "https://github.com/o/r.git", "fetch_ref": "pull/7/head"}
+
+
+def test_get_pr_includes_later_areas_and_checks_without_expanding_the_file_preview(monkeypatch):
+    pr = {**_pr(7, "Fix charts"), "base": {"ref": "main"}, "head": {"sha": "abc"},
+          "additions": 3, "deletions": 1, "changed_files": 101}
+    files = [{"filename": f"docs/chart/{i}.md"} for i in range(100)]
+    passed = [{"name": f"job-{i}", "status": "completed", "conclusion": "success"} for i in range(100)]
+    last = [{"name": "render", "status": "completed", "conclusion": "failure"},
+            {"name": "publish", "status": "queued", "conclusion": None}]
+
+    def fake_get(path, **params):
+        if path.endswith("/7"):
+            return FakeResponse(pr)
+        page = params.get("page", 1)
+        assert page in (1, 2) and params["per_page"] == 100
+        headers = {"Link": f'<https://api.github.com{path}?page=2>; rel="next"'} if page == 1 else {}
+        if path.endswith("/files"):
+            data = files if page == 1 else [{"filename": "apps/charts/main.py"}]
+        else:
+            assert path.endswith("/commits/abc/check-runs")
+            data = {"check_runs": passed if page == 1 else last, "total_count": 102}
+        return httpx.Response(200, json=data, headers=headers)
+
+    monkeypatch.setattr(github, "_get", fake_get)
+    out = github.get_pr(7, repo="o/r")
+    assert out["ci"] == {"total": 102, "failing": ["render"], "pending": ["publish"]}
+    assert out["areas"] == ["apps/charts", "docs/chart"]
+    assert out["files"] == [f["filename"] for f in files[:60]]
+
+
+@pytest.mark.parametrize("failure,hint", [("rate", "429"), ("limit", "check runs"), ("files", "files")])
+def test_get_pr_does_not_report_partial_results(monkeypatch, failure, hint):
+    if failure == "limit":
+        monkeypatch.setattr(github, "MAX_PAGES", 1)
+
+    def fake_get(path, **params):
+        if path.endswith("/7"):
+            return FakeResponse({"head": {"sha": "abc"}, "changed_files": 1})
+        if path.endswith("/files"):
+            return FakeResponse([] if failure == "files" else [{"filename": "main.py"}])
+        if params["page"] == 2:
+            assert failure == "rate"
+            request = httpx.Request("GET", f"https://api.github.com{path}")
+            httpx.Response(429, request=request).raise_for_status()
+        return httpx.Response(200, json={"check_runs": [{"name": "build", "status": "completed"}]},
+                              headers={"Link": f'<https://api.github.com{path}?page=2>; rel="next"'})
+
+    monkeypatch.setattr(github, "_get", fake_get)
+    assert hint in github.get_pr(7, repo="o/r")["error"]
 
 
 def _run_review(monkeypatch, while_waiting, max_minutes=1):
