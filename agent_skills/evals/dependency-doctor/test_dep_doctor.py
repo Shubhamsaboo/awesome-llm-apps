@@ -562,6 +562,238 @@ def check_package_name_punctuation(root):
           finding(run_json(requirements), "conflicting-constraints", "example-name") is not None)
 
 
+def check_line_numbers(root):
+    """A finding points to the dependency, not to another place with the same name."""
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "name": "demo",
+                "description": "A react dashboard",
+                "keywords": ["vite"],
+                "scripts": {"lint": "eslint .", "build": "vite build"},
+                "devDependencies": {"eslint": "latest", "vite": "*", "zod": "3.1.0"},
+                "dependencies": {"react": "*", "zod": "3.0.0"},
+                "overrides": {"react": {"scheduler": "*"}},
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    source = manifest.read_text(encoding="utf-8").splitlines()
+    report = run_json(manifest)
+    for package, line in (("react", '"react": "*"'), ("eslint", '"eslint": "latest"'), ("vite", '"vite": "*"')):
+        item = finding(report, "unpinned", package) or {}
+        check(
+            "package.json line of %s" % package,
+            line in source[item.get("line", 1) - 1],
+            "line %s" % item.get("line"),
+        )
+    conflict = finding(report, "conflicting-constraints", "zod") or {}
+    zod = [number for number, line in enumerate(source, 1) if '"zod"' in line]
+    check(
+        "package.json lines of a conflict follow the sections",
+        "lines %d, %d." % (zod[1], zod[0]) in conflict.get("why", "") and conflict.get("line") == zod[0],
+        str(conflict),
+    )
+
+    manifest = root / "pyproject.toml"
+    manifest.write_text(
+        '[project]\n'
+        'name = "demo"\n'
+        'description = "A fastapi service"\n'
+        'keywords = [\n'
+        '  "httpx",\n'
+        ']\n'
+        'dependencies = [\n'
+        '  "colorama; sys_platform == \\"win32\\"",\n'
+        '  "fastapi",  # the web framework\n'
+        '  "uvicorn[standard]",\n'
+        ']\n'
+        'scripts = { httpx = "demo:main" }\n'
+        '\n'
+        '[project.optional-dependencies]\n'
+        'client = ["httpx"]\n'
+        '\n'
+        '[tool.black]\n'
+        'line-length = 100\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'black = "*"\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    for package, line in (("colorama", 8), ("fastapi", 9), ("uvicorn", 10), ("httpx", 15), ("black", 21)):
+        item = finding(report, "unpinned", package) or {}
+        check("pyproject.toml line of %s" % package, item.get("line") == line, "line %s" % item.get("line"))
+
+
+def unpinned_lines(report):
+    """Return {package: sorted lines} for the unpinned findings of a report."""
+    lines = {}
+    for item in report.get("findings", []):
+        if item.get("kind") == "unpinned":
+            lines.setdefault(item["package"], []).append(item["line"])
+    return {package: sorted(found) for package, found in lines.items()}
+
+
+def check_pyproject_line_numbers(root):
+    """Each requirement string and each Poetry key is located by itself, not by its line."""
+    folder = root / "pyproject-lines"
+    folder.mkdir(exist_ok=True)
+    manifest = folder / "pyproject.toml"
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  " httpx",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    check("a requirement string that starts with a space keeps its line", found == {"httpx": [3]}, str(found))
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  "httpx==1", "httpx==2",\n'
+        '  "httpx==3",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    conflict = finding(run_json(manifest), "conflicting-constraints", "httpx") or {}
+    check(
+        "two pins on one physical line are both on that line",
+        "lines 3, 3." in conflict.get("why", "") and conflict.get("line") == 3,
+        str(conflict),
+    )
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  "httpx", "httpx",\n'
+        '  "httpx",\n'
+        ']\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    found = unpinned_lines(report)
+    check("a string written three times is located three times", found == {"httpx": [3, 3, 4]}, str(found))
+    duplicate = finding(report, "duplicate-constraint", "httpx") or {}
+    check("the duplicate names every occurrence", "lines 3, 3, 4 " in duplicate.get("why", ""), str(duplicate))
+
+    manifest.write_text(
+        '[project]\n'
+        'dependencies = [\n'
+        '  # "httpx" moved below\n'
+        '  "requests",  # not "httpx"\n'
+        '  "pkg @ git+https://example.com/pkg.git#egg=pkg",  # "rich"\n'
+        '  "httpx",\n'
+        '  "a; extra == \'rich\'",\n'
+        '  "rich",\n'
+        ']\n'
+        '# [tool.poetry.dependencies]\n'
+        '# attrs = "*"\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'celery = {version = "*", extras = ["redis"]}  # redis = "*"\n'
+        'redis = "*"\n'
+        'attrs = "*"\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {"requests": [4], "httpx": [6], "a": [7], "rich": [8], "celery": [14], "redis": [15], "attrs": [16]}
+    check("comments, markers, extras and URL fragments do not move a line", found == expected, str(found))
+
+    manifest.write_text(
+        'project.name = "demo"\n'
+        'project.keywords = ["tomli"]\n'
+        'project.optional-dependencies.dev = ["httpx"]\n'
+        'project.dependencies = [\n'
+        '  "httpx",\n'
+        "  'requests',\n"
+        '  """\\\n'
+        '    tomli\\\n'
+        '  """,\n'
+        '  "colorama; sys_platform == \\"win32\\"",\n'
+        ']\n'
+        '\n'
+        '[tool.poetry.dependencies]\n'
+        'python = "^3.9"\n'
+        '"zope.interface" = "*"\n'
+        '\n'
+        '[tool.poetry.dependencies.rich]\n'
+        'version = "*"\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {
+        "httpx": [3, 5], "requests": [6], "tomli": [8], "colorama": [10],
+        "zope-interface": [15], "rich": [17],
+    }
+    check("dotted keys, every string form and Poetry sub-tables are located", found == expected, str(found))
+
+    manifest.write_text(
+        '[project]\n'
+        'name = "demo"\n'
+        'optional-dependencies = { dev = ["httpx"], docs = ["sphinx"] }\n'
+        '\n'
+        '[tool.poetry]\n'
+        'dependencies = { rich = "*", attrs = "*" }\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    expected = {"httpx": [3], "sphinx": [3], "rich": [6], "attrs": [6]}
+    check("an inline table is located on the line that holds it", found == expected, str(found))
+
+
+def check_package_json_line_numbers(root):
+    """package.json lines survive CR and CRLF files, split keys and repeated keys."""
+    folder = root / "package-lines"
+    folder.mkdir(exist_ok=True)
+    manifest = folder / "package.json"
+    text = '{\n  "dependencies": {\n    "requests": "*",\n    "flask": "*"\n  }\n}\n'
+    for label, newline in (("LF", "\n"), ("CRLF", "\r\n"), ("CR", "\r")):
+        manifest.write_bytes(text.replace("\n", newline).encode("utf-8"))
+        found = unpinned_lines(run_json(manifest))
+        check("package.json with %s newlines keeps its line numbers" % label,
+              found == {"requests": [3], "flask": [4]}, str(found))
+
+    manifest.write_text(
+        '{\n'
+        '  "dependencies": {\n'
+        '    "a": "1.0.0",\n'
+        '    "b"\n'
+        '      : "*",\n'
+        '    "a": "*",\n'
+        '    "c": "*"\n'
+        '  }\n'
+        '}\n',
+        encoding="utf-8",
+    )
+    found = unpinned_lines(run_json(manifest))
+    check("a split key and a repeated key are located where JSON reads them",
+          found == {"b": [4], "a": [6], "c": [7]}, str(found))
+
+    # One pass over the file: 100,000 keys take well under a second, while
+    # recounting the file from its start for each key takes about a minute.
+    dependencies = {"package-%d" % number: "1.0.0" for number in range(100000)}
+    dependencies["last"] = "*"
+    manifest.write_text(json.dumps({"dependencies": dependencies}, indent=2), encoding="utf-8")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(manifest), "--json"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        located = [(item["package"], item["line"]) for item in json.loads(result.stdout)["findings"]]
+    except (subprocess.TimeoutExpired, ValueError, KeyError) as error:
+        located = repr(error)[:200]
+    check("a package.json with 100,000 dependencies is located in one pass",
+          located == [("last", 100003)], str(located))
+
+
 def main():
     print("dependency-doctor eval:")
     with tempfile.TemporaryDirectory(prefix="dependency-doctor-eval-") as temp_dir:
@@ -580,6 +812,9 @@ def main():
         check_package_json_ranges(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
+        check_line_numbers(root)
+        check_pyproject_line_numbers(root)
+        check_package_json_line_numbers(root)
 
     print()
     passed = sum(CHECKS)
