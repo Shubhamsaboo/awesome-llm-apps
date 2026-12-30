@@ -23,9 +23,6 @@ PYTHON_NAME_RE = re.compile(
 URL_REQUIREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
 EGG_NAME_RE = re.compile(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9._-]*)")
 EXACT_PIN_RE = re.compile(r"(?:^|,)\s*==\s*([^,;\s]+)")
-JSON_TOKEN_RE = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[{}\[\]]')
-TOML_TABLE_RE = re.compile(r"^\s*\[\s*([^\[\]]+?)\s*\]\s*(?:#.*)?$")
-TOML_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)[A-Za-z0-9_.\s-]*=")
 NPM_UNPINNED_RE = re.compile(r"^(?:|\*|latest|[xX](?:\.[xX*]){0,2})$")
 PYTHON_MARKER_RE = re.compile(
     r"^python_(full_)?version\s*(==|!=|<=|>=|<|>)\s*['\"](\d+(?:\.\d+){1,2})['\"]$",
@@ -92,53 +89,106 @@ def parse_python_requirement(value, line, ecosystem="python"):
     return new_entry(name, spec, line, ecosystem, marker)
 
 
-def declaring_lines(text):
-    """Number the lines of a pyproject.toml that can declare a dependency."""
-    table = ""
-    in_dependencies = False
-    for number, line in enumerate(text.splitlines(), 1):
-        header = TOML_TABLE_RE.match(line)
-        if header:
-            table = re.sub(r"[\s\"']", "", header.group(1))
-            in_dependencies = table in {"project.optional-dependencies", "tool.poetry.dependencies"}
-            continue
-        key = TOML_KEY_RE.match(line)
-        if table == "project" and key:
-            in_dependencies = key.group(1) in {"dependencies", "optional-dependencies"}
-        if in_dependencies:
-            yield number, line
+# A lexical pass over TOML: comments, the four kinds of string, bare words and
+# the punctuation that opens and closes tables, arrays and statements.
+TOML_TOKEN_RE = re.compile(
+    r"""(?P<comment>\#[^\n]*)"""
+    r"""|(?P<string>\"{3}(?:[^\\]|\\.)*?\"{3,5}|'{3}.*?'{3,5}|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')"""
+    r"""|(?P<word>[A-Za-z0-9_-]+)"""
+    r"""|(?P<mark>[\[\]{}=\n])""",
+    re.DOTALL,
+)
+# The strings, key colons and brackets of a JSON document.
+JSON_TOKEN_RE = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[{}\[\]]')
 
 
-def line_locator(text):
-    """Return a function that locates repeated package names in source order.
+def toml_positions(text, loads):
+    """Yield (path, value, line) for the keys and value strings of a TOML document.
 
-    A name can be in the description, the keywords or a script too, so the lines
-    that declare dependencies come first.
+    A key or a [table] header yields its dotted path and a value of None. A
+    string inside a value yields the path of the key that holds it and its
+    decoded text. Comments yield nothing. tomllib has already accepted the
+    document, so this only has to find where things are.
     """
-    lines = list(enumerate(text.splitlines(), 1))
-    declaring = list(declaring_lines(text))
-    cursors = defaultdict(int)
-    match_cache = {}
+    table = ()
+    key = []
+    header = None  # the parts of a [table] header while it is being read
+    path = None  # the full key path once "=" is seen, so inside a value
+    depth = 0
+    line = 1
+    for match in TOML_TOKEN_RE.finditer(text):
+        kind, token = match.lastgroup, match.group()
+        if kind == "comment":
+            continue
+        if kind == "string":
+            # A multi-line string is located where its text starts.
+            lead = len(token) - len(token.lstrip("\"'\\ \t\n"))
+            start = line + token.count("\n", 0, lead)
+            line += token.count("\n")
+            if token[:3] not in ('"' * 3, "'" * 3) and (token[0] == "'" or "\\" not in token):
+                value = token[1:-1]
+            else:
+                try:
+                    value = loads("value = " + token)["value"]
+                except ValueError:
+                    continue
+            if path is not None:
+                yield path, value, start
+            elif header is not None:
+                header.append(value)
+            else:
+                key.append(value)
+        elif kind == "word":
+            if header is not None:
+                header.append(token)
+            elif path is None:
+                key.append(token)
+        elif token == "\n":
+            line += 1
+            if depth == 0:
+                key, header, path = [], None, None
+        elif path is not None:
+            depth += (token in "[{") - (token in "]}")
+        elif token == "=":
+            path = table + tuple(key)
+            yield path, None, line
+        elif token == "[" and not key and header is None:
+            header = []
+        elif token == "]" and header:
+            table = tuple(header)
+            yield table, None, line
 
-    def locate(requirement):
-        name = re.split(r"[^A-Za-z0-9._-]", requirement.strip(), maxsplit=1)[0]
-        key = name.lower()
-        if key not in match_cache:
-            package_pattern = re.compile(
-                r"(?:^\s*|[\"'])%s(?![A-Za-z0-9._-])" % re.escape(name),
-                re.IGNORECASE,
-            )
-            match_cache[key] = [
-                number for number, line in declaring if package_pattern.search(line)
-            ] or [
-                number for number, line in lines if package_pattern.search(line)
-            ]
-        matches = match_cache[key]
-        index = cursors[key]
-        cursors[key] += 1
-        if index < len(matches):
-            return matches[index]
-        return matches[-1] if matches else 1
+
+def pyproject_locator(text, loads):
+    """Return a function that gives the source line of a key or of a string under it.
+
+    locate(path) is the line of that key or table. locate(path, value) is the
+    line of the string equal to value in the array at that key; a string that
+    is written more than once is handed out in source order, once per call.
+    """
+    keys = {}
+    strings = defaultdict(list)
+    for path, value, line in toml_positions(text, loads):
+        if value is None:
+            for size in range(1, len(path) + 1):
+                keys.setdefault(path[:size], line)
+        else:
+            strings[path, value].append(line)
+            strings[None, value].append(line)
+    cursors = defaultdict(int)
+
+    def locate(path, value=None):
+        # An inline table puts its keys and strings under the key that holds it.
+        scopes = [path[:size] for size in range(len(path), 0, -1)]
+        if value is None:
+            return next((keys[scope] for scope in scopes if scope in keys), 1)
+        for scope in scopes + [None]:
+            lines = strings.get((scope, value))
+            if lines:
+                index = cursors[scope, value]
+                cursors[scope, value] += 1
+                return lines[min(index, len(lines) - 1)]
+        return 1
 
     return locate
 
@@ -148,12 +198,17 @@ def package_json_lines(text):
     lines = {}
     path = []
     key = None
+    line = 1
+    counted = 0
     for match in JSON_TOKEN_RE.finditer(text):
         string, colon = match.groups()
         if colon:
             key = json.loads(string)
             if len(path) == 2:
-                lines[path[1], key] = text.count("\n", 0, match.start()) + 1
+                # Count only the text since the last key, so the file is read once.
+                line += text.count("\n", counted, match.start())
+                counted = match.start()
+                lines[path[1], key] = line
         elif not string and match.group(0) in "{[":
             path.append(key)
         elif not string:
@@ -307,25 +362,25 @@ def load_pyproject(text):
     except (ImportError, ValueError) as error:
         raise ValueError("could not parse pyproject.toml: %s" % error) from error
 
-    locate = line_locator(text)
-    values = []
+    locate = pyproject_locator(text, tomllib.loads)
     project = data.get("project", {})
-    values.extend(project.get("dependencies", []) or [])
-    for group in (project.get("optional-dependencies", {}) or {}).values():
-        values.extend(group or [])
+    arrays = [(("project", "dependencies"), project.get("dependencies", []) or [])]
+    for group, values in (project.get("optional-dependencies", {}) or {}).items():
+        arrays.append((("project", "optional-dependencies", group), values or []))
 
     entries = []
-    for value in values:
-        if isinstance(value, str):
-            entry = parse_python_requirement(value, locate(value.split("[", 1)[0]))
-            if entry:
-                entries.append(entry)
+    for path, values in arrays:
+        for value in values:
+            if isinstance(value, str):
+                entry = parse_python_requirement(value, locate(path, value))
+                if entry:
+                    entries.append(entry)
 
     poetry = data.get("tool", {}).get("poetry", {}).get("dependencies", {}) or {}
     for name, value in poetry.items():
         if normalize_name(name) == "python":
             continue
-        line = locate(name)
+        line = locate(("tool", "poetry", "dependencies", name))
         # A list holds one table per Python version or platform.
         for item in value if isinstance(value, list) else [value]:
             entries.append(poetry_entry(name, item, line))
@@ -353,7 +408,7 @@ def load_package_json(text):
             continue
         for name, value in dependencies.items():
             spec = value if isinstance(value, str) else ""
-            entries.append(new_entry(name, spec, lines[section, name], "npm", section=section))
+            entries.append(new_entry(name, spec, lines.get((section, name), 1), "npm", section=section))
     return entries
 
 
