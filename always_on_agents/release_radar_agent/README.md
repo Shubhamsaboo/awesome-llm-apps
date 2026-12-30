@@ -70,6 +70,8 @@ adk web .
 
 Release Radar recognizes direct GitHub dependency URLs and common packages such as Pydantic, FastAPI, Requests, OpenAI, Anthropic, Google ADK, LangChain, React, Vite, and Zod. Unmapped dependencies appear in the scan notes instead of stopping the brief.
 
+In `package.json`, both `"openai": "example/sdk#v1.2.3"` and `"openai": "github:example/sdk#v1.2.3"` tell Radar to watch `example/sdk` instead of the default OpenAI SDK repository.
+
 ## Run the Scheduler API
 
 Set the project manifest in the service environment, then start the backend from this directory:

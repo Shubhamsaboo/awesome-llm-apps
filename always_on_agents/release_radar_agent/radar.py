@@ -152,8 +152,13 @@ def _npm_version(specifier: str) -> str | None:
     return None if None in bounds else ".".join(map(str, min(bounds)))
 
 
-def _github_repo_from_spec(specifier: str) -> str | None:
+def _github_repo_from_spec(specifier: str, *, is_npm: bool) -> str | None:
     match = GITHUB_PATTERN.search(specifier)
+    if not match and is_npm:
+        # npm also accepts owner/repo without the github: prefix. Match the
+        # entire source before the Git ref so local paths stay unmapped.
+        source = specifier.strip().partition("#")[0]
+        match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9_.-]+)", source)
     if not match:
         return None
     owner, repo = match.groups()
@@ -186,7 +191,7 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
     if alias_target:
         lookup_name = alias_target
     known_repos = KNOWN_NPM_GITHUB_REPOS if is_npm else KNOWN_GITHUB_REPOS
-    github_repo = _github_repo_from_spec(specifier) or known_repos.get(lookup_name)
+    github_repo = _github_repo_from_spec(specifier, is_npm=is_npm) or known_repos.get(lookup_name)
     if is_npm:
         current_version = _npm_version(version_specifier)
     elif version_specifier.startswith("@") or "://" in version_specifier:
