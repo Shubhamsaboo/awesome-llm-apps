@@ -56,6 +56,12 @@ def create_versioned_filename(asset_name: str, version: int, file_extension: str
     return f"{asset_name}_v{version}.{file_extension}"
 
 
+def _versioned_asset_name(filename: str) -> str | None:
+    """Strip only the final version number, keeping names like kitchen_vintage."""
+    name, marker, version = filename.removesuffix(".png").rpartition("_v")
+    return name if marker and version.isdecimal() else None
+
+
 def get_asset_versions_info(tool_context: ToolContext) -> str:
     """Get information about all asset versions in the session."""
     asset_versions = tool_context.state.get("asset_versions", {})
@@ -365,7 +371,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
         # If loading failed, try to find the most recent version of this asset
         if not loaded_image_part:
             # Extract base asset name and try to find any existing version
-            base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else artifact_filename.replace('.png', '')
+            base_name = _versioned_asset_name(artifact_filename) or artifact_filename.removesuffix(".png")
             asset_filenames = tool_context.state.get("asset_filenames", {})
             
             # Check if we have any version of this asset
@@ -432,17 +438,13 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
         )
 
         # Determine asset name and generate versioned filename
-        if inputs.asset_name:
-            asset_name = inputs.asset_name
-        else:
-            current_asset_name = tool_context.state.get("current_asset_name")
-            if current_asset_name:
-                asset_name = current_asset_name
-            else:
-                # Extract from filename
-                base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else "renovation_rendering"
-                asset_name = base_name
-        
+        asset_name = (
+            inputs.asset_name
+            or tool_context.state.get("current_asset_name")
+            or _versioned_asset_name(artifact_filename)
+            or "renovation_rendering"
+        )
+
         version = get_next_version_number(tool_context, asset_name)
         edited_artifact_filename = create_versioned_filename(asset_name, version)
         logger.info(f"Editing rendering with artifact filename: {edited_artifact_filename} (version {version})")

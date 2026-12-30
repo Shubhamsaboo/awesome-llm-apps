@@ -186,3 +186,40 @@ def test_rendering_requests_use_configured_models(monkeypatch):
             client.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("requested", [
+    "kitchen_vintage_renovation_v12.png",  # missing version
+    "kitchen_vintage_renovation.png",      # omitted version
+    "kitchen_vintage_renovation_v2.png",   # exact match
+])
+def test_edit_preserves_asset_name_containing_v(monkeypatch, requested):
+    asset = "kitchen_vintage_renovation"
+    latest = f"{asset}_v2.png"
+    kitchen = types.Part.from_bytes(data=b"kitchen", mime_type="image/png")
+    bathroom = types.Part.from_bytes(data=b"bathroom", mime_type="image/png")
+    context = SimpleNamespace(
+        state={"asset_versions": {asset: 2}, "asset_filenames": {asset: latest},
+               "last_generated_rendering": "bathroom_v1.png"},
+        load_artifact=AsyncMock(side_effect={latest: kitchen, "bathroom_v1.png": bathroom}.get),
+        save_artifact=AsyncMock(return_value=0),
+    )
+
+    async def stream():
+        yield types.GenerateContentResponse(candidates=[
+            types.Candidate(content=types.Content(parts=[kitchen])),
+        ])
+
+    generate = AsyncMock(return_value=stream())
+    client = Mock()
+    client.aio.models.generate_content_stream = generate
+    client.aio.aclose = AsyncMock()
+    monkeypatch.setattr(tools.genai, "Client", lambda: client)
+    monkeypatch.setenv("GOOGLE_API_KEY", "offline-test-key")
+
+    result = asyncio.run(tools.edit_renovation_rendering(
+        context, {"artifact_filename": requested, "prompt": "Make the cabinets cream"},
+    ))
+    assert "successfully" in result
+    assert generate.call_args.kwargs["contents"][0].parts[0].inline_data.data == b"kitchen"
+    assert context.save_artifact.call_args.kwargs["filename"] == f"{asset}_v3.png"

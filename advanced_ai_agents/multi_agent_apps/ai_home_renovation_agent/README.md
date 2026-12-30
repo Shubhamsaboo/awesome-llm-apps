@@ -96,6 +96,10 @@ Want modern farmhouse style with white shaker cabinets. Budget: $30k"
 ```
 → Agent refines the rendering with your feedback
 
+If a requested version is missing, the editor tries the latest known version
+of the same design (e.g. `kitchen_vintage_renovation`) before falling back to
+the last rendering in the session.
+
 ## Sample Prompts
 - "I want to renovate my small galley kitchen. It's 8x12 feet, has oak cabinets from the 90s. I love modern farmhouse style. Budget: $25k"
 - "My master bathroom is tiny (5x8) with a cramped tub. I want a spa-like retreat with walk-in shower. Budget: $15k"
