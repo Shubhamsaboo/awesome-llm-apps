@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import autogen
 import chess
+import chess.svg
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
@@ -63,6 +64,37 @@ class GameOverTests(unittest.TestCase):
                             sender=self.agents["Agent_Black" if name == "Agent_White" else "Agent_White"],
                         )
                         self.assertIsNone(reply)
+
+    def test_sidebar_rerun_keeps_the_game_visible_until_reset(self):
+        def play(**kwargs):
+            self.agents["Game_Master"].execute_function(
+                {"name": "execute_move", "arguments": '{"move":"e2e4"}'}
+            )
+            return SimpleNamespace(summary="White opened with e4.")
+
+        app = AppTest.from_file(str(Path(__file__).with_name("ai_chess_agent.py"))).run()
+        app.sidebar.text_input[0].set_value("offline-test").run()
+        with patch.object(autogen.ConversableAgent, "initiate_chat", side_effect=play) as chat:
+            app.button[0].click().run()
+            self.assertFalse(app.error)
+            history = list(app.session_state.move_history)
+            self.assertEqual(len(history), 1)
+            with patch.object(st, "image", wraps=st.image) as image:
+                app.sidebar.number_input[0].set_value(7).run()
+                text = [m.value for m in app.markdown]
+                self.assertIn("White opened with e4.", text)
+                self.assertIn("Move 1 by Agent White", text)
+                opening = chess.svg.board(chess.Board(), size=300)
+                boards = [call.args[0] for call in image.call_args_list]
+                self.assertEqual(boards, [opening, *history])
+
+                image.reset_mock()
+                app.button[1].click().run()
+                self.assertFalse(app.error)
+                self.assertNotIn("White opened with e4.", [m.value for m in app.markdown])
+                self.assertEqual(app.session_state.move_history, [])
+                image.assert_called_once_with(opening)
+            chat.assert_called_once()
 
     def test_move_tool_leaves_finished_games_unchanged_and_still_accepts_live_moves(self):
         master = self.agents["Game_Master"]
