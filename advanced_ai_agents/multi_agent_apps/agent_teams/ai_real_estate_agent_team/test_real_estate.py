@@ -79,6 +79,23 @@ def test_average_price_parses_abbreviated_and_formatted_currencies():
     assert core._average_price([{"price": "Price not available"}]) == "N/A"
 
 
+@pytest.mark.parametrize(
+    "price, expected",
+    [
+        ("$800 thousand", "$800,000"),
+        ("$1.2 million", "$1,200,000"),
+        ("$1.25 BILLION", "$1,250,000,000"),
+    ],
+)
+def test_average_price_recognizes_spelled_out_units(price, expected):
+    assert core._average_price([{"price": price}]) == expected
+
+
+def test_average_price_mixes_full_words_and_abbreviations():
+    listings = [{"price": "$1.2 million"}, {"price": "$800K"}, {"price": "Price not available"}]
+    assert core._average_price(listings) == "$1,000,000"
+
+
 def test_search_urls_stay_well_formed_without_state():
     urls = core._build_search_urls("Austin", "", list(core.WEBSITES))
     assert urls == [

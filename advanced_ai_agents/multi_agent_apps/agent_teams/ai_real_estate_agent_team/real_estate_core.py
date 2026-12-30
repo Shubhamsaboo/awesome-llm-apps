@@ -182,9 +182,18 @@ def run_property_analysis(
 
 
 PRICE_RE = re.compile(
-    r"\$?\s*([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)\s*([kKmMbB])?\b"
+    r"\$?\s*([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)"
+    r"\s*(thousand|million|billion|[kmb])?\b",
+    re.IGNORECASE,
 )
-PRICE_MULTIPLIERS = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}
+PRICE_MULTIPLIERS = {
+    "k": 1_000,
+    "thousand": 1_000,
+    "m": 1_000_000,
+    "million": 1_000_000,
+    "b": 1_000_000_000,
+    "billion": 1_000_000_000,
+}
 
 
 def _parse_price(raw: str) -> Optional[int]:

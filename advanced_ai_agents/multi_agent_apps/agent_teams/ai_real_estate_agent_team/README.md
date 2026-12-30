@@ -5,6 +5,9 @@
 
 A Streamlit property search and analysis app that extracts structured real estate listings using **Firecrawl** and runs two Agno agents — **Market Analysis** and **Property Valuation** — using either **Google Gemini (`gemini-helium`)** in the cloud or **Ollama (`gpt-oss:20b`)** locally.
 
+In both versions, **Average Price** treats `$1.2 million`, `$1.2M` and
+`$1,200,000` as the same amount. Listings keep their original price text.
+
 ## Project Structure
 
 - [`real_estate_core.py`](real_estate_core.py) — Shared Firecrawl extraction, Market Analysis & Property Valuation agents, and Streamlit UI.
