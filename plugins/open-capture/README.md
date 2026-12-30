@@ -24,6 +24,8 @@ Recorded live on **ExcaliFlow** for [PR #1441 (`feat(excaliflow): optional arrow
 
 ![ExcaliFlow Before and After comparison stitched by open-capture](./assets/before-after.png)
 
+When stitching PNGs, Open Capture blends transparent pixels with the comparison background before matching image heights to avoid colored fringes along edges.
+
 ## Highlights
 
 - **Zero npm dependencies**: Pure Node.js (`>= 22`) ESM + system `ffmpeg`/`ffprobe`, with built-in PNG codec, vector font renderer, and 2D RGBA compositor.
