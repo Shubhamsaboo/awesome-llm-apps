@@ -26,8 +26,14 @@ FOOTER = re.compile(r"^\s*🧾\s*\d+/\d+ receipts check out(?:, \d+ unchecked)?(
 
 # ---------- numbers ----------
 
+CJK = r"[\u3005-\u30ff\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff]"  # Chinese, Japanese, Korean
+# Such text has no spaces around numbers, so read it as if it had. "-" is then a minus ("为-0.31"), except before a
+# year ("报告-2024.pdf") and in a range ("120秒-140秒", but not "从-0.31到-0.12").
+TOUCH = re.compile(rf"(?<={CJK})(?=[0-9A-Za-z−])|(?<=[0-9A-Za-z%])(?={CJK})"
+                   rf"|(?<={CJK})(?:(?<=[到至])|(?<!\d{CJK})(?<!\d{CJK}{{2}})(?<!\d{CJK}{{3}}))(?=-\d)(?!-(?:19|20)\d\d(?!\d))")
 STRIP = [
     re.compile(r"https?://\S+"),                     # urls
+    TOUCH,
     re.compile(r"\b[\w./\\-]+\.\w+:\d+(?:-\d+)?\b"),  # file.py:42
     re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"),  # dates
     re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b"),     # times
@@ -42,6 +48,7 @@ STRIP_PROSE_BEFORE = [  # code blocks, inline code, and Markdown link targets be
 STRIP_PROSE_AFTER = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there; runs after URLs/file:line
     re.compile(r"^\s*(?:#+\s*)?\d+[.)]\s", re.M),    # list markers, numbered headings
     re.compile(r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+\b", re.I),
+    re.compile(r"第 ?\d+(?:-\d+(?![\d.,%]))?"),        # 第120行, 第120-140行
 ]
 # Unit suffixes are read but not converted: 66.4s and 66.4ms both have the value 66.4.
 UNIT = r"(?:ms|min|s|h|GiB|MiB|KiB|TB|GB|MB|KB|x|k|K|M)"
@@ -52,6 +59,7 @@ def numbers(text, strong_only=False, quote=False):
     """Claim-like numbers in prose, or the numbers in a quote: [(raw, value, is_pct, decimals)]."""
     if not quote:
         text = "\n".join(l for l in text.splitlines() if not FOOTER.match(l))
+    text = text.replace("％", "%")
     for rx in STRIP if quote else STRIP_PROSE_BEFORE + STRIP + STRIP_PROSE_AFTER:
         text = rx.sub(" ", text)
     out = []
@@ -104,7 +112,7 @@ def same(raw, value_str):
 
 
 def norm(s):
-    return re.sub(r"\s+", " ", s).strip()
+    return re.sub(r"\s+", " ", s.replace("％", "%")).strip()
 
 
 def logged_outputs(d):
@@ -178,7 +186,8 @@ def whole_quotes(quote, text):
         r"|(?<![\w.])[-+−])$"
     )
     for m in re.finditer(re.escape(q) + tail, text):
-        head = re.search(head_rx, text[max(0, m.start() - 32):m.start()]) if re.match(r"[,.\d]", q) else None
+        before = TOUCH.sub(" ", text[max(0, m.start() - 32):m.end()])[:-len(TOUCH.sub(" ", m.group()))]
+        head = re.search(head_rx, before) if re.match(r"[,.\d]", q) else None
         found.add((head.group() if head else "") + m.group())
     return found
 

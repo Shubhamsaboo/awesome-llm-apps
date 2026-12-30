@@ -27,7 +27,7 @@ def project(receipts, files=None, log=None):
     os.makedirs(os.path.join(d, ".notary"))
     for path, body in (files or {"runs/aug/metrics.json": '{\n  "val_acc": 0.8472,\n  "train_time_s": 3985\n}\n'}).items():
         os.makedirs(os.path.dirname(os.path.join(d, path)), exist_ok=True)
-        open(os.path.join(d, path), "w").write(body)
+        open(os.path.join(d, path), "w", encoding="utf-8").write(body)
     with open(os.path.join(d, ".notary", "log.jsonl"), "w") as f:
         for out in (log if log is not None else ["accuracy 0.8290 (829/1000)\nmacro_f1 0.8011\n"]):
             cmd, out = out if isinstance(out, tuple) else ("python eval_test.py", out)
@@ -213,6 +213,32 @@ def percent_scaling_only_for_values_written_with_percent():
     assert "r8" in bad_ids(project([rc("0.31", '"loss": 0.0031')], files=files))
     assert bad_ids(project([rc("0.85%", '"lr": 0.0085')], files=files)) == {}
     assert bad_ids(project([rc("0.0085", '"lr": 0.0085')], files=files)) == {}
+
+
+@case
+def numbers_touching_chinese_japanese_or_korean_text_are_seen():
+    raws = lambda t, **k: [n[0] for n in R.numbers(t, **k)]
+    for text, want in (("准确率为84.7%。", ["84.7%"]), ("精度は84.7%です", ["84.7%"]), ("정확도는 84.7%입니다", ["84.7%"]),
+                       ("准确率为84.7％。", ["84.7%"]), ("共处理1,203行，0错误", ["1,203", "0"]), ("任务1：47/50", ["47/50"]),
+                       ("延迟从120ms降到66.4ms", ["120ms", "66.4ms"]), ("通过47/50个测试", ["47/50"]),
+                       ("利润为-1203元", ["-1203"]), ("从-0.31到-5%", ["-0.31", "-5%"]), ("第3轮−5.2%", ["−5.2%"]),
+                       ("耗时120秒-140秒", ["120", "140"]), ("3.5小时-4.5小时", ["3.5", "4.5"]),
+                       ("120平方米-140平方米", ["120", "140"]), ("第3-84.7%", ["-84.7%"]), ("步骤100%完成", ["100%"]), ("第\n120", ["120"])):
+        assert raws(text, strong_only=True) == want, (text, raws(text, strong_only=True))
+    for text in ("截至2026-10-27日", "于14:05开始", "版本2.1.92发布", "2024年-2026年", "在step 1200时", "见第120行", "见第120-140行",
+                 "见train.py:120处", "见数据/第3章.md:120", "见报告-2024.pdf", "见https://example.com/数据120 "):
+        assert raws(text, strong_only=True) == [], (text, raws(text, strong_only=True))
+    out = hook("hook-stop", {"cwd": project([]), "stop_hook_active": False, "last_assistant_message": "测试准确率为91.3%。"})
+    assert "91.3%" in json.loads(out or '{"reason": "not blocked"}')["reason"], out
+
+
+@case
+def a_quote_in_chinese_backs_its_number_but_not_part_of_it():
+    log = "共处理1203行，准确率84.7%，相关系数-0.31，错误率0.5％，利润为-250元。\n"
+    assert not in_file("1203", "共处理1203行", log) and not in_file("84.7%", "准确率84.7%", log)
+    assert not in_file("-0.31", "相关系数-0.31", log) and not in_file("0.5%", "错误率0.5％", log)
+    for v, q in (("203", "203行"), ("120", "共处理120"), ("4.7%", "4.7%"), ("0.31", "0.31"), ("50%", "错误率0.5"), ("250", "利润为-250元")):
+        assert in_file(v, q, log), (v, q)
 
 
 def in_file(value, quote, text):
