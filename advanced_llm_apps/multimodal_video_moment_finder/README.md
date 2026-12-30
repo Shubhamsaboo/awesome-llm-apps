@@ -103,7 +103,8 @@ python -m unittest -v test_video_store test_video_uploads
 The upload tests use real generated video clips, Chroma persistence and FastAPI
 routes. Only the Gemini HTTP response is replaced; no API key or model request is
 needed. They cover same-name uploads, failed retries, playback filenames, and
-compatibility with existing index rows.
+compatibility with existing index rows. The store tests also check that long
+videos keep one embedding per frame across Chroma's write batches.
 
 ## API Endpoints
 

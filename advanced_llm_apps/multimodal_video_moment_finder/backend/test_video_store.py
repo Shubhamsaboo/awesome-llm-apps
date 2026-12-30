@@ -58,9 +58,15 @@ class VideoStoreTests(unittest.TestCase):
 
     def test_ingestion_keeps_one_vector_per_frame_across_batches(self):
         progress = []
-        with patch.object(self.store, "extract_frames", return_value=self.frames()):
+        with patch.object(self.store, "extract_frames", return_value=self.frames()), \
+                patch.object(self.store, "chroma") as client, \
+                patch.object(self.store.collection, "add", wraps=self.store.collection.add) as add:
+            # Force a storage boundary different from Gemini's six-frame limit.
+            client.get_max_batch_size.return_value = 4
+            client.max_batch_size = 4  # Chroma 0.5.0
             result = self.store.ingest_video("unused.mp4", "clip.mp4",
                                              on_progress=lambda *args: progress.append(args))
+        self.assertEqual([len(call.kwargs["ids"]) for call in add.call_args_list], [4, 3])
         rows = self.store.collection.get(include=["embeddings", "metadatas"])
         self.assertEqual(result["frames_extracted"], 7)
         self.assertEqual(self.batches, [6, 1])
