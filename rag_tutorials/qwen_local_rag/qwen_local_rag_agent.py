@@ -481,6 +481,12 @@ if st.session_state.rag_enabled:
             else:
                 st.sidebar.text(f"🌐 {source}")
 
+# Streamlit redraws the page on every interaction. Show prior turns before
+# appending the new one so each message appears once.
+for message in st.session_state.history:
+    with st.chat_message(message["role"]):
+        st.write(message["content"])
+
 if prompt:
     # Add user message to history
     st.session_state.history.append({"role": "user", "content": prompt})

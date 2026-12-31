@@ -103,6 +103,28 @@ class IngestionRecoveryTests(unittest.TestCase):
         self.assertEqual(len(app.exception), 0)
         return app
 
+    def test_chat_history_survives_reruns_until_cleared(self):
+        app = self.app()
+        self.agent.run.side_effect = [
+            SimpleNamespace(content="Mercury"),
+            SimpleNamespace(content="Venus"),
+        ]
+
+        def transcript():
+            self.assertEqual(len(app.exception), 0)
+            return [(message.name, message.markdown[0].value) for message in app.chat_message]
+
+        app.chat_input[0].set_value("First planet?").run()
+        app.sidebar.slider[0].set_value(0.8).run()
+        first = [("user", "First planet?"), ("assistant", "Mercury")]
+        self.assertEqual(transcript(), first)
+
+        app.chat_input[0].set_value("Second planet?").run()
+        self.assertEqual(transcript(), first + [("user", "Second planet?"), ("assistant", "Venus")])
+        app.sidebar.button[0].click().run()
+        self.assertEqual(transcript(), [])
+        self.assertEqual(self.agent.run.call_count, 2)
+
     def url_input(self, app):
         return next(x for x in app.text_input if x.label == "Enter URL to scrape")
 
