@@ -118,7 +118,7 @@ The application supports multiple database backends:
 
 4. **Start Chatting**:
    - Ask questions about your documents
-   - Get responses using local LLM
+   - The app reranks up to 20 candidates from one hybrid search. The local model gets up to five matches and their neighbors.
    - If the search finds no matches, the app answers from general knowledge.
    - If the search fails, the app shows an error and leaves the conversation unchanged. You can ask again.
 
