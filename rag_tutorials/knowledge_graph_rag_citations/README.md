@@ -81,6 +81,8 @@ The LLM extracts:
 └─────────┘     └─────────────┘     └─────────────┘     └───────────┘
 ```
 
+The search leaves out common question words such as "what", "the" and "and". It starts from the three entities that match the most remaining words. If nothing matches, it uses all the words of the question.
+
 ### Step 3: Answer → Source Citations
 
 The app lists each distinct reference in order of first mention. If an answer cites only `[3]`, the source keeps its original label `[3]`. References outside the retrieved context are flagged. Check the passages yourself to assess whether they support the answer.

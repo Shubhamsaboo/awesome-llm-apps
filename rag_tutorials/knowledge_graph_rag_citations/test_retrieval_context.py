@@ -1,5 +1,6 @@
+import re
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import knowledge_graph_rag as app
 
@@ -54,3 +55,38 @@ def test_no_retrieval_hits_does_not_call_the_model(monkeypatch):
     assert result.citations == []
     assert "couldn't find" in result.answer
     chat.assert_not_called()
+
+
+def search(monkeypatch, question, *results):
+    """Search with fixed Neo4j results. Return the entities, the terms of each query and the last query."""
+    monkeypatch.setattr(app, "GraphDatabase", MagicMock())
+    graph = app.KnowledgeGraphManager("bolt://unused", "user", "password")
+    run = graph.driver.session.return_value.__enter__.return_value.run
+    run.side_effect = results
+    found = graph.semantic_search(question)
+    return found, [call.kwargs["terms"] for call in run.call_args_list], run.call_args.args[0]
+
+
+def test_question_words_do_not_select_entities(monkeypatch):
+    hit = entity("GraphRAG", "paper.txt")
+    # The question that the app fills in for a new user.
+    found, terms, _ = search(monkeypatch, "What are the key concepts in GraphRAG and who developed it?", [hit])
+    assert found == [hit]
+    assert terms == [["key", "concepts", "graphrag", "developed"]]
+
+
+def test_repeated_words_count_once(monkeypatch):
+    _, terms, _ = search(monkeypatch, "Which company bought the company behind DataSense?", [entity("DataSense", "a.txt")])
+    assert terms == [["company", "bought", "behind", "datasense"]]
+
+
+def test_broad_question_falls_back_to_all_its_words(monkeypatch):
+    hit = entity("DataSense", "report.txt")
+    found, terms, _ = search(monkeypatch, "What are the main topics?", [], [hit])
+    assert found == [hit]
+    assert terms == [["main", "topics"], ["what", "are", "the", "main", "topics"]]
+
+
+def test_entities_with_the_most_matching_words_come_first(monkeypatch):
+    _, _, query = search(monkeypatch, "Which company acquired StartupX?", [entity("StartupX", "report.txt")])
+    assert re.search(r"ORDER BY matches DESC\s+LIMIT 10", query)

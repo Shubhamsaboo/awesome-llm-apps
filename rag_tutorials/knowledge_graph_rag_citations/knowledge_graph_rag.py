@@ -77,6 +77,14 @@ def _entity_id(name: str, source_doc: str) -> str:
     return hashlib.md5(f"{name}_{source_doc}".encode()).hexdigest()[:12]
 
 
+# These words also match unrelated descriptions, even inside other words ("are" in "software").
+_STOP_WORDS = frozenset("""
+    about all and any are been but can could did does for from had has have how into its not our should
+    that the their them then there these they this those was were what when where which who whom whose
+    why will with would you your
+""".split())
+
+
 class KnowledgeGraphManager:
     """Manages the Neo4j knowledge graph for RAG."""
     
@@ -148,22 +156,30 @@ class KnowledgeGraphManager:
             return [dict(record) for record in result]
     
     def semantic_search(self, query: str) -> List[Dict]:
-        """Search for relevant entities based on query."""
+        """Search for relevant entities based on query, best match first."""
         # CONTAINS on the whole question can never match an entity name/description,
         # so match any term (case-insensitively) instead of the full raw query.
-        terms = re.findall(r"[A-Za-z0-9]{3,}", query) or [query]
+        words = list(dict.fromkeys(re.findall(r"[a-z0-9]{3,}", query.lower()))) or [query]
+        keywords = [word for word in words if word not in _STOP_WORDS]
+        # Broad questions ("What are the main topics?") may have no keyword that matches.
+        return self._match_entities(keywords) or self._match_entities(words)
+
+    def _match_entities(self, terms: List[str]) -> List[Dict]:
+        """Find entities that contain any of the terms, most matching terms first."""
         with self.driver.session() as session:
             # Simple text matching (in production, use vector embeddings)
             result = session.run(
                 """
                 MATCH (e:Entity)
-                WHERE any(t IN $terms WHERE toLower(e.name) CONTAINS toLower(t)
-                                         OR toLower(e.description) CONTAINS toLower(t))
+                WITH e, size([t IN $terms WHERE toLower(e.name) CONTAINS toLower(t)
+                                             OR toLower(e.description) CONTAINS toLower(t)]) AS matches
+                WHERE matches > 0
                 RETURN e.name as name,
                        e.description as description,
                        e.source_doc as source,
                        e.source_chunk as chunk,
                        e.type as type
+                ORDER BY matches DESC
                 LIMIT 10
                 """,
                 terms=terms
