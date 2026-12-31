@@ -129,13 +129,12 @@ class KnowledgeGraphManager:
                 source_doc=rel.source_doc
             )
     
-    def find_related_entities(self, entity_name: str, hops: int = 2) -> List[Dict]:
+    def find_related_entities(self, entity_name: str, source_doc: str, hops: int = 2) -> List[Dict]:
         """Find entities related within N hops, with full provenance."""
         with self.driver.session() as session:
             result = session.run(
                 f"""
-                MATCH path = (start:Entity)-[*1..{hops}]-(related:Entity)
-                WHERE toLower(start.name) CONTAINS toLower($name) OR toLower(start.description) CONTAINS toLower($name)
+                MATCH path = (start:Entity {{id: $id}})-[*1..{hops}]-(related:Entity)
                 RETURN related.name as name,
                        related.description as description,
                        related.source_doc as source,
@@ -143,7 +142,7 @@ class KnowledgeGraphManager:
                        [r in relationships(path) | r.description] as path_descriptions
                 LIMIT 20
                 """,
-                name=entity_name, hops=hops
+                id=_entity_id(entity_name, source_doc)
             )
             return [dict(record) for record in result]
     
@@ -294,7 +293,7 @@ def generate_answer_with_citations(
     seen_context = set()
     for entity in initial_results[:3]:
         reasoning_trace.append(f"🔗 Expanding from entity: {entity['name']}")
-        related = graph.find_related_entities(entity['name'], hops=2)
+        related = graph.find_related_entities(entity['name'], entity['source'], hops=2)
         
         # An exact retrieval hit is evidence even when it has no graph edges.
         for rel in [entity, *related]:
