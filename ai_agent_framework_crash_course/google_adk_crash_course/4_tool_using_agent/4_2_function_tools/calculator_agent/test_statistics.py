@@ -1,5 +1,6 @@
 """Numerical regressions for the agent's registered statistics tool."""
 
+import json
 import math
 import sys
 import unittest
@@ -20,6 +21,28 @@ class StatisticsTests(unittest.TestCase):
         self.assertEqual(result["mean"], 0.0)
         self.assertEqual(result["standard_deviation"], 1e200)
         self.assertTrue(math.isfinite(result["standard_deviation"]))
+
+    def test_sum_and_mean_keep_the_residual_after_cancellation(self):
+        result = calculate_statistics([1e40, 1e18, 1, -1e18, -1e40])
+        self.assertEqual(result["sum"], 1.0)
+        self.assertEqual(result["mean"], 0.2)
+
+    @unittest.skipIf(sys.version_info < (3, 11), "pstdev overflows before 3.11")
+    def test_intermediate_overflow_does_not_change_a_finite_total(self):
+        for numbers in ([1e308, 1e308, -5e307], [1e308, -5e307, 1e308]):
+            with self.subTest(numbers=numbers):
+                result = calculate_statistics(numbers)
+                self.assertEqual(result["status"], "success")
+                self.assertEqual(result["sum"], 1.5e308)
+                self.assertEqual(result["mean"], 5e307)
+                json.dumps(result, allow_nan=False)
+
+    def test_unrepresentable_sum_or_range_is_an_error(self):
+        for numbers in ([1e308, 1e308], [1e308, -1e308]):
+            with self.subTest(numbers=numbers):
+                result = calculate_statistics(numbers)
+                self.assertEqual(result["status"], "error")
+                json.dumps(result, allow_nan=False)
 
     def test_nonfinite_observations_are_errors_instead_of_nan_statistics(self):
         for value in (float("nan"), float("inf"), -float("inf")):
