@@ -101,6 +101,19 @@ VITE_API_URL=http://localhost:8897 npm run dev -- --port 5177
 4. Review the answer and citations.
 5. Inspect the source and query points in the embedding view.
 
+Adding or removing a source clears the previous answer and its citations. If an answer is still on the way, the question stays in the text box so you can ask it again against the updated sources.
+
+## Frontend regression test
+
+From `frontend/`, run the following after installing the dependencies:
+
+```bash
+npx playwright-core install chromium --only-shell
+npm test
+```
+
+If you already have Chrome or Chromium, set `CHROME` to its executable path and skip the browser download. The test runs the UI locally with simulated API responses. It delays an answer until after a source is removed and checks that the source and citation stay gone. No backend or API key is needed.
+
 ## API
 
 | Method | Endpoint | Description |
