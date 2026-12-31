@@ -28,9 +28,8 @@ FOOTER = re.compile(r"^\s*🧾\s*\d+/\d+ receipts check out(?:, \d+ unchecked)?(
 
 CJK = r"[\u3005-\u30ff\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff]"  # Chinese, Japanese, Korean
 # Such text has no spaces around numbers, so read it as if it had. "-" is then a minus ("为-0.31"), except before a
-# year ("报告-2024.pdf") and in a range ("120秒-140秒", but not "从-0.31到-0.12").
-TOUCH = re.compile(rf"(?<={CJK})(?=[0-9A-Za-z−])|(?<=[0-9A-Za-z%])(?={CJK})"
-                   rf"|(?<={CJK})(?:(?<=[到至])|(?<!\d{CJK})(?<!\d{CJK}{{2}})(?<!\d{CJK}{{3}}))(?=-\d)(?!-(?:19|20)\d\d(?!\d))")
+# year ("-2024年", "报告-2024.pdf"). plain() has already marked the ranges.
+TOUCH = re.compile(rf"(?<={CJK})(?=[0-9A-Za-z−]|(?!-(?:19|20)\d\d(?: ?年|\.[A-Za-z]))-\d)|(?<=[0-9A-Za-z%])(?={CJK})")
 STRIP = [
     re.compile(r"https?://\S+"),                     # urls
     TOUCH,
@@ -48,18 +47,25 @@ STRIP_PROSE_BEFORE = [  # code blocks, inline code, and Markdown link targets be
 STRIP_PROSE_AFTER = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there; runs after URLs/file:line
     re.compile(r"^\s*(?:#+\s*)?\d+[.)]\s", re.M),    # list markers, numbered headings
     re.compile(r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+\b", re.I),
-    re.compile(r"第 ?\d+(?:-\d+(?![\d.,%]))?"),        # 第120行, 第120-140行
+    re.compile(r"第 ?\d+(?: ?[-–~至到、] ?\d+)* ?(?=[行步章节条项页轮阶部回号])"),  # 第120行, 第120-140行, but not 第 84.7% or 第 500 名
 ]
 # Unit suffixes are read but not converted: 66.4s and 66.4ms both have the value 66.4.
 UNIT = r"(?:ms|min|s|h|GiB|MiB|KiB|TB|GB|MB|KB|x|k|K|M)"
 NUM = re.compile(r"(?<![\w.])([-+−]?)(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:[eE]([-+]?\d+))?(?:(\s?%)|(" + UNIT + r"))?(?:\s*/\s*(\d+)(?![\d.]))?(?![\w])")
 
 
+def plain(text):
+    """Full-width % and minus signs as ASCII ones, and "~" for the dash of a range, where the unit repeats ("120秒-140秒",
+    but not "3月利润-500元"). The length stays the same. Not for commands or paths."""
+    text = re.sub(rf"－(?=\d)|(?<={CJK})–(?=\d)|(?<![\w%])–(?=[\d.,]+[%A-Za-z]*{CJK})", "-", text.replace("％", "%"))
+    return re.sub(rf"(\d ?({CJK}{{1,4}}))-(?=[\d.,]+ ?\2)", r"\1~", text)
+
+
 def numbers(text, strong_only=False, quote=False):
     """Claim-like numbers in prose, or the numbers in a quote: [(raw, value, is_pct, decimals)]."""
     if not quote:
         text = "\n".join(l for l in text.splitlines() if not FOOTER.match(l))
-    text = text.replace("％", "%")
+    text = plain(text)
     for rx in STRIP if quote else STRIP_PROSE_BEFORE + STRIP + STRIP_PROSE_AFTER:
         text = rx.sub(" ", text)
     out = []
@@ -112,7 +118,7 @@ def same(raw, value_str):
 
 
 def norm(s):
-    return re.sub(r"\s+", " ", s.replace("％", "%")).strip()
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def logged_outputs(d):
@@ -164,7 +170,7 @@ def user_text(transcript):
 
 def whole_quotes(quote, text):
     """The quote as it stands in text, with the rest of a number/date/fraction it cuts."""
-    q, found = norm(quote), set()
+    q, text, found = norm(quote).replace("％", "%"), text.replace("％", "%"), set()
     if not q:
         return found
     if re.search(r"\d(?:\.\d+)?[eE][-+]?$", q):
@@ -186,9 +192,11 @@ def whole_quotes(quote, text):
         r"|(?<![\w.])[-+−])$"
     )
     for m in re.finditer(re.escape(q) + tail, text):
-        before = TOUCH.sub(" ", text[max(0, m.start() - 32):m.end()])[:-len(TOUCH.sub(" ", m.group()))]
+        lo = max(0, m.start() - 32)
+        near, at = plain(text[lo:m.end() + 8]), m.start() - lo
+        before = TOUCH.sub(" ", near)[:at + sum(t.start() <= at for t in TOUCH.finditer(near))]
         head = re.search(head_rx, before) if re.match(r"[,.\d]", q) else None
-        found.add((head.group() if head else "") + m.group())
+        found.add((head.group() if head else "") + near[at:m.end() - lo])
     return found
 
 

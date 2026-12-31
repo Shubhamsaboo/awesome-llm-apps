@@ -223,10 +223,10 @@ def numbers_touching_chinese_japanese_or_korean_text_are_seen():
                        ("延迟从120ms降到66.4ms", ["120ms", "66.4ms"]), ("通过47/50个测试", ["47/50"]),
                        ("利润为-1203元", ["-1203"]), ("从-0.31到-5%", ["-0.31", "-5%"]), ("第3轮−5.2%", ["−5.2%"]),
                        ("耗时120秒-140秒", ["120", "140"]), ("3.5小时-4.5小时", ["3.5", "4.5"]),
-                       ("120平方米-140平方米", ["120", "140"]), ("第3-84.7%", ["-84.7%"]), ("步骤100%完成", ["100%"]), ("第\n120", ["120"])):
+                       ("120平方米-140平方米", ["120", "140"]), ("步骤100%完成", ["100%"]), ("第\n120行", ["120"])):
         assert raws(text, strong_only=True) == want, (text, raws(text, strong_only=True))
     for text in ("截至2026-10-27日", "于14:05开始", "版本2.1.92发布", "2024年-2026年", "在step 1200时", "见第120行", "见第120-140行",
-                 "见train.py:120处", "见数据/第3章.md:120", "见报告-2024.pdf", "见https://example.com/数据120 "):
+                 "见train.py:120处", "见数据/第3章.md:120", "见报告-2024.pdf", "见报告-2024.PDF", "2023 年-2024 年的数据", "见https://example.com/数据120 "):
         assert raws(text, strong_only=True) == [], (text, raws(text, strong_only=True))
     out = hook("hook-stop", {"cwd": project([]), "stop_hook_active": False, "last_assistant_message": "测试准确率为91.3%。"})
     assert "91.3%" in json.loads(out or '{"reason": "not blocked"}')["reason"], out
@@ -239,6 +239,47 @@ def a_quote_in_chinese_backs_its_number_but_not_part_of_it():
     assert not in_file("-0.31", "相关系数-0.31", log) and not in_file("0.5%", "错误率0.5％", log)
     for v, q in (("203", "203行"), ("120", "共处理120"), ("4.7%", "4.7%"), ("0.31", "0.31"), ("50%", "错误率0.5"), ("250", "利润为-250元")):
         assert in_file(v, q, log), (v, q)
+
+
+@case
+def a_full_width_percent_sign_does_not_make_two_commands_the_same():
+    log = [("cat '100％.txt'", "1203"), ("cat '100%.txt'", "666")]
+    r = lambda cmd: [{"id": "r1", "value": "1203", "kind": "cmd", "command": cmd, "quote": "1203"}]
+    assert "different command" in bad_ids(project(r("cat '100%.txt'"), log=log)).get("r1", "accepted")
+    assert bad_ids(project(r("cat '100％.txt'"), log=log)) == {}
+
+
+@case
+def only_numbered_lines_and_steps_are_chinese_ordinals():
+    raws = lambda t: [n[0] for n in R.numbers(t, strong_only=True)]
+    for text, want in (("第 84.7%", "84.7%"), ("第84.7%", "84.7%"), ("第 100%", "100%"), ("第 100 %", "100 %"), ("第 100％", "100%"),
+                       ("第 3.14", "3.14"), ("第 1,203", "1,203"), ("第 47/50", "47/50"), ("第 1e5", "1e5"), ("第 100ms", "100ms"),
+                       ("模型排名第 350。", "350"), ("排第 500 名", "500"), ("第 500 毫秒时延迟最高", "500"), ("第 1203 万元", "1203")):
+        assert raws(text) == [want], (text, raws(text))
+        out = hook("hook-stop", {"cwd": project([]), "stop_hook_active": False, "last_assistant_message": text})
+        assert '"block"' in out, (text, out)
+    for text in ("第120行", "第 120 行", "见第120-140行。", "第120至140行", "第120、135行", "第 1200 步", "第120–140页", "第101条"):
+        assert raws(text) == [], (text, raws(text))
+
+
+@case
+def a_minus_sign_after_chinese_text_is_kept():
+    values = lambda t, **k: [n[1] for n in R.numbers(t, **k)]
+    for text, want in (("盈利为-2024.56元", [-2024.56]), ("利润为-2024元", [-2024]), ("利润为-1999", [-1999]), ("利润为－500元", [-500]),
+                       ("利润为–500元", [-500]), ("3月利润-500元", [3, -500]), ("2024年-500元", [2024, -500]), ("3月-500元", [3, -500]),
+                       ("2024年-2026年", [2024, 2026]), ("120秒－140秒", [120, 140]), ("120秒–140秒", [120, 140]),
+                       ("计划-2024年", [2024]), ("–250行", [-250]), ("120–250行", [120, 250]), ("5%–10%的", [5, 10]), ("耗时 120 秒-140 秒", [120, 140]),
+                       ("100平方公里-200平方公里", [100, 200]), ("2023 年 1 月-2024 年", [2023, 1, 2024]), ("약 –84.7ms로", [-84.7]), ("从120秒到-5秒", [120, -5])):
+        assert values(text, quote=True) == want, (text, values(text, quote=True))
+    assert values("利润为-2024元", strong_only=True) == [-2024]
+    for quote, line in (("为-2024元", "利润为-2024元"), ("2024元", "利润为-2024元"), ("500元", "3月利润-500元"), ("利润-500元", "3月利润-500元"),
+                        ("500元", "利润为－500元"), ("－500元", "利润为－500元"), ("500元", "利润为–500元"), ("–500元", "利润为–500元"),
+                        ("–500", "利润为–500 (USD)")):
+        v = "2024" if "2024" in quote else "500"
+        assert in_file(v, quote, line + "\n"), (v, quote)
+        assert not in_file("-" + v, quote, line + "\n"), (v, quote, in_file("-" + v, quote, line + "\n"))
+    assert not in_file("140", "140", "耗时120秒-140秒\n") and not in_file("140", "120秒-140秒", "耗时120秒-140秒\n")
+    assert not in_file("140", "140 秒", "耗时 120 秒-140 秒\n") and in_file("-140", "140 秒", "耗时 120 秒-140 秒\n")
 
 
 def in_file(value, quote, text):
