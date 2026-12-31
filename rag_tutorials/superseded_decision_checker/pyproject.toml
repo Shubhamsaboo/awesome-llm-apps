@@ -1,0 +1,15 @@
+[project]
+name = "superseded-decision-checker"
+version = "0.1.0"
+description = "Reject an answer whose source was replaced by a newer decision"
+requires-python = ">=3.11"
+dependencies = [
+    "openai==3.74.1",
+]
+
+[project.optional-dependencies]
+# Only for --memory alexein.
+alexein = ["alexein==0.3.13"]
+
+[tool.uv]
+package = false

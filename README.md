@@ -197,6 +197,7 @@ npm start
 *   [🕸️ Knowledge Graph RAG with Citations](rag_tutorials/knowledge_graph_rag_citations/) - Follows links across documents and cites sources
 *   [📎 Typed Agentic RAG with Pydantic AI](rag_tutorials/agentic_typed_rag_pydanticai/) - Validates every citation or refuses to answer
 *   [🧾 Financial Claim Verifier](rag_tutorials/financial_claim_verifier/) - Catches wrong numbers in AI answers about financial filings
+*   [🗓️ Superseded Decision Checker](rag_tutorials/superseded_decision_checker/) - Catches AI answers that rely on an outdated decision
 *   [🔄 Corrective RAG (CRAG)](rag_tutorials/corrective_rag/) - Grades retrieved documents and corrects weak results
 *   [🖼️ Vision RAG](rag_tutorials/vision_rag/) - Answers questions about charts, images, and PDF pages
 *   [📠 RAG with Database Routing](rag_tutorials/rag_database_routing/) - Sends each question to the right database

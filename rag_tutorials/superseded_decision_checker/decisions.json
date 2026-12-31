@@ -1,0 +1,9 @@
+[
+  {"topic": "launch-date", "date": "2026-09-14", "by": "Priya", "text": "We launch the mobile app on March 3."},
+  {"topic": "launch-date", "date": "2026-10-20", "by": "Priya", "text": "The app launch moves to April 7, because store review takes longer than we planned."},
+  {"topic": "launch-date", "date": "2026-11-30", "by": "Sam", "text": "Security wants another month, so we are going with May 12 instead."},
+  {"topic": "refund-window", "date": "2026-08-05", "by": "Lena", "text": "Customers can ask for a refund within 14 days."},
+  {"topic": "refund-window", "date": "2026-11-09", "by": "Lena", "text": "The refund window is now 30 days for every plan."},
+  {"topic": "database", "date": "2026-07-22", "by": "Tomas", "text": "The database stays Postgres. Nobody made a strong case for moving."},
+  {"topic": "support-hours", "date": "2026-10-02", "by": "Lena", "text": "Support answers on weekdays from 9 to 5, Lisbon time."}
+]
