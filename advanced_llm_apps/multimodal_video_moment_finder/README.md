@@ -106,6 +106,21 @@ needed. They cover same-name uploads, failed retries, playback filenames, and
 compatibility with existing index rows. The store tests also check that long
 videos keep one embedding per frame across Chroma's write batches.
 
+To test playback in the browser, run these commands from `frontend/` with
+ffmpeg (libvpx) on your PATH.
+
+```bash
+npm ci --ignore-scripts
+npm install --no-save --ignore-scripts esbuild@0.25.12 playwright@1.58.2
+npx playwright install chromium
+node --test test/playback.test.mjs
+```
+
+If Chromium is already installed, set `CHROMIUM_PATH` to its executable and
+skip the browser install. The tests use two generated clips and simulated
+search results offline. They check the first hit in the video already on
+screen and a rapid switch to a hit in another video.
+
 ## API Endpoints
 
 | Method | Endpoint | Description |

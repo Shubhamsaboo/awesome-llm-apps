@@ -61,8 +61,9 @@ export default function Home() {
   const [textQuery, setTextQuery] = useState("");
   const [queryImage, setQueryImage] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState<number | null>(null);
-  const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
-  const [videoTimestamp, setVideoTimestamp] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ videoId: string; timestamp?: number } | null>(null);
+  const selectedVideo = selection?.videoId ?? null;
+  const videoTimestamp = selection?.timestamp ?? null;
   const [isDragging, setIsDragging] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -97,7 +98,7 @@ export default function Home() {
       }
       setUploadProgress(`Indexed ${data.frames_extracted} frames from ${formatDuration(data.duration)}`);
       await fetchVideos();
-      setSelectedVideo(data.video_id);
+      setSelection({ videoId: data.video_id });
     } catch {
       setUploadProgress("Upload failed. Check connection.");
     } finally {
@@ -162,24 +163,28 @@ export default function Home() {
     }
   };
 
-  const jumpToMoment = (moment: Moment) => {
-    setVideoTimestamp(moment.timestamp);
-    const switchingVideo = moment.video_id !== selectedVideo;
-    setSelectedVideo(moment.video_id);
+  const activeVideo = videos.find((v) => v.video_id === selectedVideo) || videos[0];
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || selection?.timestamp == null || selection.videoId !== activeVideo?.video_id) return;
+
+    const { timestamp } = selection;
     const seek = () => {
-      if (videoRef.current) {
-        videoRef.current.currentTime = moment.timestamp;
-        videoRef.current.play();
-      }
+      video.currentTime = timestamp;
+      video.play().catch((error) => {
+        // Pausing or changing the source can interrupt a pending play request.
+        if (error.name !== "AbortError") console.error(error);
+      });
     };
-    if (switchingVideo && videoRef.current) {
-      // The <video src> changes on the re-render triggered above; a fixed 100ms
-      // timeout races that reload, so seek only once the new file has loaded.
-      videoRef.current.addEventListener("loadeddata", seek, { once: true });
-    } else {
-      setTimeout(seek, 100);
+
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      seek();
+      return;
     }
-  };
+    // A newer selection must cancel the pending seek, even if the file is still loading.
+    video.addEventListener("loadeddata", seek, { once: true });
+    return () => video.removeEventListener("loadeddata", seek);
+  }, [selection, activeVideo?.video_id]);
 
   // Drag and drop
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -198,7 +203,6 @@ export default function Home() {
 
   const handleDragLeave = useCallback(() => setIsDragging(false), []);
 
-  const activeVideo = videos.find((v) => v.video_id === selectedVideo) || videos[0];
   const totalFrames = videos.reduce((a, v) => a + v.total_frames, 0);
 
   return (
@@ -311,7 +315,7 @@ export default function Home() {
                   return (
                     <button
                       key={v.video_id}
-                      onClick={() => setSelectedVideo(v.video_id)}
+                      onClick={() => setSelection({ videoId: v.video_id })}
                       className={`
                         shrink-0 px-3 py-2 rounded-lg text-xs transition-all
                         ${isActive
@@ -477,7 +481,7 @@ export default function Home() {
                   {moments.map((m, i) => (
                     <button
                       key={`${m.video_id}-${m.frame_num}`}
-                      onClick={() => jumpToMoment(m)}
+                      onClick={() => setSelection({ videoId: m.video_id, timestamp: m.timestamp })}
                       className="result-card w-full text-left glass rounded-xl p-3 group animate-fade-up"
                       style={{ animationDelay: `${i * 60}ms` }}
                     >
