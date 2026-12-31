@@ -103,6 +103,18 @@ class FinancialChartTests(unittest.TestCase):
     def test_original_year_keeps_projection_values_and_png_output(self):
         self.assert_projection(2025)
 
+    def test_other_horizons_are_not_reported_as_year_five(self):
+        for years in (4, 6):
+            with self.subTest(years=years):
+                rates = ",".join(["2"] * years)
+                result = self.render(bear_rates=rates, base_rates=rates, bull_rates=rates)
+                self.assertEqual(result["status"], "error")
+                self.assertIn("five", result["message"])
+                self.assertNotIn("summary", result)
+                self.context.save_artifact.assert_not_awaited()
+                self.assertFalse(list(self.tools.OUTPUTS_DIR.glob("*.png")))
+                self.assertEqual(set(plt.get_fignums()), self.figures_before)
+
     def test_mismatched_rate_lengths_do_not_leave_a_figure_open(self):
         result = self.render(bear_rates="1,1")
         self.assertEqual(result["status"], "error")

@@ -162,6 +162,10 @@ Artifacts: revenue_chart.png, investment_report.html, infographic.png
 - Series A: $1-3M ARR, 2-3x growth
 - Series B: $5-15M ARR, 1.5-2x growth
 
+The chart starts with current ARR. Each scenario needs five annual growth
+multipliers, one for each following year. If any list is shorter or longer,
+the tool returns an error before saving a chart.
+
 **Artifact:** Saves `revenue_chart_TIMESTAMP.png` with Bear/Base/Bull projections.
 
 ---
