@@ -17,7 +17,7 @@ Receipt kinds (in .notary/turn.json, {"receipts": [...]}):
   na    {why}               value "N/A": not measured. Never write 0 for this.
 Standard library only. Hooks fail open: an exception never blocks the user.
 """
-import ast, json, math, os, re, sys, time
+import ast, itertools, json, math, os, re, sys, time
 
 DIRNAME = ".notary"
 LOG_CAP = 20 * 1024 * 1024
@@ -130,9 +130,10 @@ def changed_since(d, command, ts):
     changed = []
     for tok in re.findall(r"""[^\s'"|;&<>]+""", command):
         p = tok if os.path.isabs(tok) else os.path.join(d, tok)
-        if not os.path.exists(p) or os.path.abspath(p) == os.path.abspath(d):
+        # a bare slash is a division ("s / NR"), not the root folder
+        if not tok.strip("/") or not os.path.exists(p) or os.path.abspath(p) == os.path.abspath(d):
             continue
-        files = [p] if os.path.isfile(p) else [os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs][:500]
+        files = [p] if os.path.isfile(p) else itertools.islice((os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs), 500)
         if any(os.path.getmtime(f) > ts for f in files if DIRNAME not in f):
             changed.append(tok)
     return changed

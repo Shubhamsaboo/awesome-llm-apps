@@ -61,7 +61,7 @@ What installing them means:
 - **Exit codes and sessions are not checked.** The PostToolUse hook does not receive a command's exit code, and receipts are not tied to a session. Output from a failed run, or from an earlier session, can back a `cmd` receipt as long as no file named in the command has changed since.
 - **Units are read, not converted.** `66.4s` and `66.4ms` both have the value 66.4. A change of unit (seconds to minutes) needs a `calc` receipt.
 - **`k` and `M` are read as units, not multipliers.** `10k` has the value 10, so it is covered by a receipt quoting `epochs: 10`, and a receipt with value `10k` does not match `rows: 10000`. Write counts in full or back them with a `calc` receipt.
-- **Expiry only sees files named in the command**, as described above.
+- **Expiry only sees files named in the command**, as described above. For a folder it looks at the first 500 files, and a `/` on its own is read as a division, not as the root folder.
 
 ## Privacy
 
