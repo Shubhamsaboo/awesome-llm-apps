@@ -115,16 +115,18 @@ def inside(d, cwd):
         rel = os.path.relpath(os.path.realpath(os.path.join(d, cwd)), top)
     except (TypeError, ValueError, OSError):  # not a path, or on another Windows drive
         return None
-    parts = [] if rel == os.curdir else rel.split(os.sep)
-    if os.pardir in parts or any(os.path.exists(os.path.join(top, *parts[:i + 1], ".git")) for i in range(len(parts))):
-        return None
+    for part in [] if rel == os.curdir else rel.split(os.sep):
+        top = os.path.join(top, part)
+        if part == os.pardir or os.path.exists(os.path.join(top, ".git")):
+            return None
+        if not os.path.isdir(top):
+            break
     return rel
 
 
 def logged_outputs(d):
-    """[{output, ts, command, cwd, start, n}] for every tool call logged in d or a folder in it, oldest first.
-    The hook gets cwd after the command; start is the folder before it."""
-    out, folders, start = [], {}, "."
+    """[{output, ts, command, cwd, n}] for every tool call logged in d or a folder in it, oldest first."""
+    out, folders = [], {}
     for name in ("log.1.jsonl", "log.jsonl"):
         p = os.path.join(d, DIRNAME, name)
         if os.path.exists(p):
@@ -142,9 +144,8 @@ def logged_outputs(d):
                     if cwd not in folders:
                         folders[cwd] = inside(d, cwd)
                     if folders[cwd]:
-                        out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "command": cmd or "",
-                                    "cwd": folders[cwd], "start": start, "n": len(out)})
-                        start = folders[cwd]
+                        out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "n": len(out),
+                                    "command": cmd if isinstance(cmd, str) else "", "cwd": folders[cwd]})
     return out
 
 
@@ -164,10 +165,30 @@ def changed_since(d, command, ts):
     return changed
 
 
-def expired_files(d, row):
-    """Files named in a logged command that changed since, also when it left its folder ("eval.py p.csv && cd sub")."""
-    left = re.sub(r"\b(?:cd|pushd)\s+[^\s;&|]+", " ", row["command"])
-    places = [(row["cwd"], row["command"])] + ([(row["start"], left)] if left != row["command"] else [])
+def expired_files(d, row, folders):
+    """Files named in a logged command that changed since. row["cwd"] is where the command ended: with a "cd" in it, follow
+    the command from each of the folders and keep the ways that end there. If none does, every folder counts."""
+    steps = [(re.fullmatch(r"""\s*\(?\s*(?:cd|pushd)\s+("[^"]*"|'[^']*'|[^\s)]+)\s*\)?\s*""", s), s) for s in re.split(r"[;&|\n]+", row["command"])]
+    if row["cwd"] == "." or not any(cd for cd, _ in steps):
+        places = {(row["cwd"], row["command"])}
+    else:
+        places, seen = set(), {row["cwd"], *folders}
+        for at in list(seen):
+            way, real = [], True
+            for cd, step in steps:
+                if cd:
+                    to = os.path.normpath(os.path.join(at, cd[1].strip("\"'")))
+                    if os.path.isdir(os.path.join(d, to)):
+                        at = to
+                        seen.add(at)
+                    else:  # "cd $X"
+                        real = False
+                else:
+                    way.append((at, step))
+            if real and inside(d, at) == row["cwd"]:
+                places.update(way)
+        places = places or {(p, step) for p in seen if p == row["cwd"] or inside(d, p) and os.path.isdir(os.path.join(d, p))
+                            for cd, step in steps if not cd}
     return sorted({os.path.normpath(os.path.join(p, f)) for p, cmd in places for f in changed_since(os.path.join(d, p), cmd, row["ts"])})
 
 
@@ -290,7 +311,7 @@ def verify(receipts, d, transcript=None):
                 newer = [row for row in hits if row["cwd"] == "." or not runs or row["n"] > runs[-1]["n"]]
                 good = [row for row in newer if not mismatch(r, val, row["output"])]
                 last = {row["cwd"]: row for row in [row for row in good if row["cwd"] == "."] or good}.values()
-                stale = [f for row in last for f in expired_files(d, row)]
+                stale = [f for row in last for f in expired_files(d, row, {".", *(x["cwd"] for x in logs)})]
                 if not hits:
                     res[rid] = (False, "quote not found in any logged tool output" if not found else
                                 f"quote is only in the output of a different command: {found[-1]['command'][:80]}")
@@ -471,7 +492,7 @@ def last_reply(transcript):
 def hook_stop():
     inp = json.load(sys.stdin)
     dirs = project_dirs(inp)
-    if os.environ.get("NOTARY", "").lower() == "off" or any(os.path.exists(os.path.join(d, DIRNAME, "off")) for d in dirs):
+    if os.environ.get("NOTARY", "").lower() == "off" or any(os.path.exists(os.path.join(d, DIRNAME, "off")) for d in (dirs[0], dirs[-1])):
         return
     if inp.get("stop_hook_active"):
         return  # one push per turn; never loop

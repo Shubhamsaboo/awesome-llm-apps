@@ -498,8 +498,9 @@ def a_log_row_from_outside_the_project_does_not_count():
     rows("a", *outside)
     assert stop() == ""  # and a bad row does not spoil a good one
     os.utime(os.path.join(d, "p.csv"), (1, 1))
-    rows(None, "a\0b")
-    assert stop() == ""
+    t = R.time.time()
+    rows(None, "a\0b", "x/" * 20000)
+    assert stop() == "" and R.time.time() - t < 5
 
 
 @case
@@ -515,13 +516,36 @@ def a_command_that_ends_in_another_folder_still_expires():
         name = cmd.split("e.py ")[1].split()[0]
         os.utime(os.path.join(d, "a/b/q.csv" if name == "q.csv" else name), (later, later))
         assert "expired" in stop(d, "Accuracy is 0.829."), cmd
-    d = project([dict(CMD_OK, command="python e.py q.csv && cd ../b")], files={"a/q.csv": "1\n", "b/x": ""}, log=[])
-    log, stop = session(d)
-    log(os.path.join(d, "a"), "ls", "q.csv")
-    log(os.path.join(d, "b"), "python e.py q.csv && cd ../b", "accuracy 0.8290")
-    assert stop(d, "Accuracy is 0.829.") == ""
-    os.utime(os.path.join(d, "a", "q.csv"), (later, later))
-    assert "expired" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def the_folders_a_command_goes_through_are_followed():
+    later = R.time.time() + 60
+    for before, cmd, end, changed, expires in (
+        ("a", "python e.py p.csv && cd out", "out", "p.csv", True),  # the last row can be from another session
+        (".", "cd a && python e.py p.csv && cd ../b", "b", "a/p.csv", True),
+        ("a", "python e.py p.csv && cd ../b", "b", "a/p.csv", True),
+        (".", "cd a && python e.py p.csv", "a", "a/p.csv", True),
+        (".", "cd a && python e.py p.csv", "a", "p.csv", False),
+        (".", "cd 'a' && python e.py p.csv 2>&1 | tail -3", "a", "p.csv", False),
+        (".", "cd $X && python e.py p.csv && cd ../b", "b", "p.csv", True),  # unknown, so every folder counts
+        (".", "cd $X; cd b && python e.py p.csv", "a", "b/p.csv", True),
+        (".", "cd $X; cd out && python e.py p.csv", "a", "out/x", False),  # "cd out" does not read what is in out
+        (".", "cd a && cd ../b", "a", "b/p.csv", False),
+        ("a", "cd b && python e.py p.csv", "b", "a/b/p.csv", False),  # "cd b" from a does not end in b
+        (".", "cd a && python e.py p.csv && cd ..", ".", "a/x", True),  # back in the project folder: as before
+        (".", "cd {d} && python e.py p.csv", ".", "a/p.csv", False),
+        ("a", "cd {d} && python e.py p.csv", ".", "a/p.csv", False),
+        ("a", "cd {d} && python e.py p.csv", ".", "p.csv", True),
+    ):
+        d = project([], files={"p.csv": "1\n", "a/p.csv": "1\n", "b/p.csv": "1\n", "a/b/p.csv": "1\n", "a/x": "", "out/x": ""}, log=[])
+        real, (log, stop) = cmd.replace("{d}", d), session(d)
+        json.dump({"receipts": [dict(CMD_OK, command=real)]}, open(os.path.join(d, ".notary", "turn.json"), "w"))
+        log(os.path.join(d, before), "ls", "x")
+        log(os.path.join(d, end), real, "accuracy 0.8290")
+        assert stop(d, "Accuracy is 0.829.") == "", cmd
+        os.utime(os.path.join(d, *changed.split("/")), (later, later))
+        assert ("expired" in stop(d, "Accuracy is 0.829.")) == expires, (before, cmd, changed)
 
 
 @case
@@ -542,6 +566,7 @@ def a_newer_report_in_a_folder_in_between_decides():
     json.dump({"receipts": [CMD_OK]}, open(os.path.join(d, "a", ".notary", "turn.json"), "w"))
     os.utime(os.path.join(d, ".notary", "turn.json"), (1, 1))
     stop = session(d)[1]
+    open(os.path.join(d, "a", ".notary", "off"), "w").close()  # for a session in a only
     assert "quote not found" in stop(os.path.join(d, "a", "b"), "Val accuracy is 84.7%.")
     assert stop(d, "Val accuracy is 84.7%.") == ""
 
@@ -574,7 +599,7 @@ def files_that_cannot_be_read_do_not_switch_the_check_off():
     except OSError:  # not allowed for every user on Windows
         return
     assert bad_ids(d) == {}
-    open(os.path.join(d, ".notary", "log.jsonl"), "a").write("[1]\n")
+    open(os.path.join(d, ".notary", "log.jsonl"), "a").write('[1]\n{"output": "x", "input": {"command": ["ls"]}}\n')
     assert bad_ids(d) == {}
 
 
