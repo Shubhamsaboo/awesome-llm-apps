@@ -374,6 +374,21 @@ def stop_hook_reads_transcript_when_no_last_message():
 
 
 @case
+def hooks_read_utf8_whatever_the_local_code_page():
+    def run(cmd, payload):  # raw UTF-8, as Claude Code sends it, to a Python with the stdin defaults of Windows
+        p = subprocess.run([sys.executable, SCRIPT, cmd], input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), capture_output=True,
+                           env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252:surrogateescape"))
+        assert p.returncode == 0 and p.stderr == b"", p.stderr
+        return p.stdout.decode("utf-8")
+    d = project([CMD_OK])
+    assert run("hook-stop", {"cwd": d, "last_assistant_message": "Accuracy is 0.829.\n\n🧾 1/1 receipts check out"}) == ""
+    for out in ("accuracy → 0.8290", "“best” accuracy: 0.8290"):
+        d = project([dict(CMD_OK, quote=out)], log=[])
+        run("hook-log", {"cwd": d, "tool_name": "Bash", "tool_input": {"command": CMD_OK["command"]}, "tool_response": {"stdout": out}})
+        assert bad_ids(d) == {}, open(os.path.join(d, ".notary", "log.jsonl"), encoding="utf-8").read()
+
+
+@case
 def stop_hook_fails_open_on_garbage():
     p = subprocess.run([sys.executable, SCRIPT, "hook-stop"], input="not json", capture_output=True, text=True)
     assert p.returncode == 0 and p.stdout == ""

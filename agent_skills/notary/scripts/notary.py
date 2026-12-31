@@ -475,7 +475,8 @@ def main():
 
 if __name__ == "__main__":
     try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        for stream in (sys.stdout, sys.stdin):  # on Windows both default to a local code page, but hooks get UTF-8
+            stream.reconfigure(encoding="utf-8", errors="replace")
     except AttributeError:
         pass
     sys.exit(main())
