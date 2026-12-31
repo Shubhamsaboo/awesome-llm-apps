@@ -12,3 +12,8 @@ export function parseTravelDate(value: string): Date {
   // days and keep interpreting timestamps from older plans as instants.
   return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
 }
+
+// The picker stores both days as YYYY-MM-DD. Either field can be empty.
+export function isEndBeforeStart(start: string, end: string): boolean {
+  return Boolean(start && end && end < start);
+}

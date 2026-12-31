@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { authClient } from "@/lib/auth-client";
-import { parseTravelDate, serializeTravelDate } from "@/lib/travel-dates";
+import { isEndBeforeStart, parseTravelDate, serializeTravelDate } from "@/lib/travel-dates";
 import {
   Card,
   CardContent,
@@ -736,10 +736,11 @@ export default function Plan() {
                                             : undefined
                                         }
                                         onSelect={(date) => {
-                                          if (date) {
-                                            field.onChange(serializeTravelDate(date));
-                                          } else {
-                                            field.onChange("");
+                                          const start = date ? serializeTravelDate(date) : "";
+                                          field.onChange(start);
+                                          const end = form.getValues("travelDates.end");
+                                          if (isEndBeforeStart(start, end)) {
+                                            form.setValue("travelDates.end", "");
                                           }
                                         }}
                                         initialFocus
@@ -796,13 +797,12 @@ export default function Plan() {
                                             field.onChange("");
                                           }
                                         }}
-                                        disabled={(date) => {
-                                          const startDate =
-                                            form.getValues("travelDates.start");
-                                          return startDate
-                                            ? date < parseTravelDate(startDate)
-                                            : false;
-                                        }}
+                                        disabled={(date) =>
+                                          isEndBeforeStart(
+                                            form.getValues("travelDates.start"),
+                                            serializeTravelDate(date)
+                                          )
+                                        }
                                         initialFocus
                                       />
                                     </PopoverContent>

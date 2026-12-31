@@ -29,7 +29,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Travel dates
 
-The date picker saves the selected days as `YYYY-MM-DD`. Saved plans and daily itineraries show these calendar dates in every time zone. Older timestamps retain their original behavior, and flexible dates stay as text.
+The date picker saves the selected days as `YYYY-MM-DD`. If you move the start past the selected end date, the picker clears the end date so you can choose a new one. Saved plans and daily itineraries show these calendar dates in every time zone. Older timestamps retain their original behavior, and flexible dates stay as text.
 
 ## Checks
 
