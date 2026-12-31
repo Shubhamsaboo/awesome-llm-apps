@@ -9,6 +9,7 @@ PyPI lookups for exact Python pins so fully yanked releases can be reported.
 # SPDX-License-Identifier: Apache-2.0
 
 import argparse
+import codecs
 from collections import Counter, defaultdict
 from itertools import combinations
 import json
@@ -89,32 +90,131 @@ def parse_python_requirement(value, line, ecosystem="python"):
     return new_entry(name, spec, line, ecosystem, marker)
 
 
-def line_locator(text):
-    """Return a function that locates repeated package names in source order."""
-    lines = text.splitlines()
-    cursors = defaultdict(int)
-    match_cache = {}
+# A lexical pass over TOML: comments, the four kinds of string, bare words and
+# the punctuation that opens and closes tables, arrays and statements.
+TOML_TOKEN_RE = re.compile(
+    r"""(?P<comment>\#[^\n]*)"""
+    r"""|(?P<string>\"{3}(?:[^\\]|\\.)*?\"{3,5}|'{3}.*?'{3,5}|"(?:[^"\\\n]|\\.)*"|'[^'\n]*')"""
+    r"""|(?P<word>[A-Za-z0-9_-]+)"""
+    r"""|(?P<mark>[\[\]{}=\n])""",
+    re.DOTALL,
+)
+# The strings, key colons and brackets of a JSON document.
+JSON_TOKEN_RE = re.compile(r'("(?:[^"\\]|\\.)*")(\s*:)?|[{}\[\]]')
 
-    def locate(name):
-        key = name.lower()
-        if key not in match_cache:
-            package_pattern = re.compile(
-                r"(?<![A-Za-z0-9_.@/-])%s(?![A-Za-z0-9_.@/-])" % re.escape(name),
-                re.IGNORECASE,
-            )
-            match_cache[key] = [
-                number
-                for number, source_line in enumerate(lines, 1)
-                if package_pattern.search(source_line)
-            ]
-        matches = match_cache[key]
-        index = cursors[key]
-        cursors[key] += 1
-        if index < len(matches):
-            return matches[index]
-        return matches[-1] if matches else 1
+
+def toml_positions(text, loads):
+    """Yield (path, value, line) for the keys and value strings of a TOML document.
+
+    A key or a [table] header yields its dotted path and a value of None. A
+    string inside a value yields the path of the key that holds it and its
+    decoded text. Comments yield nothing. tomllib has already accepted the
+    document, so this only has to find where things are.
+    """
+    table = ()
+    key = []
+    header = None  # the parts of a [table] header while it is being read
+    path = None  # the full key path once "=" is seen, so inside a value
+    depth = 0
+    line = 1
+    for match in TOML_TOKEN_RE.finditer(text):
+        kind, token = match.lastgroup, match.group()
+        if kind == "comment":
+            continue
+        if kind == "string":
+            # A multi-line string is located where its text starts.
+            lead = len(token) - len(token.lstrip("\"'\\ \t\n"))
+            start = line + token.count("\n", 0, lead)
+            line += token.count("\n")
+            if token[:3] not in ('"' * 3, "'" * 3) and (token[0] == "'" or "\\" not in token):
+                value = token[1:-1]
+            else:
+                try:
+                    value = loads("value = " + token)["value"]
+                except ValueError:
+                    continue
+            if path is not None:
+                yield path, value, start
+            elif header is not None:
+                header.append(value)
+            else:
+                key.append(value)
+        elif kind == "word":
+            if header is not None:
+                header.append(token)
+            elif path is None:
+                key.append(token)
+        elif token == "\n":
+            line += 1
+            if depth == 0:
+                key, header, path = [], None, None
+        elif path is not None:
+            depth += (token in "[{") - (token in "]}")
+        elif token == "=":
+            path = table + tuple(key)
+            yield path, None, line
+        elif token == "[" and not key and header is None:
+            header = []
+        elif token == "]" and header:
+            table = tuple(header)
+            yield table, None, line
+
+
+def pyproject_locator(text, loads):
+    """Return a function that gives the source line of a key or of a string under it.
+
+    locate(path) is the line of that key or table. locate(path, value) is the
+    line of the string equal to value in the array at that key; a string that
+    is written more than once is handed out in source order, once per call.
+    """
+    keys = {}
+    strings = defaultdict(list)
+    for path, value, line in toml_positions(text, loads):
+        if value is None:
+            for size in range(1, len(path) + 1):
+                keys.setdefault(path[:size], line)
+        else:
+            strings[path, value].append(line)
+            strings[None, value].append(line)
+    cursors = defaultdict(int)
+
+    def locate(path, value=None):
+        # An inline table puts its keys and strings under the key that holds it.
+        scopes = [path[:size] for size in range(len(path), 0, -1)]
+        if value is None:
+            return next((keys[scope] for scope in scopes if scope in keys), 1)
+        for scope in scopes + [None]:
+            lines = strings.get((scope, value))
+            if lines:
+                index = cursors[scope, value]
+                cursors[scope, value] += 1
+                return lines[min(index, len(lines) - 1)]
+        return 1
 
     return locate
+
+
+def package_json_lines(text):
+    """Map each (section, package) of a package.json to the line of its key."""
+    lines = {}
+    path = []
+    key = None
+    line = 1
+    counted = 0
+    for match in JSON_TOKEN_RE.finditer(text):
+        string, colon = match.groups()
+        if colon:
+            key = json.loads(string)
+            if len(path) == 2:
+                # Count only the text since the last key, so the file is read once.
+                line += text.count("\n", counted, match.start())
+                counted = match.start()
+                lines[path[1], key] = line
+        elif not string and match.group(0) in "{[":
+            path.append(key)
+        elif not string:
+            path.pop()
+    return lines
 
 
 def load_requirements(text):
@@ -263,25 +363,25 @@ def load_pyproject(text):
     except (ImportError, ValueError) as error:
         raise ValueError("could not parse pyproject.toml: %s" % error) from error
 
-    locate = line_locator(text)
-    values = []
+    locate = pyproject_locator(text, tomllib.loads)
     project = data.get("project", {})
-    values.extend(project.get("dependencies", []) or [])
-    for group in (project.get("optional-dependencies", {}) or {}).values():
-        values.extend(group or [])
+    arrays = [(("project", "dependencies"), project.get("dependencies", []) or [])]
+    for group, values in (project.get("optional-dependencies", {}) or {}).items():
+        arrays.append((("project", "optional-dependencies", group), values or []))
 
     entries = []
-    for value in values:
-        if isinstance(value, str):
-            entry = parse_python_requirement(value, locate(value.split("[", 1)[0]))
-            if entry:
-                entries.append(entry)
+    for path, values in arrays:
+        for value in values:
+            if isinstance(value, str):
+                entry = parse_python_requirement(value, locate(path, value))
+                if entry:
+                    entries.append(entry)
 
     poetry = data.get("tool", {}).get("poetry", {}).get("dependencies", {}) or {}
     for name, value in poetry.items():
         if normalize_name(name) == "python":
             continue
-        line = locate(name)
+        line = locate(("tool", "poetry", "dependencies", name))
         # A list holds one table per Python version or platform.
         for item in value if isinstance(value, list) else [value]:
             entries.append(poetry_entry(name, item, line))
@@ -295,7 +395,7 @@ def load_package_json(text):
     except json.JSONDecodeError as error:
         raise ValueError("could not parse package.json: %s" % error) from error
 
-    locate = line_locator(text)
+    lines = package_json_lines(text)
     entries = []
     sections = (
         "dependencies",
@@ -309,16 +409,54 @@ def load_package_json(text):
             continue
         for name, value in dependencies.items():
             spec = value if isinstance(value, str) else ""
-            entries.append(new_entry(name, spec, locate(name), "npm", section=section))
+            entries.append(new_entry(name, spec, lines.get((section, name), 1), "npm", section=section))
     return entries
+
+
+# Longest marks first: the UTF-32 LE mark begins with the UTF-16 LE mark.
+BYTE_ORDER_MARKS = (
+    (codecs.BOM_UTF32_LE, "UTF-32"),
+    (codecs.BOM_UTF32_BE, "UTF-32"),
+    (codecs.BOM_UTF8, "UTF-8"),
+    (codecs.BOM_UTF16_LE, "UTF-16"),
+    (codecs.BOM_UTF16_BE, "UTF-16"),
+)
+
+
+def read_manifest(path):
+    """Decode a manifest as the tool that owns it does, or refuse it by name."""
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise ValueError("could not read %s: %s" % (path, error)) from error
+
+    mark = next((name for bom, name in BYTE_ORDER_MARKS if data.startswith(bom)), "")
+    if path.name == "pyproject.toml":
+        # TOML is UTF-8 with no byte order mark, and tomllib rejects one.
+        codecs_by_mark = {"": "utf-8"}
+    elif path.name == "package.json":
+        # npm reads UTF-8 and skips its mark.
+        codecs_by_mark = {"": "utf-8", "UTF-8": "utf-8-sig"}
+    else:
+        # pip skips a UTF-8 mark and decodes UTF-16, which Windows PowerShell
+        # writes for `pip freeze > requirements.txt`.
+        codecs_by_mark = {"": "utf-8", "UTF-8": "utf-8-sig", "UTF-16": "utf-16"}
+    if mark not in codecs_by_mark:
+        raise ValueError(
+            "could not read %s: a %s byte order mark is not supported in %s; "
+            "save the file as UTF-8 without a byte order mark" % (path, mark, path.name)
+        )
+    try:
+        text = data.decode(codecs_by_mark[mark])
+    except UnicodeDecodeError as error:
+        raise ValueError("could not read %s: %s" % (path, error)) from error
+    # Path.read_text() translated CRLF and CR; keep those files on the same lines.
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def load_manifest(path):
     """Select a parser from the manifest name."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as error:
-        raise ValueError("could not read %s: %s" % (path, error)) from error
+    text = read_manifest(path)
 
     if path.name == "package.json":
         return load_package_json(text)
@@ -402,13 +540,56 @@ def is_peer_dev_pair(left, right):
     }
 
 
+# npm classifies a registry spec with semver.valid(spec, loose=true) before it
+# tries a range, so this follows node-semver's LOOSE grammar: any run of "v",
+# "=" and spaces, three numeric parts, an optional prerelease and an optional
+# build. Every dot-separated identifier must be non-empty; 18, 18.2 and 18.x are
+# ranges. One loose form is declined on purpose: a prerelease with no hyphen
+# (1.2.3beta), which strict semver rejects.
+NPM_PRERELEASE_ID = r"(?:[0-9]*[A-Za-z-][0-9A-Za-z-]*|[0-9]+)"
+NPM_BUILD_ID = r"[0-9A-Za-z-]+"
+NPM_VERSION_RE = re.compile(
+    r"[v= \t]*([0-9]+)\.([0-9]+)\.([0-9]+)"
+    r"(?:-(%(pre)s(?:\.%(pre)s)*))?"
+    r"(?:\+%(build)s(?:\.%(build)s)*)?" % {"pre": NPM_PRERELEASE_ID, "build": NPM_BUILD_ID}
+)
+NPM_MAX_LENGTH = 256
+NPM_MAX_SAFE_INTEGER = 2 ** 53 - 1
+
+
+def npm_exact_version(spec):
+    """Return the version npm pins a spec to, in node-semver's normal form, or None.
+
+    The normal form drops the "v" and "=" prefix, leading zeros of numeric parts
+    and the build, which node-semver ignores when it compares two versions.
+    """
+    if len(spec) > NPM_MAX_LENGTH:
+        return None
+    match = NPM_VERSION_RE.fullmatch(spec)
+    if not match:
+        return None
+    core = [int(part) for part in match.group(1, 2, 3)]
+    if max(core) > NPM_MAX_SAFE_INTEGER:
+        return None
+    version = "%d.%d.%d" % tuple(core)
+    if match.group(4):
+        identifiers = []
+        for identifier in match.group(4).split("."):
+            if identifier.isdigit():
+                if int(identifier) >= NPM_MAX_SAFE_INTEGER:
+                    # node-semver compares these as lossy floats; do not guess.
+                    return None
+                identifier = str(int(identifier))
+            identifiers.append(identifier)
+        version += "-" + ".".join(identifiers)
+    return version
+
+
 def exact_pin(entry):
     """Return an exact version, or None for ranges and direct references."""
     spec = entry["spec"].strip()
     if entry["ecosystem"] == "npm":
-        if re.match(r"^[0-9]+(?:\.[0-9A-Za-z-]+){0,3}$", spec):
-            return spec
-        return None
+        return npm_exact_version(spec)
     match = EXACT_PIN_RE.search(spec)
     if match and "*" not in match.group(1):
         return match.group(1)

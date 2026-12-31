@@ -73,8 +73,20 @@ REWRITE = re.compile(
 )
 
 
+# Each of these makes git read another repository, index or object store than the one in cwd, or keeps it from
+# finding the repository above cwd. A hook, `git rebase --exec` and a git alias all export some of them. This script
+# asks about the folders it was given, so it drops them from its own environment before it runs git.
+GIT_LOCATION_ENV = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CEILING_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX",
+    "GIT_IMPLICIT_WORK_TREE", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+)
+
+
 def sh(args, cwd=None, strip=True):
     """Run a command, return stdout or '' on any failure. Never raises."""
+    for name in GIT_LOCATION_ENV:
+        os.environ.pop(name, None)
     try:
         # Decode git output as UTF-8. With text=True and no encoding, Python uses
         # the locale default (cp1252 on Windows), which raises UnicodeDecodeError
@@ -168,6 +180,11 @@ def find_unversioned(roots, repo_paths):
     for root in roots:
         root = Path(os.path.expanduser(root))
         if not root.is_dir():
+            continue
+        # find_repos walks down, so it won't see a worktree that starts above root. If that worktree
+        # tracks a file under root, the folders here are part of its story. If it tracks none
+        # (a git-inited home or Desktop folder), they are as unversioned as before.
+        if sh(["git", "rev-parse", "--is-inside-work-tree"], cwd=root) == "true" and git_paths(["ls-files"], root):
             continue
         base_depth = len(root.parts)
         for dirpath, dirs, files in os.walk(root):

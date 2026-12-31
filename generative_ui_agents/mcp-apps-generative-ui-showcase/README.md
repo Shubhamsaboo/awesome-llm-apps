@@ -56,6 +56,13 @@ npm run dev
 
 Open http://localhost:3000 and try one of the example prompts!
 
+### Check booking dates
+
+Run the offline tests with `npm test` from `mcp-server`. Both booking forms
+should default to tomorrow in your local time zone. To check the UI, set the
+browser time zone to Los Angeles and choose March 13–15, 2027 for a hotel stay.
+The room list and confirmation should both show March 13–15 and two nights.
+
 ## How It Works
 
 MCP Apps are interactive HTML/JS applications that render in sandboxed iframes within the chat sidebar. They communicate with the MCP server via JSON-RPC over postMessage.

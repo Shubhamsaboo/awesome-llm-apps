@@ -58,7 +58,7 @@ This sub-example includes two practical implementations:
 ## 📁 Project Structure
 
 ```
-1_builtin_tools/
+4_1_builtin_tools/
 ├── README.md                    # This file - built-in tools guide
 ├── search_agent/               # Web search implementation
 │   ├── __init__.py            # Makes it a Python package
@@ -66,7 +66,7 @@ This sub-example includes two practical implementations:
 ├── code_exec_agent/           # Code execution implementation
 │   ├── __init__.py            # Makes it a Python package
 │   ├── agent.py               # Code execution agent
-└── requirements.txt           # Dependencies for built-in tools
+├── requirements.txt           # Dependencies for built-in tools
 └── .env.example              # Example API key configuration
 ```
 
@@ -82,13 +82,12 @@ By the end of this sub-example, you'll understand:
 
 1. **Set up your environment**:
    ```bash
-   cd 4_1_builtin_tools
-   
-   # Copy the environment template
-   cp env.example .env
-   
-   # Edit .env and add your Google AI API key
-   # Get your API key from: https://aistudio.google.com/
+   # Start in the repository root.
+   cd ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_1_builtin_tools
+
+   # If prompted, answer n to keep your existing file.
+   cp -i .env.example .env
+   # Edit .env and add your Google AI API key from https://aistudio.google.com/
    ```
 
 2. **Install dependencies**:

@@ -451,7 +451,11 @@ def display_debt_reduction(plan: Dict[str, Any]):
     if "total_debt" in plan:
         st.metric("Total Debt", f"${plan['total_debt']:.2f}")
     
-    if "debts" in plan:
+    if plan.get("debts") == [] and plan.get("total_debt") == 0:
+        st.info("No debts to display.")
+        return
+
+    if plan.get("debts"):
         st.subheader("Your Debts")
         debt_df = pd.DataFrame(plan["debts"])
         st.dataframe(debt_df)

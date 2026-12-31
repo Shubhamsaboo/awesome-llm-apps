@@ -1,10 +1,12 @@
 from typing import Literal, Tuple, Dict, Optional
 from analysis_result import parse_analysis_result
+import json
 import os
 import time
 from uuid import uuid4
 from email.errors import HeaderParseError
 from email.headerregistry import Address
+from urllib.parse import urlsplit
 import requests
 import pypdf
 from datetime import datetime, timedelta
@@ -147,7 +149,7 @@ def create_email_agent() -> Agent:
         description="You are a professional recruitment coordinator handling email communications.",
         instructions=[
             "Draft and send professional recruitment emails",
-            "Act like a human writing an email and use all lowercase letters",
+            "Use lowercase prose but preserve meeting details exactly, including case-sensitive links",
             "Maintain a friendly yet professional tone",
             "Always end emails with exactly: 'best,\nthe ai recruiting team'",
             "Never include the sender's or receiver's name in the signature",
@@ -228,16 +230,62 @@ def analyze_resume(
     return parse_analysis_result(response)
 
 
-def schedule_interview(candidate_email: str, role: str) -> bool:
+def tool_results(run: RunOutput, name: str) -> list:
+    """Read results from the messages: run.tools is empty when a model call fails after the tool ran."""
+    return [m.content for m in run.messages or [] if m.role == "tool" and m.tool_name == name and not m.tool_call_error]
+
+
+IST = pytz.timezone('Asia/Kolkata')
+
+
+def booked_meeting(run: RunOutput) -> Optional[dict]:
+    """Return the meeting Zoom confirmed in this run, or None.
+
+    Each tool result is read on its own: a failed or malformed call must not hide
+    a booking made by another call. Use the last confirmed meeting if the scheduler
+    made multiple bookings.
     """
-    Schedule interviews during business hours (9 AM - 5 PM IST).
+    meeting = None
+    for result in tool_results(run, "schedule_meeting"):
+        try:
+            details = json.loads(result)
+            join_url = details["join_url"].strip()
+            link = urlsplit(join_url)
+        except (AttributeError, KeyError, TypeError, ValueError):
+            continue
+        # Only a link the candidate can open counts as a booking.
+        if link.scheme != "https" or not link.hostname or any(c.isspace() for c in join_url):
+            continue
+        meeting = {
+            "join_url": join_url,
+            "start": interview_start(details.get("start_time")),
+            "meeting_id": details.get("meeting_id"),
+            "topic": details.get("topic"),
+        }
+    return meeting
+
+
+def interview_start(start_time) -> Optional[str]:
+    """Zoom reports the start in UTC. Show it in IST, or as reported when it has no offset."""
+    if not isinstance(start_time, str) or not start_time.strip():
+        return None
+    try:
+        start = datetime.fromisoformat(start_time.strip().replace("Z", "+00:00"))
+        if start.tzinfo is not None:
+            return start.astimezone(IST).strftime("%A, %d %B %Y at %I:%M %p IST")
+    except (ValueError, OverflowError):
+        pass
+    return f"{start_time.strip()} (time zone as set in Zoom)"
+
+
+def book_interview(candidate_email: str, role: str) -> Optional[dict]:
+    """
+    Book a Zoom interview during business hours (9 AM - 5 PM IST).
     """
     try:
         scheduler = create_scheduler_agent()
-        email_agent = create_email_agent()
         # Get current time in IST
-        ist_tz = pytz.timezone('Asia/Kolkata')
-        current_time_ist = datetime.now(ist_tz)
+        current_time_ist = datetime.now(IST)
 
         tomorrow_ist = current_time_ist + timedelta(days=1)
         interview_time = tomorrow_ist.replace(hour=11, minute=0, second=0, microsecond=0)
@@ -256,23 +304,32 @@ def schedule_interview(candidate_email: str, role: str) -> bool:
             - Include timezone information in the meeting details
             """
         )
+        # Agno returns model and Zoom failures in the result instead of raising them.
+        return booked_meeting(meeting_response)
+    except Exception as exc:
+        logger.error(f"Interview scheduling failed ({type(exc).__name__})")
+        return None
 
-        email_agent.run(
+
+def email_interview_details(role: str, meeting: dict) -> bool:
+    """Email the candidate the meeting Zoom confirmed, not the scheduler's wording of it."""
+    labels = {"join_url": "Join link", "start": "Start time", "meeting_id": "Meeting ID", "topic": "Topic"}
+    details = "\n".join(f"            - {label}: {meeting[key]}" for key, label in labels.items() if meeting.get(key))
+    try:
+        confirmation = create_email_agent().run(
             f"""Send an interview confirmation email with these details:
             - Role: {role} position
-            - Meeting Details: {meeting_response}
+{details}
             
             Important:
-            - Clearly specify that the time is in IST (India Standard Time)
+            - Copy the supplied meeting details exactly. Omit any missing details.
             - Ask the candidate to join 5 minutes early
-            - Include timezone conversion link if possible
             - Encourage the candidate to prepare for the interview
             """
         )
-        
-        return True
+        return "email sent successfully" in tool_results(confirmation, "email_user")
     except Exception as exc:
-        logger.error(f"Interview scheduling failed ({type(exc).__name__})")
+        logger.error(f"Interview details email failed ({type(exc).__name__})")
         return False
 
 
@@ -331,18 +388,43 @@ def review_application(role: str, email: str) -> None:
 
 
 def review_scheduling(review: dict, email: str, role: str) -> None:
-    if "scheduled" not in review:
-        action = st.empty()
-        if not action.button("Schedule interview and email details", key=f"schedule_{review['id']}"):
+    if not review.get("scheduled"):
+        panel = st.empty()
+        with panel.container():
+            requested = scheduling_requested(review)
+        if not requested:
             return
-        action.empty()
+        panel.empty()
+        review["schedule_attempts"] = review.get("schedule_attempts", 0) + 1
         review["scheduled"] = False
         with st.spinner("Scheduling interview..."):
-            review["scheduled"] = schedule_interview(email, role)
-    if review["scheduled"]:
+            # Keep a confirmed meeting, so a retry after a failed email cannot book a second one.
+            if "meeting" not in review:
+                meeting = book_interview(email, role)
+                if meeting:
+                    review["meeting"] = meeting
+            if "meeting" in review:
+                review["scheduled"] = email_interview_details(role, review["meeting"])
+    if review.get("scheduled"):
         st.info("Interview request processed. Check Zoom and your sent mail.")
     else:
-        st.warning("Could not confirm scheduling. Check Zoom and sent mail before retrying.")
+        scheduling_requested(review)
+
+
+def scheduling_requested(review: dict) -> bool:
+    """Show the scheduling action, or the retry for what is still missing. True when clicked."""
+    attempts = review.get("schedule_attempts", 0)
+    booked = "meeting" in review
+    if attempts:
+        if booked:
+            st.warning("Could not confirm scheduling: the Zoom meeting is booked, but the details email "
+                       "was not confirmed. Check sent mail before retrying. A retry only sends the email.")
+        else:
+            st.warning("Could not confirm scheduling. Check Zoom and sent mail before retrying.")
+        if not st.checkbox("I checked and want to retry", key=f"schedule_retry_{review['id']}_{attempts}"):
+            return False
+    label = "Email interview details" if booked else "Schedule interview and email details"
+    return st.button(label, key=f"schedule_{review['id']}_{attempts}")
 
 
 def review_email(review: dict, role: str) -> None:

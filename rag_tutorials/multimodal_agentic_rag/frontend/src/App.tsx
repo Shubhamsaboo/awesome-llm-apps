@@ -448,6 +448,7 @@ export default function App() {
   const [qaStatus, setQaStatus] = useState("");
   const [qaError, setQaError] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const pendingQuestion = useRef<AbortController | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const points = useMemo(() => space?.points ?? [], [space]);
@@ -464,6 +465,24 @@ export default function App() {
   useEffect(() => {
     refreshSpace().catch(() => undefined);
   }, []);
+
+  function clearAnswer() {
+    setAnswer("");
+    setMatches([]);
+    setTrace([]);
+    setQueryPoint(null);
+    setSelectedPoint(null);
+    setQaError("");
+  }
+
+  function applySourceChange(nextSpace: SpaceSnapshot) {
+    // /ask includes the source snapshot taken before answer generation.
+    pendingQuestion.current?.abort();
+    setIsAsking(false);
+    setSpace(nextSpace);
+    clearAnswer();
+    setQaStatus((status) => (status ? "Sources changed. Ask again for an updated answer." : ""));
+  }
 
   async function addSource() {
     setIsAddingSource(true);
@@ -498,7 +517,7 @@ export default function App() {
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Source ingestion failed.");
-      setSpace(data.space);
+      applySourceChange(data.space);
       setSourceStatus(`${data.source?.title || "Source"} embedded into the map.`);
     } catch (error) {
       setSourceError(error instanceof Error ? error.message : "Source ingestion failed.");
@@ -517,10 +536,7 @@ export default function App() {
       const res = await fetch(`${API}/sources/${source.id}`, { method: "DELETE" });
       if (!res.ok) throw new Error("Delete failed");
       const data = await res.json();
-      setSpace(data.space);
-      setMatches((current) => current.filter((match) => match.source_id !== source.id));
-      if (selectedPoint?.source_id === source.id) setSelectedPoint(null);
-      if (queryPoint) setQueryPoint(null);
+      applySourceChange(data.space);
       setSourceStatus(`${source.title} removed.`);
     } catch (error) {
       setSourceError(error instanceof Error ? error.message : "Delete failed.");
@@ -531,17 +547,20 @@ export default function App() {
 
   async function askQuestion() {
     if (!question.trim()) return;
+    const controller = new AbortController();
+    pendingQuestion.current = controller;
+    clearAnswer();
     setIsAsking(true);
-    setQaError("");
     setQaStatus("Retrieving evidence and asking the ADK coordinator...");
-    setAnswer("");
     try {
       const res = await fetch(`${API}/ask`, {
+        signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, top_k: 6 }),
       });
       const data: AskResponse = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok) throw new Error((data as unknown as { detail?: string }).detail || "Question failed.");
       setAnswer(data.answer);
       setMatches(data.matches);
@@ -550,9 +569,14 @@ export default function App() {
       setSpace(data.space);
       setQaStatus(`Retrieved ${data.matches.length} citation${data.matches.length === 1 ? "" : "s"}.`);
     } catch (error) {
-      setQaError(error instanceof Error ? error.message : "Something went wrong.");
+      if (!controller.signal.aborted) {
+        setQaError(error instanceof Error ? error.message : "Something went wrong.");
+      }
     } finally {
-      setIsAsking(false);
+      if (pendingQuestion.current === controller) {
+        pendingQuestion.current = null;
+        setIsAsking(false);
+      }
     }
   }
 

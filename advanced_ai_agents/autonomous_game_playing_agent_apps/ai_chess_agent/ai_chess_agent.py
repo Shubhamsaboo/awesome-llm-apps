@@ -57,6 +57,14 @@ if max_turns_input:
 
 st.title("Chess with AutoGen Agents")
 
+def reset_game():
+    st.session_state.board.reset()
+    st.session_state.made_move = False
+    st.session_state.move_history = []
+    st.session_state.board_svg = None
+    st.session_state.game_summary = None
+
+
 def available_moves() -> str:
     available_moves = [str(move) for move in st.session_state.board.legal_moves]
     return "Available moves are: " + ",".join(available_moves)
@@ -220,15 +228,12 @@ The game is managed by a **Game Master** that:
 - Provides legal move information
 """)
 
-        initial_board_svg = chess.svg.board(st.session_state.board, size=300)
+        initial_board_svg = chess.svg.board(chess.Board(), size=300)
         st.subheader("Initial Board")
         st.image(initial_board_svg)
 
-        if st.button("Start Game"):
-            st.session_state.board.reset()
-            st.session_state.made_move = False
-            st.session_state.move_history = []
-            st.session_state.board_svg = chess.svg.board(st.session_state.board, size=300)
+        if st.button("Start Game", on_click=reset_game):
+            st.session_state.board_svg = initial_board_svg
             st.info("The AI agents will now play against each other. Each agent will analyze the board, " 
                    "request legal moves from the Game Master (proxy agent), and make strategic decisions.")
             st.success("You can view the interaction between the agents in the terminal output, after the turns between agents end, you get view all the chess board moves displayed below!")
@@ -240,9 +245,12 @@ The game is managed by a **Game Master** that:
                 max_turns=st.session_state.max_turns,
                 summary_method="reflection_with_llm"
             )
-            st.markdown(chat_result.summary)
+            st.session_state.game_summary = chat_result.summary
 
-            # Display the move history (boards for each move)
+        if st.session_state.get("game_summary"):
+            st.markdown(st.session_state.game_summary)
+
+        if st.session_state.move_history:
             st.subheader("Move History")
             for i, move_svg in enumerate(st.session_state.move_history):
                 # Determine which agent made the move
@@ -254,11 +262,7 @@ The game is managed by a **Game Master** that:
                 st.write(f"Move {i + 1} by {move_by}")
                 st.image(move_svg)
 
-        if st.button("Reset Game"):
-            st.session_state.board.reset()
-            st.session_state.made_move = False
-            st.session_state.move_history = []
-            st.session_state.board_svg = None
+        if st.button("Reset Game", on_click=reset_game):
             st.write("Game reset! Click 'Start Game' to begin a new game.")
 
     except Exception as e:

@@ -23,20 +23,16 @@ A tutorial demonstrating how to implement structured output using Google's ADK (
 
 1. **Set up your environment**:
    ```bash
-   cd 3_2_email_agent
-   
-   # Copy the environment template
-   cp env.example .env
-   
-   # Edit .env and add your Google AI API key
-   # Get your API key from: https://aistudio.google.com/
+   # Start in the repository root.
+   cd ai_agent_framework_crash_course/google_adk_crash_course/3_structured_output_agent/3_2_email_agent
+
+   # If prompted, answer n to keep your existing file.
+   cp -i email_generator_agent/.env.example email_generator_agent/.env
+   # Edit email_generator_agent/.env and add your Google AI API key from https://aistudio.google.com/
    ```
 
 2. **Install dependencies**:
    ```bash
-   # Navigate back to the directory
-   cd ..
-
    # Install required packages
    pip install -r requirements.txt
    ```
@@ -63,8 +59,8 @@ This tutorial demonstrates structured output implementation in Google ADK:
 
 ## Code Structure
 
-- `agent.py`: Contains the main agent definition and Pydantic schema
-- `__init__.py`: Module initialization for easy imports
+- `email_generator_agent/agent.py`: Contains the main agent definition and Pydantic schema
+- `email_generator_agent/__init__.py`: Module initialization for easy imports
 
 ## Dependencies
 

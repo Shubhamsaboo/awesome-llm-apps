@@ -238,6 +238,152 @@ def code_that_reads_a_credential_is_not_one():
 
 
 @case
+def lookups_in_comments_and_code_blocks_are_not_credentials():
+    block = ('```python\napi_key = os.environ["OPENAI_API_KEY"]\ntoken = os.getenv("HF_TOKEN")\n```\n\n'
+             "```js\nconst token = process.env.GITHUB_TOKEN;\n```\n\n")
+    b = CLEAN["BRIEF.md"].replace("## Open questions", block + "## Open questions")
+    assert codes(bundle({"BRIEF.md": b})) == []
+    py = '# api_key = os.environ["OPENAI_API_KEY"]\nn = 1  # token = os.getenv("HF_TOKEN")\n'
+    assert codes(with_file("src/client.py", py)) == []
+    js = "// const token = process.env.GITHUB_TOKEN;\n/* apiKey: import.meta.env.VITE_API_KEY */\n"
+    assert codes(with_file("src/client.js", js)) == []
+    # a literal value in the same places is still one
+    only(bundle({"BRIEF.md": b.replace('os.environ["OPENAI_API_KEY"]', FAKE)}), "SECRET")
+    for line in ("# token: %s.%s" % (FAKE, FAKE), "# password: correct.horse.battery", "# password: %s(x" % FAKE,
+                 "# api_key = 'process.env.%s'" % FAKE):
+        only(with_file("src/client.py", line + "\n"), "SECRET")
+
+
+WORD = "demo" + "Pass98765"  # a made-up password with digits
+fenced = lambda tag, *lines: CLEAN["BRIEF.md"] + "\n```%s\n%s\n```\n\nDone.\n" % (tag, "\n".join(lines))
+in_brief = lambda text: bundle({"BRIEF.md": text})
+
+
+@case
+def a_literal_a_lookup_falls_back_to_is_a_credential():
+    # reported by main in a comment and in a document; the first version of this fix let all of them pass
+    fallbacks = ('token = os.getenv("TOKEN", "%s")', 'token = os.environ.get("TOKEN", "%s")', "token = os.getenv('TOKEN', '%s')",
+                 'token = os.environ["TOKEN"] or "%s"', 'const token = process.env.API_KEY || "%s";',
+                 'const token = process.env.EXAMPLE_TOKEN || "%s";', 'const token = process.env.API_KEY ?? "%s";', 'const token = process.env["API_KEY"] || "%s";',
+                 'const token = import.meta.env.VITE_TOKEN ?? "%s";', 'val token = System.getenv("TOKEN") ?: "%s"',
+                 'token = ENV.fetch("TOKEN", "%s")', 'token := os.Getenv("TOKEN") || "%s"', 'const token = Deno.env.get("TOKEN") ?? "%s";')
+    for line in fallbacks:
+        line %= WORD
+        for name, body in (("src/client.py", "# %s\n"), ("src/client.js", "// %s\n"), ("src/client.js", "/* %s */\n"),
+                           ("src/client.py", "%s\n"), ("src/client.js", "x = 1  // %s\n")):  # in a comment and in the code itself
+            only(with_file(name, body % line), "SECRET")
+        only(in_brief(fenced("python", line)), "SECRET")
+        only(in_brief(fenced("js", "// " + line)), "SECRET")
+        only(in_brief(CLEAN["BRIEF.md"] + "\nSet `%s` first.\n" % line), "SECRET")
+        only(with_file("nb/a.ipynb", json.dumps({"cells": [{"source": [line + "\n"]}]}, indent=1)), "SECRET")
+    for line in ("TOKEN=${TOKEN:-%s}", "export API_KEY=${API_KEY:=%s}", 'password: "${DB_PASSWORD:-%s}"'):
+        only(with_file("configs/run.sh", line % WORD + "\n"), "SECRET")
+        only(with_file("configs/extra.yaml", line % WORD + "\n"), "SECRET")
+    jwt = "eyJhbGci" + "OiJIUzI1NiJ9." + "eyJzdWIi" + "OiIxMjM0NTYifQ." + "fakeSig"
+    only(with_file("src/client.py", 'token = os.getenv("TOKEN", "%s")\n' % jwt), "SECRET")
+    # no literal, a placeholder, a short or digitless word, another lookup: as before, code that reads a credential passes
+    for line in ('token = os.getenv("TOKEN", "")', 'token = os.getenv("TOKEN", None)', 'token = os.getenv("TOKEN", default)',
+                 'api_key = os.getenv("API_KEY", "your-key-here-123")', 'api_key = os.getenv("API_KEY", "<key from 1password>")',
+                 '%s = os.getenv("DB_PASSWORD", "%s")' % ("password", "post" + "gres"), 'token = os.getenv("TOKEN_V2") or os.getenv("TOKEN_V1")',
+                 'token = os.getenv("TOKEN") or load("/etc/app/token_v2.txt")', 'port = 1; token = os.getenv("TOKEN", "abc1")'):
+        assert codes(with_file("src/client.py", line + "\n")) == [], line
+
+
+@case
+def a_lookup_passes_only_where_it_is_code():
+    # in a config file, a text file, Markdown prose and a code block that is not a programming language, it is a value
+    pw = "pass" + "word"
+    word = "Summer" + "2026"
+    phrase = "correct." + "horse(battery)" + "92"
+    for line in ("%s: %s" % (pw, phrase), "%s=env.%s!" % (pw, word), "%s=process.env.%s" % (pw, word),
+                 'token: os.getenv("TOKEN")', 'api_key = os.environ["OPENAI_API_KEY"]', "token: import.meta.env.VITE_TOKEN",
+                 '# token = os.getenv("TOKEN")', "; %s=process.env.%s" % (pw, word)):
+        for name in ("configs/extra.yaml", "configs/settings.ini", "configs/app.toml", "configs/notes.txt", "configs/app.conf",
+                     "configs/run.sh", "configs/Dockerfile", "docs/page.mdx", "docs/page.rst", "configs/.env.example"):
+            only(with_file(name, line + "\n"), "SECRET")
+        only(in_brief(CLEAN["BRIEF.md"] + "\n%s\n" % line), "SECRET")  # prose
+        only(in_brief(CLEAN["BRIEF.md"] + "\nUse this:\n\n    %s\n" % line), "SECRET")  # an indented code block has no language
+        for tag in ("", "ini", "yaml", "toml", "env", "dotenv", "sh", "bash", "json", "text", "console", "pythonx", "python-repl", "{python}"):
+            only(in_brief(fenced(tag, line)), "SECRET")
+    only(with_file("configs/extra.json", '{"%s": process.env.%s}\n' % (pw, word)), "SECRET")
+    # the same lookup in a code block of a programming language, whatever the fence looks like
+    for tag in ("python", "py", "Python", "js", "javascript", "ts", "tsx", "go", "ruby", "java", "kotlin", "python title=client.py", "js {1,3}"):
+        assert codes(in_brief(fenced(tag, 'api_key = os.environ["OPENAI_API_KEY"]', "const token = process.env.GITHUB_TOKEN;",
+                                     "%s = process.env.%s" % (pw, word)))) == [], tag
+    for block in ("~~~python\n%s\n~~~", "````python\n%s\n````", "```python\n%s\n`````", "1. Set up:\n\n   ```python\n   %s\n   ```\n\n2. Run.",
+                  "- Set up:\n\n  ~~~js\n  %s\n  ~~~"):
+        assert codes(in_brief(CLEAN["BRIEF.md"] + "\n" + block % 'api_key = os.environ["OPENAI_API_KEY"]' + "\n")) == [], block
+    assert codes(with_file("docs/setup.markdown", "```python\ntoken = os.getenv(\"HF_TOKEN\")\n```\n")) == []
+
+
+@case
+def a_lookup_passes_only_when_it_stands_alone():
+    num = "9" * 8
+    not_alone = ('token = os.getenv("TOKEN") + "%s"' % num, 'token = os.getenv("TOKEN").strip() or %s' % FAKE, 'token = os.environ["TOKEN"][0]',
+                 'token = os.environ["TOKEN"] or %s' % FAKE, "token = process.env.TOKEN.%s" % num, "token = process.env.TOKEN // was %s" % FAKE,
+                 'token = os.getenv("TOKEN")  # was %s' % FAKE, 'token = os.getenv("TOKEN"); password = %s' % FAKE,
+                 'token = os.getenv("TOKEN", %s)' % FAKE, 'token = os.getenv("TOKEN" + "%s")' % num, 'token = os.getenv(f"TOKEN{%s}")' % num,
+                 "token = os.environ[%s]" % num, 'token = os.environx["TOKEN"]', 'token = xos.environ["TOKEN"]', 'token = os.getenv["TOKEN"]',
+                 'token = os.environ("TOKEN")', "token = os.getenv(TOKEN_%s)" % num, 'token = my.os.getenv("TOKEN")',
+                 "token = env.TOKEN_%s" % num, "token = ctx.env.TOKEN_%s" % num, "token = process.env.TOKEN-%s" % num,
+                 "token = process.environ.TOKEN_%s" % num, 'token = os.getenv("TOKEN") \\')
+    for line in not_alone:
+        only(with_file("src/client.py", "# %s\n" % line), "SECRET")
+        only(with_file("src/client.js", "// %s\n" % line), "SECRET")
+        only(in_brief(fenced("python", "# " + line)), "SECRET")
+        only(in_brief(fenced("js", line)), "SECRET")
+    # closing brackets, separators and the end of a /* comment */ may follow, nothing else
+    for line in ('client = OpenAI(api_key=os.environ["OPENAI_API_KEY"])', 'cfg = {"token": os.getenv("HF_TOKEN")},', "f({ apiKey: process.env.API_KEY });",
+                 'token = os.environ[ "TOKEN" ]', "token = os.getenv( 'TOKEN' )", 'token = os.environ.get("TOKEN")', 'token := os.Getenv("TOKEN")',
+                 'String token = System.getenv("API_TOKEN");', 'const token = Deno.env.get("TOKEN");', 'token = ENV.fetch("TOKEN")',
+                 'const secret = process.env["AUTH0_SECRET"];', "const token = import.meta.env.VITE_TOKEN"):
+        assert codes(with_file("src/client.py", "# %s\n" % line)) == [], line
+        assert codes(with_file("src/client.js", "// %s\n/* %s */\n" % (line, line))) == [], line
+        assert codes(in_brief(fenced("python", line, "# " + line))) == [], line
+
+
+@case
+def a_later_line_can_give_the_lookup_a_literal():
+    # `const password = process.env.KEY` ends its line and the next line goes on: || "..."
+    for after in ('  || "%s";', '  ?? "%s";', '  .trim() || "%s";', '  + "%s";', '  ? process.env.KEY : "%s";', '\n  || "%s";', '  // a note\n  || "%s";',
+                  '  /* a note */ || "%s";', '  [0] || "%s";', '  or "%s"', '  if PROD else "%s"', '  and "%s"', '  "%s";', "  `%s`;", "  \\\n  or '%s'"):
+        after %= WORD
+        only(in_brief(fenced("js", "const password = process.env.KEY", *after.split("\n"))), "SECRET")
+        only(with_file("src/client.js", "".join("// %s\n" % l for l in ["const password = process.env.KEY", *after.split("\n")])), "SECRET")
+        only(with_file("src/client.py", "".join("# %s\n" % l for l in ['password = os.getenv("KEY")', *after.split("\n")])), "SECRET")
+    only(in_brief(fenced("js", "const password = process.env.KEY", "  .trim", '  () || "%s";' % WORD)), "SECRET")
+    only(in_brief(fenced("python", "client = Client(", '    api_key=os.getenv("KEY")', '    if PROD else "%s",' % WORD, ")")), "SECRET")
+    only(with_file("src/client.js", 'const password = /* password = process.env.KEY */\n  "%s";\n' % WORD), "SECRET")
+    only(with_file("src/client.py", '# password = os.getenv("KEY")\n' + "#\n" * 30 + '# or "%s"\n' % WORD), "SECRET")  # too far to read
+    # a new statement, a closing bracket, the end of the block or of the file: the lookup stood alone
+    for rest in (["if not api_key:", '    raise SystemExit("set OPENAI_API_KEY")'], ["else:", "    pass"], ["", "", "client = OpenAI(api_key=api_key)"],
+                 ["# then the client", "client = OpenAI()"], [")"], ["}"], ["..."], []):
+        assert codes(in_brief(fenced("python", 'api_key = os.environ["OPENAI_API_KEY"]', *rest))) == [], rest
+        assert codes(with_file("src/client.py", "".join("# %s\n" % l for l in ['api_key = os.environ["OPENAI_API_KEY"]', *rest]))) == [], rest
+    assert codes(in_brief(fenced("js", "const token = process.env.GITHUB_TOKEN", "if (!token) {", "  process.exit(1)", "}"))) == []
+    assert codes(with_file("src/client.js", "/*\n * token = process.env.TOKEN\n */\nconst x = 1;\n")) == []
+    assert codes(with_file("src/client.py", '# token = os.getenv("TOKEN")\n' + "#\n" * 10 + "x = 1\n")) == []
+
+
+@case
+def a_code_block_is_followed_only_where_it_is_certain():
+    # each of these shows a lookup key-value to a reader as a value: in a yaml block, in prose, in raw HTML
+    line = "%s=process.env.%s" % ("pass" + "word", "Summer" + "2026")
+    for doc in ("```yaml\n```python\n%s\n```\n", "~~~\n```python\n%s\n```\n~~~\n", "````text\n```python\n%s\n```\n````\n",
+                "- item\n  ```python\n  x = 1\n```\n```python\n%s\n```\n", "- item\n  ```python\n  x = 1\n%s\n  ```\n",
+                "- ```yaml\n  ```python\n  %s\n  ```\n", "> ```yaml\n```python\n%s\n```\n", "<!--\n\n```python\n%s\n```\n-->\n",
+                "<div>\n```python\n%s\n```\n</div>\n", "<pre>\n\n```python\n%s\n```\n</pre>\n", "<script>\n\n```python\n%s\n```\n</script>\n",
+                "text\u2028```python\n%s\n```\n", "text\x0c```python\n%s\n```\n", "text\x85```python\n%s\n```\n", "```python\n%s\n",
+                "Text\n\n    ```python\n    %s\n    ```\n", "- a\n\n\t```python\n\t%s\n\t```\n", "```inline``` text\n```python\n%s\n```\n",
+                "```python\nx = 1\n ```\n%s\n```\n", "   ```python\n   x = 1\n```\n```python\n%s\n```\n", "```python\nx = 1\n```\n%s\n",
+                "```python\nx = 1\n```\n\n```\n%s\n```\n", "``` python`\n%s\n```\n"):
+        only(in_brief(CLEAN["BRIEF.md"] + "\n" + doc % line), "SECRET")
+    # and a block before the place where the reading stops is still followed
+    ok = CLEAN["BRIEF.md"] + '\n```python\napi_key = os.environ["OPENAI_API_KEY"]\n```\n\n<!-- a note -->\n\n> ```yaml\n> a: 1\n> ```\n'
+    assert codes(in_brief(ok)) == []
+
+
+@case
 def words_and_labels_are_not_credentials():
     for body in ('{"Password": "Passwort", "Enter your password": "Passwort eingeben"}\n', '{"token": "Covid-19", "tag": "B-DIS"}\n',
                  "POSTGRES_PASSWORD=%s\nJWT_SECRET=%s\nEXA_API_KEY=%s\n" % ("postgres", "change-me-to-32-characters", "replace-me")):

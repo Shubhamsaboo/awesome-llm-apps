@@ -16,6 +16,8 @@ import argparse
 import re
 from pathlib import Path
 
+from feed import is_fence_close, is_fence_open
+
 # Reading speeds:
 # English: ~238 words per minute (Brysbaert 2019)
 # Japanese/Chinese (CJK): ~500 characters per minute
@@ -26,12 +28,56 @@ MOBILE_CHARS_PER_LINE = 38
 MOBILE_LINES_PER_SCREEN = 14
 FIRST_WORDS = 9
 FIRST_CHARS_CJK = 30
+# No line of the view is longer than this. A first sentence has an end only if the text has one:
+# a table, a log or a code sample pasted without a fence has none and would be shown whole.
+MAX_EXCERPT_CHARS = 400
 
+HEADING_RE = re.compile(r" {0,3}#{1,6}[ \t]+.*")
 LIST_MARKER_RE = re.compile(r"^[\s>]*(?:(?:[-*+]|\d+\.)\s+)?")
 
 
-def paragraphs(text):
-    return [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+def blocks(text):
+    """Cut a draft into ("heading" | "code" | "text", block) pairs, in reading order.
+
+    A blank line ends a text block, as it always did. Two blocks need no blank line around them:
+    a heading is one line and a block of its own, and a fenced code block runs from its opening
+    fence to the closing fence that fits it (or to the end of the draft), with every blank line
+    and every `# comment` in it. Both end the text above them, as they do in CommonMark.
+    """
+    out, text_lines, code_lines, fence = [], [], [], None
+
+    def end_text():
+        if text_lines:
+            out.append(("text", "\n".join(text_lines).strip()))
+            text_lines.clear()
+
+    for line in text.split("\n"):
+        if fence:
+            code_lines.append(line)
+            if is_fence_close(line, fence[1], fence[0]):
+                out.append(("code", "\n".join(code_lines).strip()))
+                fence = None
+        elif not line.strip():
+            end_text()
+        elif opened := is_fence_open(line):
+            end_text()
+            fence, code_lines = opened, [line]
+        elif HEADING_RE.fullmatch(line):
+            end_text()
+            out.append(("heading", line.strip()))
+        else:
+            text_lines.append(line)
+    if fence:
+        out.append(("code", "\n".join(code_lines).strip()))
+    end_text()
+    return out
+
+
+def clip(excerpt):
+    if len(excerpt) <= MAX_EXCERPT_CHARS:
+        return excerpt
+    suffix = " ..."
+    return excerpt[:MAX_EXCERPT_CHARS - len(suffix)].rstrip() + suffix
 
 
 def first_sentence(p, lang="en"):
@@ -82,7 +128,6 @@ def main():
 
     text = draft_path.read_text(encoding="utf-8")
     lang = args.lang.lower()
-    paras = paragraphs(text)
     
     bold = re.findall(r"\*\*(.+?)\*\*|__(.+?)__", text)
     bold = [a or b for a, b in bold]
@@ -101,26 +146,29 @@ def main():
 
     print("SCANNER VIEW (what a skimming reader fixates on; the full text is withheld)")
     print(f"stats: {calculate_stats(text, lang)} | ~{screens} phone screens")
-    print(f"fixation tokens: numbers={numbers[:20] if numbers else 'NONE'}")
+    print(clip(f"fixation tokens: numbers={numbers[:20] if numbers else 'NONE'}"))
     if bold:
-        print(f"bold spans: {[b[:60] for b in bold[:12]]}")
+        print(clip(f"bold spans: {[b[:60] for b in bold[:12]]}"))
     if links:
-        print(f"link texts: {links[:12]}")
+        print(clip(f"link texts: {links[:12]}"))
     print("-" * 60)
     body_count = 0
-    for p in paras:
-        if re.match(r"#{1,6}\s", p):
-            print(p.splitlines()[0])
+    for kind, p in blocks(text):
+        if kind == "heading":
+            print(clip(p))
             continue
-        if p.startswith(("- ", "* ", "1.", "> ")):
+        if kind == "text" and p.startswith(("- ", "* ", "1.", "> ")):
             for line in p.splitlines()[:6]:
-                print("  " + first_words(LIST_MARKER_RE.sub("", line), lang=lang))
+                print(clip("  " + first_words(LIST_MARKER_RE.sub("", line), lang=lang)))
             continue
         body_count += 1
-        if body_count <= 2:
-            print(first_sentence(p, lang=lang))
+        # A code sample has no sentences: its first words stand for it, wherever it is in the draft.
+        if kind == "code":
+            print(clip(first_words(p)))
+        elif body_count > 2:
+            print(clip(first_words(p, lang=lang)))
         else:
-            print(first_words(p, lang=lang))
+            print(clip(first_sentence(p, lang=lang)))
     print("-" * 60)
     print(
         "Question for the reader: from this view alone, say (1) what you think "

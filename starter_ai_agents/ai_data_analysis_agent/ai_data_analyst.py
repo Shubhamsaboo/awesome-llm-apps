@@ -1,4 +1,5 @@
 from code_blocks import match_code_blocks
+from column_kinds import column_kind, read_dates
 import os
 import hashlib
 import tempfile
@@ -9,6 +10,17 @@ from agno.agent import Agent
 from agno.models.openai import OpenAIResponses
 from agno.tools.duckdb import DuckDbTools
 from agno.tools.pandas import PandasTools
+
+def compact_dates(values):
+    """Read whole numbers such as 20241231 as dates. Any other column is returned as it is."""
+    present = values.dropna()
+    if present.empty or not pd.api.types.is_numeric_dtype(present):
+        return values
+    if not (present.between(10_000_000, 99_999_999).all() and (present % 1 == 0).all()):
+        return values
+    dates = pd.to_datetime(values, format='%Y%m%d', errors='coerce')
+    return dates if dates.notna().any() else values
+
 
 # Function to preprocess and save the uploaded file
 def preprocess_and_save(file):
@@ -24,16 +36,32 @@ def preprocess_and_save(file):
             st.error("Unsupported file format. Please upload a CSV or Excel file.")
             return None, None, None
         
+        # Numeric YYYYMMDD values in a date column are dates, not nanoseconds since 1970.
+        for col in df.columns:
+            if column_kind(col) == 'date':
+                df[col] = compact_dates(df[col])
+
         # Parse dates and numeric columns
         for col in df.columns:
-            if 'date' in col.lower():
-                df[col] = pd.to_datetime(df[col], errors='coerce')
+            if column_kind(col) == 'date':
+                df[col] = read_dates(df[col])
             elif df[col].dtype == 'object':
                 try:
                     df[col] = pd.to_numeric(df[col])
                 except (ValueError, TypeError):
                     # Keep as is if conversion fails
                     pass
+
+        # Recover leading zeros and keep text IDs from being inferred as dates or booleans in DuckDB.
+        identifiers = [position for position, col in enumerate(df.columns) if column_kind(col) == 'identifier']
+        if identifiers:
+            file.seek(0)
+            read = pd.read_csv if file.name.endswith('.csv') else pd.read_excel
+            text = read(file, usecols=identifiers, dtype='string', na_values=['NA', 'N/A', 'missing'])
+            for position, name in zip(identifiers, text.columns):
+                col = df.columns[position]
+                if df[col].dtype.kind not in 'iuf' or text[name].str.match(r'[+-]?0\d').any():
+                    df[col] = text[name]
         
         # Create a temporary file to save the preprocessed data
         with tempfile.NamedTemporaryFile(delete=False, suffix=".csv") as temp_file:
@@ -109,7 +137,13 @@ if uploaded_file is not None and "openai_key" in st.session_state:
         duckdb_tools = DuckDbTools()
         
         # The exported CSV always has a header, even when its labels look like data.
-        duckdb_tools.connection.read_csv(temp_path, header=True).create("uploaded_data")
+        table = duckdb_tools.connection.read_csv(temp_path, header=True)
+        # DuckDB may read "00123" as the number 123. It trims and renames some headers, so the types
+        # go by its own names.
+        text = {name: 'VARCHAR' for name, col in zip(table.columns, columns) if df[col].dtype == 'string'}
+        if text:
+            table = duckdb_tools.connection.read_csv(temp_path, header=True, dtype=text)
+        table.create("uploaded_data")
         
         # Initialize the Agent with DuckDB and Pandas tools
         openai_model = (os.getenv("OPENAI_MODEL") or "").strip() or "gpt-6-luna"

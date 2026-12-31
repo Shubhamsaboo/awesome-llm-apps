@@ -18,17 +18,6 @@ from tour_agent import (
 )
 
 
-def _run_async(coro):
-    try:
-        return asyncio.run(coro)
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        try:
-            return loop.run_until_complete(coro)
-        finally:
-            loop.close()
-
-
 def _slugify(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "_", value.strip().lower()).strip("_")
     return slug or "audio"
@@ -113,7 +102,7 @@ if generate:
     else:
         try:
             with st.spinner(f"Researching and writing your tour of {location.strip()}..."):
-                script = _run_async(
+                script = asyncio.run(
                     generate_tour_script(
                         location=location.strip(),
                         interests=interests,

@@ -1,16 +1,18 @@
 import os
 import tempfile
+import uuid
 from datetime import datetime
 from typing import List
 import streamlit as st
 import bs4
+import hashlib
 from agno.agent import Agent
 from agno.models.ollama import Ollama
 from langchain_community.document_loaders import PyPDFLoader, WebBaseLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_qdrant import QdrantVectorStore
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams
+from qdrant_client.models import Distance, FieldCondition, Filter, FilterSelector, MatchValue, VectorParams
 from langchain_core.embeddings import Embeddings
 from agno.tools.exa import ExaTools
 from agno.knowledge.embedder.ollama import OllamaEmbedder
@@ -52,6 +54,11 @@ if 'vector_store' not in st.session_state:
     st.session_state.vector_store = None
 if 'processed_documents' not in st.session_state:
     st.session_state.processed_documents = []
+
+if 'processed_file_hashes' not in st.session_state:
+    st.session_state.processed_file_hashes = set()
+if 'pdf_versions' not in st.session_state:
+    st.session_state.pdf_versions = {}
 if 'history' not in st.session_state:
     st.session_state.history = []
 if 'exa_api_key' not in st.session_state:
@@ -147,30 +154,44 @@ def init_qdrant() -> QdrantClient | None:
 
 
 # Document Processing Functions
-def process_pdf(file) -> List:
+def process_pdf(file, file_hash: str) -> List:
     """Process PDF file and add source metadata."""
+    tmp_path = None
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix='.pdf') as tmp_file:
+            tmp_path = tmp_file.name
             tmp_file.write(file.getvalue())
-            loader = PyPDFLoader(tmp_file.name)
-            documents = loader.load()
-            
-            # Add source metadata
-            for doc in documents:
-                doc.metadata.update({
-                    "source_type": "pdf",
-                    "file_name": file.name,
-                    "timestamp": datetime.now().isoformat()
-                })
-                
-            text_splitter = RecursiveCharacterTextSplitter(
-                chunk_size=1000,
-                chunk_overlap=200
-            )
-            return text_splitter.split_documents(documents)
+        # Load after the file is closed: a small PDF is still in the write buffer until then.
+        documents = PyPDFLoader(tmp_path).load()
+
+        # Add source metadata
+        for doc in documents:
+            doc.metadata.update({
+                "source_type": "pdf",
+                "file_name": file.name,
+                "file_hash": file_hash,
+                "timestamp": datetime.now().isoformat()
+            })
+
+        text_splitter = RecursiveCharacterTextSplitter(
+            chunk_size=1000,
+            chunk_overlap=200
+        )
+        chunks = text_splitter.split_documents(documents)
+        # The same bytes always map to the same point IDs, so a retry or a
+        # re-upload overwrites its chunks instead of storing them twice.
+        for index, chunk in enumerate(chunks):
+            chunk.id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"qwen-local-rag/pdf/{file_hash}/{index}"))
+        return chunks
     except Exception as e:
         st.error(f"📄 PDF processing error: {str(e)}")
         return []
+    finally:
+        if tmp_path:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
 
 def process_web(url: str) -> List:
@@ -238,6 +259,54 @@ def create_vector_store(client, texts):
     except Exception as e:
         st.error(f"🔴 Vector store error: {str(e)}")
         return None
+
+
+def _metadata_is(key: str, value: str) -> FieldCondition:
+    return FieldCondition(key=f"metadata.{key}", match=MatchValue(value=value))
+
+
+def collection_is_missing(client) -> bool:
+    """True only when Qdrant confirms the collection is gone."""
+    try:
+        return not client.collection_exists(COLLECTION_NAME)
+    except Exception:
+        return False
+
+
+def is_indexed(client, key: str, value: str) -> bool:
+    """Ask Qdrant whether a source recorded in this session is still stored.
+
+    The collection can be deleted or recreated while the session lives on.
+    """
+    try:
+        if not client.collection_exists(COLLECTION_NAME):
+            return False
+        matching = client.count(
+            collection_name=COLLECTION_NAME,
+            count_filter=Filter(must=[_metadata_is(key, value)]),
+            exact=True,
+        )
+        return matching.count > 0
+    except Exception:
+        # Qdrant did not answer. Keep the session record; ingestion reports the outage.
+        return True
+
+
+def delete_outdated_pdf_chunks(client, file_name: str, file_hash: str) -> bool:
+    """Remove chunks of earlier versions of a PDF once its new chunks are stored."""
+    try:
+        client.delete(
+            collection_name=COLLECTION_NAME,
+            points_selector=FilterSelector(filter=Filter(
+                must=[_metadata_is("source_type", "pdf"), _metadata_is("file_name", file_name)],
+                must_not=[_metadata_is("file_hash", file_hash)],
+            )),
+        )
+        return True
+    except Exception as e:
+        st.error(f"🔴 Could not remove the previous version of {file_name}: {str(e)}")
+        return False
+
 
 def get_web_search_agent() -> Agent:
     """Initialize a web search agent."""
@@ -310,7 +379,16 @@ with toggle_col:
 # Check if RAG is enabled 
 if st.session_state.rag_enabled:
     qdrant_client = init_qdrant()
-    
+
+    recorded = (st.session_state.processed_documents or st.session_state.processed_file_hashes
+                or st.session_state.vector_store)
+    if qdrant_client and recorded and collection_is_missing(qdrant_client):
+        st.session_state.vector_store = None
+        st.session_state.processed_documents = []
+        st.session_state.processed_file_hashes = set()
+        st.session_state.pdf_versions = {}
+        st.warning("The Qdrant collection no longer exists. Add your sources again to rebuild it.")
+
     # --- Document Upload Section (Moved to Main Area) ---
     with st.expander("📁 Upload Documents or URLs for RAG", expanded=False):
         if not qdrant_client:
@@ -326,33 +404,66 @@ if st.session_state.rag_enabled:
             if uploaded_files:
                 st.write(f"Processing {len(uploaded_files)} PDF file(s)...")
                 all_texts = []
-                pending_files = []
-                for file in uploaded_files:
-                    if file.name not in st.session_state.processed_documents and file.name not in pending_files:
-                        with st.spinner(f"Processing {file.name}... "): 
-                            texts = process_pdf(file)
-                            if texts: 
-                                all_texts.extend(texts)
-                                pending_files.append(file.name)
-                    else:
-                        st.write(f"📄 {file.name} already processed.")
-                
+                pending = {}  # file name -> content hash stored under that name by this batch
+                uploads = [(file, hashlib.sha256(file.getvalue()).hexdigest()) for file in uploaded_files]
+                # Streamlit lists uploads oldest first. When two share a name, the last one is
+                # the current version; picking one keeps reruns from swapping them back and forth.
+                current_hash = {file.name: file_hash for file, file_hash in uploads}
+                versions = st.session_state.pdf_versions
+                replaced = {name for name in current_hash if name in versions and versions[name] != current_hash[name]}
+                replaced_hashes = {versions[name] for name in replaced}
+                for file, file_hash in uploads:
+                    if current_hash[file.name] != file_hash:
+                        st.write(f"📄 {file.name} was replaced by a newer upload with the same name.")
+                        continue
+                    if file_hash in pending.values():
+                        # Two former versions may now have identical content. Clean up both names.
+                        if file.name in replaced:
+                            pending[file.name] = file_hash
+                        continue
+                    # Reassign an old version still present under a different name before
+                    # deleting its original owner's chunks. A changed name also needs cleanup
+                    # when its new content happens to be indexed under another name already.
+                    if (file.name not in replaced and file_hash not in replaced_hashes
+                            and file_hash in st.session_state.processed_file_hashes):
+                        if is_indexed(qdrant_client, "file_hash", file_hash):
+                            st.write(f"📄 {file.name} already processed.")
+                            continue
+                        st.session_state.processed_file_hashes.discard(file_hash)
+                    with st.spinner(f"Processing {file.name}... "):
+                        texts = process_pdf(file, file_hash)
+                        if texts:
+                            all_texts.extend(texts)
+                            pending[file.name] = file_hash
+
                 if all_texts:
                     with st.spinner("Creating vector store..."):
                         vector_store = create_vector_store(qdrant_client, all_texts)
                         if vector_store is not None:
                             st.session_state.vector_store = vector_store
-                            st.session_state.processed_documents.extend(pending_files)
+                            # The new chunks are stored. Only now drop what they replace, and
+                            # record a file only when no older version of it is left behind.
+                            for name, file_hash in pending.items():
+                                if not delete_outdated_pdf_chunks(qdrant_client, name, file_hash):
+                                    continue
+                                versions[name] = file_hash
+                                st.session_state.processed_file_hashes.add(file_hash)
+                                if name not in st.session_state.processed_documents:
+                                    st.session_state.processed_documents.append(name)
+
 
             if url_input:
-                if url_input not in st.session_state.processed_documents:
+                if url_input not in st.session_state.processed_documents or not is_indexed(
+                    qdrant_client, "url", url_input
+                ):
                     with st.spinner(f"Scraping and processing {url_input}..."):
                         texts = process_web(url_input)
                         if texts:
                             vector_store = create_vector_store(qdrant_client, texts)
                             if vector_store is not None:
                                 st.session_state.vector_store = vector_store
-                                st.session_state.processed_documents.append(url_input)
+                                if url_input not in st.session_state.processed_documents:
+                                    st.session_state.processed_documents.append(url_input)
                 else:
                     st.write(f"🔗 {url_input} already processed.")
                     

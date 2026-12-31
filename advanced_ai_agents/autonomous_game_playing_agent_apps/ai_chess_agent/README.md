@@ -47,3 +47,15 @@ pip install -r requirements.txt
 streamlit run ai_chess_agent.py
 ```
 
+Changing the turn limit sets it for the next game. The summary and move
+history stay visible in the current Streamlit session until you start a new
+game or click **Reset Game**.
+
+### Offline tests
+
+After installing the requirements, run the tests from this directory without
+an API key:
+
+```bash
+python -m unittest -v test_game_over
+```

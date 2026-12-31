@@ -23,41 +23,55 @@
     closed = false,
     blocks = [],
     highlightStyle = null;
-  function collect() {
-    const candidates = [
-      ...document.querySelectorAll(
-        "p,li,pre,blockquote,h1,h2,h3,h4,td,figcaption",
-      ),
-    ];
-    let size = 0,
-      truncated = false;
-    const selected = candidates.filter(
-      (el) =>
-        !el.closest(
-          'nav,header,footer,script,style,[contenteditable="true"]',
-        ) &&
-        el.getClientRects().length &&
-        getComputedStyle(el).visibility !== "hidden",
-    );
-    blocks = [];
-    for (let i = 0; i < selected.length; i++) {
-      const el = selected[i];
-      // DOM preorder puts a selected descendant immediately after its ancestor.
-      // Checking the next element avoids scanning the whole page for every block.
-      if (selected[i + 1] && el.contains(selected[i + 1])) continue;
-      const text = el.textContent.trim();
-      if (text.length < 12) continue;
-      if (text.length > 2200) {
-        truncated = true;
-        continue;
-      }
-      if (blocks.length >= 160 || size + text.length > 60000) {
-        truncated = true;
-        break;
-      }
-      blocks.push({ id: `b${blocks.length}`, text, el });
-      size += text.length;
+  const excluded = `${globalThis.NeedleText.CHROME},[hidden]`;
+  function isReadable(el, checkedParent = null) {
+    // The open parent and its ancestors have already passed this check.
+    for (let node = el; node !== checkedParent; node = node.parentElement) {
+      if (node.matches(excluded)) return false;
     }
+    return (
+      el.getClientRects().length &&
+      getComputedStyle(el).visibility === "visible"
+    );
+  }
+  function collect() {
+    const { PASSAGES, read, hasProse } = globalThis.NeedleText;
+    const candidates = document.querySelectorAll(PASSAGES);
+    let size = 0,
+      truncated = false,
+      full = false;
+    blocks = [];
+    // Descendants are contiguous in document order. Finish each passage
+    // when we leave its subtree so readable children win over their parent.
+    const open = [];
+    function finish() {
+      const { el, nested, found } = open.pop();
+      if (!found) {
+        if (nested && !hasProse(el)) return;
+        const text = read(el);
+        if (text.length < 12) return;
+        if (text.length > 2200) {
+          truncated = true;
+        } else if (blocks.length >= 160 || size + text.length > 60000) {
+          truncated = true;
+          full = true;
+          return;
+        } else {
+          blocks.push({ id: `b${blocks.length}`, text, el });
+          size += text.length;
+        }
+      }
+      // An oversized passage must not be resubmitted as part of a parent.
+      if (open.length) open.at(-1).found = true;
+    }
+    for (const el of candidates) {
+      while (!full && open.length && !open.at(-1).el.contains(el)) finish();
+      if (full) break;
+      if (!isReadable(el, open.at(-1)?.el)) continue;
+      if (open.length) open.at(-1).nested = true;
+      open.push({ el, nested: false, found: false });
+    }
+    while (!full && open.length) finish();
     detail.textContent = `${blocks.length} readable passages${truncated ? " · some content omitted" : ""} · Search sends text to Jev.`;
   }
   function clearHighlights() {
@@ -77,7 +91,11 @@
     let selectedSentence = null;
     matches.forEach((match, i) => {
       const block = blocks.find((b) => b.id === match.id);
-      if (!block?.el.isConnected || block.el.textContent.trim() !== block.text)
+      if (
+        !block?.el.isConnected ||
+        !isReadable(block.el) ||
+        globalThis.NeedleText.read(block.el) !== block.text
+      )
         return;
       const context = new Range();
       context.selectNodeContents(block.el);

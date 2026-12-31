@@ -601,9 +601,60 @@ def stop_hook_reads_transcript_when_no_last_message():
 
 
 @case
+def hooks_read_utf8_whatever_the_local_code_page():
+    def run(cmd, payload):  # raw UTF-8, as Claude Code sends it, to a Python with the stdin defaults of Windows
+        p = subprocess.run([sys.executable, SCRIPT, cmd], input=json.dumps(payload, ensure_ascii=False).encode("utf-8"), capture_output=True,
+                           env=dict(os.environ, PYTHONUTF8="0", PYTHONIOENCODING="cp1252:surrogateescape"))
+        assert p.returncode == 0 and p.stderr == b"", p.stderr
+        return p.stdout.decode("utf-8")
+    d = project([CMD_OK])
+    assert run("hook-stop", {"cwd": d, "last_assistant_message": "Accuracy is 0.829.\n\n🧾 1/1 receipts check out"}) == ""
+    for out in ("accuracy → 0.8290", "“best” accuracy: 0.8290"):
+        d = project([dict(CMD_OK, quote=out)], log=[])
+        run("hook-log", {"cwd": d, "tool_name": "Bash", "tool_input": {"command": CMD_OK["command"]}, "tool_response": {"stdout": out}})
+        assert bad_ids(d) == {}, open(os.path.join(d, ".notary", "log.jsonl"), encoding="utf-8").read()
+
+
+@case
 def stop_hook_fails_open_on_garbage():
     p = subprocess.run([sys.executable, SCRIPT, "hook-stop"], input="not json", capture_output=True, text=True)
     assert p.returncode == 0 and p.stdout == ""
+
+
+def with_walk(fake, fn):
+    real, R.os.walk = R.os.walk, fake
+    try:
+        return fn()
+    finally:
+        R.os.walk = real
+
+
+@case
+def division_in_a_command_is_not_the_disk_root():
+    def fake(top, *a, **k):
+        raise AssertionError(f"walked {top!r}, which is not an input of the command")
+    for cmd in ("awk '{s+=$1} END {print s / NR}' scores.csv", "python -c 'print(2487 // 3)' scores.csv"):
+        r = {"id": "r1", "value": "0.829", "kind": "cmd", "command": cmd, "quote": "0.829"}
+        d = project([r], files={"scores.csv": "0.829\n"})
+        R.append_log(d, "Bash", {"command": cmd}, "0.829")
+        scores, now = os.path.join(d, "scores.csv"), R.time.time()
+        os.utime(scores, (now - 60, now - 60))
+        assert with_walk(fake, lambda: bad_ids(d)) == {}
+        os.utime(scores, (now + 60, now + 60))
+        assert "scores.csv" in with_walk(fake, lambda: bad_ids(d))["r1"]  # the real input still expires it
+
+
+@case
+def a_big_folder_is_not_listed_to_the_end():
+    d = project([], files={"data/a.csv": "1\n"})
+    data = os.path.join(d, "data")
+
+    def fake(top, *a, **k):
+        yield data, [], ["a.csv"] * 500
+        raise AssertionError("kept listing files after the first 500")
+    later = R.time.time() + 60
+    assert with_walk(fake, lambda: R.changed_since(d, "python eval.py data", later)) == []
+    assert with_walk(fake, lambda: R.changed_since(d, "python eval.py data", 0)) == ["data"]
 
 
 @case

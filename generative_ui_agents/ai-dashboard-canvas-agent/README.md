@@ -53,6 +53,24 @@ pnpm run dev
 
 ---
 
+### Offline line chart check
+
+This renders a line chart in Chromium and checks that a field named `Revenue`
+keeps its label and draws the line in the theme color. Run from this app's
+directory without starting the agent or setting an API key:
+
+```bash
+pnpm install --frozen-lockfile --ignore-scripts
+npm install --prefix scripts --no-save --ignore-scripts esbuild@0.25.12 playwright@1.58.2
+scripts/node_modules/.bin/playwright install chromium
+node scripts/check-line-chart.mjs
+```
+
+If Chromium is already installed, set `CHROMIUM_PATH` to its executable
+instead of running the browser install command.
+
+---
+
 ### 🎨 Customization
 
 - **Main UI** → `src/app/page.tsx`

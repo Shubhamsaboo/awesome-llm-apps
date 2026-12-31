@@ -35,6 +35,39 @@ CODE_FILE = re.compile(r"(?i)\.(py|ipynb|[cm]?[jt]sx?|java|kt|scala|go|rs|rb|php
 JWT_LIKE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}")
 ATTR_REF = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+$")
 CALL_TARGET = re.compile(r"^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$")
+# An environment lookup reads the value where the code runs, so the file does not hold it. Only these are lookups:
+# NAME["VAR"], NAME("VAR") and NAME.VAR for the names below, with a plain variable name and nothing else inside.
+ENV_INDEX = {"os.environ", "process.env", "import.meta.env"}
+ENV_CALL = {"os.environ.get", "os.getenv", "os.Getenv", "os.LookupEnv", "System.getenv", "Deno.env.get", "ENV.fetch"}
+ENV_MEMBER = re.compile(r"(?:process\.env|import\.meta\.env)\.[A-Za-z_]\w*")
+ENV_VAR = re.compile(r"""\s*(\\?["'])[A-Za-z_]\w*\1\s*""")  # a notebook stores its quotes as \"
+# What a lookup falls back to is in the file: os.getenv("TOKEN", "literal"), process.env.TOKEN || "literal"
+LITERAL = r"""\s*\\?["'](?P<literal>[^"'\\\s]{8,})"""
+DEFAULT_ARG = re.compile(r"," + LITERAL)
+ALTERNATIVE = re.compile(r"\s*(?:\|\||\?\?|\?:|\bor\b)" + LITERAL)
+# After a lookup that stands alone: closing brackets and separators, the end of a /* comment */, nothing else
+CLOSERS = re.compile(r"[\s;,)\]}]*")
+ENDS_VALUE = re.compile(r"[;,)\]}]")
+BLANK = re.compile(r"\s*")
+LOOK_AHEAD = 20  # lines read after a lookup to find the next token; if there is none in them, the lookup is reported
+# The lines after a lookup with no `;`, `,` or closing bracket behind it may go on with the expression (see _goes_on)
+COMMENT_MARKER = re.compile(r"#|//|(?:\*|--)(?=\s|$)")
+WORD = re.compile(r"[A-Za-z_$][\w$]*", re.ASCII)
+GOES_ON_WORDS = frozenset("or and if else in is not instanceof as satisfies match".split())
+# `if not api_key:`, `if (!token) {` and `else:` start a statement. `if PROD else "literal"` does not.
+STATEMENT = re.compile(r"if\b(?![\w \t.!=<>]*\b(?:else|lambda)\b)[\w \t.!=<>]*:(?!=)|if[ \t]*\([\w \t.!=<>&|]*\)[ \t]*\{|else[ \t]*:(?!=)", re.ASCII)
+# In a Markdown file a lookup passes only in a fenced code block of a programming language. A block tagged yaml, ini,
+# env, json, sh or text, or not tagged, shows a config file as often as code, and a value there is a value.
+NOTEBOOK = re.compile(r"\.ipynb$", re.ASCII | re.I)
+MARKDOWN_FILE = re.compile(r"\.(md|markdown)$", re.ASCII | re.I)
+CODE_FENCE = frozenset("py python python3 js javascript jsx mjs cjs ts typescript tsx mts cts java kt kotlin scala go golang rs rust "
+                       "rb ruby php cs csharp c cc cpp c++ h hpp swift dart lua r jl julia".split())
+FENCE = re.compile(r"( {0,3})(`{3,}|~{3,})(.*)")
+# Where CommonMark and this reader could disagree about what is inside a code block, no block is followed from there on
+# (see code_blocks). str.splitlines() also ends a line at these, CommonMark does not.
+OTHER_LINE_ENDS = re.compile(r"[\x0b\x0c\x1c-\x1e\x85\u2028\u2029]")
+HTML_LINE = re.compile(r" {0,3}<[A-Za-z/!?]")
+HTML_UNTIL_ITS_END = re.compile(r" {0,3}<(?:!|\?|(?:script|pre|style|textarea)(?![A-Za-z0-9-]))", re.I)
 COMMENT_PREFIX = re.compile(r'^\s*["\']?\s*(?:#|//|/\*|\*\s|--\s)')
 SECRETS = [  # skillscan:allow (patterns from references/sanitize.md)
     (r"(?i)\bbearer\s+(?=[A-Za-z_\-./+]*[0-9])[A-Za-z0-9_\-./+]{16,}", "bearer token"),
@@ -117,14 +150,138 @@ def _in_comment(line, start):
     return bool(re.search(r"(?:^|\s)(?:#|//|/\*)\s", prefix))
 
 
-def assigns_credential(line, in_code):
-    """Does the line give a credential a literal value? `api_key=key` and `token = os.environ[...]` do not."""
+def code_blocks(text, lines):
+    """For each line of a Markdown file: the number of the fenced code block of a programming language it is in, else None.
+
+    CommonMark 0.31.2, section 4.5. A block is followed only where there is no doubt about it: the fence is indented at
+    most 3 spaces, has its closing fence at the same indentation before the file ends, and no line in it is indented
+    less (it would end a list item, and the block with it). At anything else that may open or close a block this reader
+    does not see, it stops, and every line from there on is read as before: a fence after a list or quote marker, a tab
+    or 4 spaces, backticks with a backtick in the info string, a closing fence with another indentation, and an HTML
+    block that a blank line does not end (<!-- -->, <script>, <pre>, <style>, <textarea>, <? ?>, <!X>).
+    """
+    blocks = [None] * len(lines)
+    if OTHER_LINE_ENDS.search(text):
+        return blocks
+    fence, html, number = None, False, 0
+    for i, line in enumerate(lines):
+        m = FENCE.fullmatch(line)
+        if fence:
+            indent, mark, is_code, start = fence
+            closes = m and m.group(2)[0] == mark[0] and len(m.group(2)) >= len(mark) and not m.group(3).strip()
+            if closes and m.group(1) == indent:
+                fence = None
+            elif closes or (line.strip() and not line.startswith(indent)) or "\t" in line[:len(line) - len(line.lstrip())]:
+                blocks[start:i] = [None] * (i - start)
+                return blocks
+            elif is_code:
+                blocks[i] = number
+        elif not line.strip():
+            html = False
+        elif html:
+            continue
+        elif m and not (m.group(2)[0] == "`" and "`" in m.group(3)):
+            number += 1
+            info = m.group(3).split()
+            fence = m.group(1), m.group(2), bool(info) and info[0].lower() in CODE_FENCE, i
+        elif "```" in line or "~~~" in line or HTML_UNTIL_ITS_END.match(line):
+            return blocks
+        elif HTML_LINE.match(line):
+            html = True
+    if fence:
+        blocks[fence[3]:] = [None] * (len(lines) - fence[3])
+    return blocks
+
+
+def _lookup(line, m):
+    """Return the end offset of an environment lookup and any literal fallback.
+
+    (None, None) if the value is not one lookup: `os.getenv(name)`, `settings.env.token`, `process.env.KEY.trim()`.
+    """
+    value, opener, pos = m.group(4), m.group(5), m.end()
+    if opener:
+        if value not in (ENV_INDEX if opener == "[" else ENV_CALL):
+            return None, None
+        var = ENV_VAR.match(line, pos)
+        if not var:
+            return None, None
+        pos = var.end()
+        default = DEFAULT_ARG.match(line, pos) if opener == "(" else None
+        if default:
+            return None, default.group("literal")
+        if line[pos:pos + 1] != ("]" if opener == "[" else ")"):
+            return None, None
+        pos += 1
+    elif not ENV_MEMBER.fullmatch(value):
+        return None, None
+    alternative = ALTERNATIVE.match(line, pos)
+    return pos, alternative.group("literal") if alternative else None
+
+
+def _goes_on(lines, i, blocks, in_comment):
+    """Do the lines after lines[i] go on with an expression that ends lines[i], as `|| "literal"` does after `process.env.KEY`?
+
+    The first token after it decides, past blank lines and `#` or `//` comment lines. It ends the expression only if it
+    is a closing bracket, a line that is `...` or `*/`, or a word that starts a statement. Anything else goes on: an
+    operator, a dot, an opening bracket, a quote, a digit, a `/*` comment that does not end on its line, and the words
+    in GOES_ON_WORDS. In a comment the marker of each line is skipped first. In a Markdown file the reading stops at the
+    end of the code block. After LOOK_AHEAD lines without a token the answer is yes: the lookup is reported, as before.
+    """
+    for j in range(i + 1, min(len(lines), i + 1 + LOOK_AHEAD)):
+        if blocks and blocks[j] != blocks[i]:
+            return False
+        rest = lines[j].strip()
+        marker = COMMENT_MARKER.match(rest) if in_comment else None
+        rest = rest[marker.end():].strip() if marker else rest
+        while rest.startswith("/*") and "*/" in rest[2:]:  # a comment that ends on its line; one that does not goes on
+            rest = rest[rest.index("*/", 2) + 2:].strip()
+        if not rest or rest.startswith(("#", "//")):
+            continue
+        if rest[0] in ")]}" or rest in ("...", "*/"):
+            return False
+        word = WORD.match(rest)
+        return not word or (word.group() in GOES_ON_WORDS and not STATEMENT.match(rest))
+    return len(lines) > i + 1 + LOOK_AHEAD
+
+
+def stands_alone(lines, i, blocks=None):
+    """A function for assigns_credential: is the lookup that ends at lines[i][end] all there is to the value?"""
+    line = lines[i]
+
+    def alone(end, in_comment):
+        pos = CLOSERS.match(line, end).end()
+        ended = ENDS_VALUE.search(line, end, pos)  # a `;`, a `,` or a closing bracket: no later line adds to the value
+        if line.startswith("*/", pos):
+            pos += 2
+        if BLANK.match(line, pos).end() != len(line):
+            return False
+        return bool(ended) or not _goes_on(lines, i, blocks, in_comment)
+    return alone
+
+
+def assigns_credential(line, in_code, alone=None):
+    """Does the line give a credential a literal value? `api_key=key` and `token = os.environ[...]` do not.
+
+    `alone` is given where an environment lookup is code, also in a comment: for a line of a code file and of a
+    programming-language code block in a Markdown file (see stands_alone). It is None for a config or text file and
+    for Markdown prose, where `password=process.env.Summer2026` sets a password.
+    """
     for m in CREDENTIAL.finditer(line):
         name, key_quote, quote, value, call = m.groups()
+        is_jwt = bool(JWT_LIKE.match(value))
+        end = literal = None
+        if not quote and not is_jwt:
+            end, literal = _lookup(line, m)
+            # os.getenv("TOKEN", "literal") and process.env.TOKEN || "literal" hold the literal, wherever they stand
+            if literal and not PLACEHOLDER.search(literal) and (JWT_LIKE.match(literal) or re.search(r"[0-9]", literal)):
+                return True
+        # A placeholder in the variable name says nothing about the fallback.
         if PLACEHOLDER.search(m.group(0)):
             continue
-        is_jwt = bool(JWT_LIKE.match(value))
-        in_code_expr = bool(in_code) and not _in_comment(line, m.start())
+        in_comment = bool(in_code or alone) and _in_comment(line, m.start())
+        if end is not None and not literal and alone and alone(end, in_comment):
+            continue
+        in_code_expr = bool(in_code) and not in_comment
         in_inline_code = not in_code and _in_backticks(line, m.start(), m.end())
         if call and not quote and not is_jwt:
             if in_code_expr and CALL_TARGET.fullmatch(value):
@@ -237,8 +394,15 @@ def check(bundle, users=()):
                     add("warn", "NOTEBOOK_OUTPUT", f, "notebook still has outputs; strip them unless they are meant to travel")
             except ValueError:
                 pass
-        for n, line in enumerate(text.splitlines(), 1):
-            if assigns_credential(line, CODE_FILE.search(base)):
+        lines = text.splitlines()
+        is_code = CODE_FILE.search(base)
+        blocks = code_blocks(text, lines) if MARKDOWN_FILE.search(base) else None
+        # Notebook lines are JSON strings. Keep the existing treatment of their comments.
+        source_file = is_code and not NOTEBOOK.search(base)
+        for n, line in enumerate(lines, 1):
+            in_source = source_file or (blocks and blocks[n - 1])
+            alone = stands_alone(lines, n - 1, blocks) if in_source else None
+            if assigns_credential(line, is_code, alone):
                 add("error", "SECRET", "%s:%d" % (f, n), "credential assignment")
             for pat, label in SECRETS:
                 m = re.search(pat, line)

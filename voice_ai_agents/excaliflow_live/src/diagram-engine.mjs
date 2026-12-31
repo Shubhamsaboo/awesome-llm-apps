@@ -277,23 +277,58 @@ function createBoxElement({
   };
 }
 
-/**
- * Resolves a node reference to one or more box elements.
- */
+/** An id is made from the first label and never changes. False once the element has been renamed. */
+function idFitsLabel(el) {
+  const slug = slugId(el.text, 'node');
+  return el.id === slug || (el.id.startsWith(`${slug}_`) && /^\d+$/.test(el.id.slice(slug.length + 1)));
+}
+
+function boardLabel(el) {
+  return String(el.text || '').replace(/\n/g, ' / ').trim();
+}
+
+/** The board prints bracketed ids only for missing or repeated labels. */
+export function shownBoxIds(elements = []) {
+  const first = new Map();
+  const shown = new Set();
+  for (const el of elements) {
+    if (!isBoxElement(el)) continue;
+    const key = boardLabel(el).toLowerCase();
+    if (!key) shown.add(el.id);
+    else if (first.has(key)) {
+      shown.add(first.get(key));
+      shown.add(el.id);
+    } else first.set(key, el.id);
+  }
+  return shown;
+}
+
 /** What the user means without naming it: whatever is clicked, else whatever is under the pointer. */
 const POINTED_WORDS = new Set(['this', 'that', 'it', 'these', 'those', 'this one', 'that one', 'this box', 'that box', 'these boxes', 'those boxes', 'pointed', 'pointer']);
 
+/**
+ * Resolves a node reference to one or more box elements.
+ */
 export function resolveNodes(ref, elements, opts = {}) {
-  if (!ref) return [];
+  return findNodes(ref, elements, opts).nodes;
+}
+
+/**
+ * `exact` is true when the reference plainly means one box: an id, or a label only that box shows.
+ * Words such as "last" or "selected", part of a label, or a label two boxes share are not exact.
+ */
+function findNodes(ref, elements, opts = {}) {
+  const loose = list => ({ nodes: list, exact: false });
+  if (!ref) return loose([]);
   const target = String(ref).trim();
-  if (!target) return [];
+  if (!target) return loose([]);
   const lower = target.toLowerCase();
   const nodes = elements.filter(isBoxElement);
-  if (nodes.length === 0) return [];
+  if (nodes.length === 0) return loose([]);
 
   if (lower === 'selected' || lower === 'selection') {
     const sel = toIdSet(opts.selectedIds);
-    return nodes.filter(n => sel.has(n.id));
+    return loose(nodes.filter(n => sel.has(n.id)));
   }
 
   if (
@@ -305,42 +340,49 @@ export function resolveNodes(ref, elements, opts = {}) {
     lower === 'unlabeled box'
   ) {
     const blanks = nodes.filter(n => !String(n.text || '').trim());
-    return blanks.length > 0 ? [blanks[blanks.length - 1]] : [];
+    return loose(blanks.length > 0 ? [blanks[blanks.length - 1]] : []);
   }
 
   if (lower === 'all' || lower === 'everything' || lower === 'all boxes') {
-    return nodes;
+    return loose(nodes);
   }
 
   if (POINTED_WORDS.has(lower) && !nodes.some(n => (n.text || '').toLowerCase() === lower)) {
     const sel = toIdSet(opts.selectedIds);
     const picked = nodes.filter(n => sel.has(n.id));
-    return picked.length > 0 ? picked : nodes.filter(n => n.id === opts.pointerId);
+    return loose(picked.length > 0 ? picked : nodes.filter(n => n.id === opts.pointerId));
   }
 
-  const byId = nodes.find(n => n.id === target || n.id.toLowerCase() === lower);
-  if (byId) return [byId];
+  let named = nodes.filter(n => (n.text || '').toLowerCase() === lower);
+  if (named.length === 0) named = nodes.filter(n => (n.text || '').split('\n')[0].trim().toLowerCase() === lower);
+  const byId = nodes.find(n => n.id === target) || nodes.find(n => n.id.toLowerCase() === lower);
+  // Use the ids visible before this update, even if a rename has since made a label unique.
+  const idShown = Boolean(byId) && (opts.shownIds || shownBoxIds(elements)).has(byId.id);
 
-  const byExact = nodes.find(n => (n.text || '').toLowerCase() === lower);
-  if (byExact) return [byExact];
-
-  const byFirstLine = nodes.find(n => (n.text || '').split('\n')[0].trim().toLowerCase() === lower);
-  if (byFirstLine) return [byFirstLine];
+  // The id and the label agree.
+  if (byId && named.includes(byId)) return { nodes: [byId], exact: named.length === 1 || (idShown && byId.id === target) };
+  // A printed id, written the way it is printed, unless a label is written exactly that way.
+  if (idShown && byId.id === target && !named.some(n => n.text === target)) return { nodes: [byId], exact: true };
+  // A label on the board, in any capitals, beats an id nobody can see: a renamed box keeps the id made from its old name.
+  if (named.length > 0) return { nodes: [named[0]], exact: named.length === 1 };
+  const renamedNow = nodes.find(n => n.id === opts.renamed?.get(lower));
+  if (renamedNow) return loose([renamedNow]);
+  if (byId && (idShown || idFitsLabel(byId))) return { nodes: [byId], exact: true };
 
   if (lower === 'last' || lower === 'latest' || lower === 'last box' || lower === 'last added') {
-    return [nodes[nodes.length - 1]];
+    return loose([nodes[nodes.length - 1]]);
   }
   if (lower === 'leftmost' || lower === 'leftmost box') {
-    return [[...nodes].sort((a, b) => a.x - b.x)[0]];
+    return loose([[...nodes].sort((a, b) => a.x - b.x)[0]]);
   }
   if (lower === 'rightmost' || lower === 'rightmost box') {
-    return [[...nodes].sort((a, b) => (b.x + (b.width || 160)) - (a.x + (a.width || 160)))[0]];
+    return loose([[...nodes].sort((a, b) => (b.x + (b.width || 160)) - (a.x + (a.width || 160)))[0]]);
   }
   if (lower === 'top' || lower === 'topmost' || lower === 'top box') {
-    return [[...nodes].sort((a, b) => a.y - b.y)[0]];
+    return loose([[...nodes].sort((a, b) => a.y - b.y)[0]]);
   }
   if (lower === 'bottom' || lower === 'bottommost' || lower === 'bottom box') {
-    return [[...nodes].sort((a, b) => (b.y + (b.height || 70)) - (a.y + (a.height || 70)))[0]];
+    return loose([[...nodes].sort((a, b) => (b.y + (b.height || 70)) - (a.y + (a.height || 70)))[0]]);
   }
 
   const ord = parseOrdinalPrefix(lower);
@@ -351,18 +393,19 @@ export function resolveNodes(ref, elements, opts = {}) {
     });
     if (matches.length > 0) {
       const idx = ord.index < 0 ? matches.length - 1 : Math.min(ord.index, matches.length - 1);
-      return [matches[idx]];
+      return loose([matches[idx]]);
     }
   }
 
   const bySubstr = nodes.find(n => (n.text || '').toLowerCase().includes(lower));
-  if (bySubstr) return [bySubstr];
+  if (bySubstr) return loose([bySubstr]);
+  if (byId) return loose([byId]);
 
   const reverseCandidates = nodes
     .map(n => ({ node: n, fl: (n.text || '').split('\n')[0].trim().toLowerCase() }))
     .filter(({ fl }) => fl.length >= 2 && new RegExp(`\\b${escapeRegExp(fl)}\\b`, 'i').test(lower))
     .sort((a, b) => b.fl.length - a.fl.length);
-  return reverseCandidates.length > 0 ? [reverseCandidates[0].node] : [];
+  return loose(reverseCandidates.length > 0 ? [reverseCandidates[0].node] : []);
 }
 
 function resolveNode(ref, elements, opts = {}) {
@@ -385,16 +428,22 @@ function resolveUniqueNodes(refs, elements, opts = {}) {
 }
 
 function resolveZone(ref, elements) {
-  if (!ref) return null;
+  return findZone(ref, elements).zone;
+}
+
+/** `exact` is true when the reference is one zone's whole label, or an id that still fits its label. */
+function findZone(ref, elements) {
+  const none = { zone: null, exact: false };
+  if (!ref) return none;
   const target = String(ref).trim().toLowerCase();
-  if (!target) return null;
+  if (!target) return none;
   const zones = elements.filter(e => e && e.type === 'zone');
-  return (
-    zones.find(z => z.id.toLowerCase() === target) ||
-    zones.find(z => (z.text || '').toLowerCase() === target) ||
-    zones.find(z => (z.text || '').toLowerCase().includes(target)) ||
-    null
-  );
+  const byId = zones.find(z => z.id.toLowerCase() === target);
+  const named = zones.filter(z => (z.text || '').toLowerCase() === target);
+  if (named.length > 0) return { zone: named[0], exact: named.length === 1 };
+  if (byId && idFitsLabel(byId)) return { zone: byId, exact: true };
+  const zone = zones.find(z => (z.text || '').toLowerCase().includes(target)) || byId || null;
+  return { zone, exact: false };
 }
 
 /* -------------------------------------------------------------------------
@@ -705,11 +754,7 @@ export function formatBoardText(elements = [], selectedIds = null, { geometriesO
   const sel = toIdSet(selectedIds);
   const byId = new Map(elements.filter(Boolean).map(e => [e.id, e]));
 
-  const labelCounts = new Map();
-  for (const n of s.nodes) {
-    const key = (n.text || '').toLowerCase();
-    labelCounts.set(key, (labelCounts.get(key) || 0) + 1);
-  }
+  const showsId = shownBoxIds(elements);
   // Labels are whatever people typed: keep each on one line so it cannot pose as part of the note.
   const label = (raw, max) => String(raw || '').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().slice(0, max);
 
@@ -719,8 +764,7 @@ export function formatBoardText(elements = [], selectedIds = null, { geometriesO
 
   const boxParts = s.nodes.slice(0, maxBoxes).map(n => {
     const el = byId.get(n.id);
-    const dup = (labelCounts.get((n.text || '').toLowerCase()) || 0) > 1;
-    const suffix = dup || !n.text ? ` [${n.id}]` : '';
+    const suffix = showsId.has(n.id) ? ` [${n.id}]` : '';
     const at = ` (${Math.round(el.x + (el.width || 160) / 2)},${Math.round(el.y + (el.height || 70) / 2)})`;
     return `${label(n.text, 48) || '(unlabeled box)'}${suffix}${at}${sel.has(n.id) ? ' *selected*' : ''}`;
   });
@@ -947,9 +991,16 @@ function applyRemovalsAndRenames(ctx, removeItems, renameItems) {
     }
   }
 
-  for (const rn of renameItems) {
+  // A name that plainly means one box is looked up before any rename, so two boxes can swap names.
+  // Anything looser waits its turn, so "Queue to Jobs, then Jobs to Tasks" follows the one box.
+  const fixed = renameItems.map(rn => {
+    const hit = findNodes(rn?.target, elements, opts);
+    return hit.exact ? hit.nodes : null;
+  });
+  for (const [i, rn] of renameItems.entries()) {
     if (!rn || !rn.target || rn.label === undefined) continue;
-    for (const target of resolveNodes(rn.target, elements, opts)) {
+    for (const target of fixed[i] || resolveNodes(rn.target, elements, opts)) {
+      opts.renamed.set(firstLine(target).trim().toLowerCase(), target.id);
       target.text = String(rn.label).trim().slice(0, 80);
       const size = estimateNodeSize(target.type, target.text, target.fontSize);
       const prevW = target.width || 0;
@@ -964,7 +1015,12 @@ function applyRemovalsAndRenames(ctx, removeItems, renameItems) {
 }
 
 function applyNodeAdditionsAndDuplicates(ctx, addItems, duplicateItems, connectItems, disconnectItems) {
-  const { elements, opts, usedIds, addedIds, actions, defaultRoughness } = ctx;
+  const { elements, opts, usedIds, addedIds, actions, defaultRoughness, knownEnds } = ctx;
+  // Only this call can supply resolved endpoints. Never trust id fields from the caller.
+  const link = (edge, fromId, toId) => {
+    knownEnds.set(edge, { fromId, toId });
+    return edge;
+  };
   const pendingAddEdges = [...connectItems];
   const pendingRemoveEdges = [...disconnectItems];
   const connectedUnpositionedIds = [];
@@ -1014,10 +1070,10 @@ function applyNodeAdditionsAndDuplicates(ctx, addItems, duplicateItems, connectI
           pendingAddEdges.splice(p, 1);
         }
       }
-      pendingRemoveEdges.push({ from: resolvedFromRef, to: resolvedToRef });
+      pendingRemoveEdges.push(link({ from: resolvedFromRef, to: resolvedToRef }, fromNode?.id, toNode?.id));
     }
-    if (item.from) pendingAddEdges.push({ from: resolvedFromRef, to: id, ...(inheritedEdgeStyle || {}) });
-    if (item.to) pendingAddEdges.push({ from: id, to: resolvedToRef, ...(inheritedEdgeStyle || {}) });
+    if (item.from) pendingAddEdges.push(link({ from: resolvedFromRef, to: id, ...(inheritedEdgeStyle || {}) }, fromNode?.id, id));
+    if (item.to) pendingAddEdges.push(link({ from: id, to: resolvedToRef, ...(inheritedEdgeStyle || {}) }, id, toNode?.id));
 
     if (sameBox) continue;
 
@@ -1126,11 +1182,15 @@ function applyNodeAdditionsAndDuplicates(ctx, addItems, duplicateItems, connectI
 }
 
 function applyEdgeMutations(ctx, pendingRemoveEdges, pendingAddEdges, flipItems) {
-  const { elements, opts, usedIds, addedIds, actions, boardCurveDefault, defaultRoughness } = ctx;
+  const { elements, opts, usedIds, addedIds, actions, boardCurveDefault, defaultRoughness, knownEnds } = ctx;
+  // Links queued by applyNodeAdditionsAndDuplicates already know their boxes; every other name is looked up here.
+  // An arrow only ever ends on a box.
+  const boxFor = (id, ref) => (id && elements.find(e => e.id === id && isBoxElement(e))) || resolveNode(ref, elements, opts);
   for (const re of pendingRemoveEdges) {
     if (!re || !re.from || !re.to) continue;
-    const fromEl = resolveNode(re.from, elements, opts);
-    const toEl = resolveNode(re.to, elements, opts);
+    const ids = knownEnds.get(re);
+    const fromEl = boxFor(ids?.fromId, re.from);
+    const toEl = boxFor(ids?.toId, re.to);
     if (!fromEl || !toEl) continue;
     for (const arrow of findArrowsBetween(elements, fromEl.id, toEl.id)) {
       const idx = elements.indexOf(arrow);
@@ -1144,8 +1204,9 @@ function applyEdgeMutations(ctx, pendingRemoveEdges, pendingAddEdges, flipItems)
 
   for (const ae of pendingAddEdges) {
     if (!ae || !ae.from || !ae.to) continue;
-    const fromEl = resolveNode(ae.from, elements, opts);
-    const toEl = resolveNode(ae.to, elements, opts);
+    const ids = knownEnds.get(ae);
+    const fromEl = boxFor(ids?.fromId, ae.from);
+    const toEl = boxFor(ids?.toId, ae.to);
     if (!fromEl || !toEl || fromEl.id === toEl.id) continue;
     if (findArrowsBetween(elements, fromEl.id, toEl.id).length > 0) continue;
     const id = ensureUniqueId(`edge_${fromEl.id}_${toEl.id}`, usedIds);
@@ -1505,9 +1566,14 @@ function applyZoneMutations(ctx, removeZones, updateZones, addZones) {
     }
   }
 
-  for (const uz of updateZones) {
+  // As with boxes: a whole label is looked up before any zone is renamed, part of one waits its turn.
+  const fixed = updateZones.map(uz => {
+    const hit = findZone(uz?.target, elements);
+    return hit.exact ? hit.zone : null;
+  });
+  for (const [i, uz] of updateZones.entries()) {
     if (!uz || !uz.target) continue;
-    const z = resolveZone(uz.target, elements);
+    const z = fixed[i] || resolveZone(uz.target, elements);
     if (!z) {
       reasons.push(`Zone "${uz.target}" not found`);
       continue;
@@ -1592,7 +1658,9 @@ export function applySimpleUpdate(currentElements = [], args = {}, opts = {}) {
 
   const ctx = {
     elements,
-    opts,
+    // renamed: old name -> id of each box renamed in this call. shownIds: the ids the board printed before it.
+    opts: { ...opts, renamed: new Map(), shownIds: shownBoxIds(elements) },
+    knownEnds: new WeakMap(), // link queued by this call -> ids of the boxes it joins
     usedIds: new Set(elements.map(e => e.id).filter(Boolean)),
     addedIds: [],
     placedIds: new Set(),
@@ -1898,7 +1966,7 @@ export function summarizeElements(elements = []) {
     if (!isBoxElement(el)) continue;
     const item = {
       id: el.id,
-      text: String(el.text || '').replace(/\n/g, ' / ').trim(),
+      text: boardLabel(el),
       type: el.type || 'rectangle',
       color: el.strokeColor || '#0070f3'
     };

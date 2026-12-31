@@ -123,13 +123,12 @@ By the end of this sub-example, you'll understand:
 
 1. **Set up your environment**:
    ```bash
-   cd 4_2_function_tools
-   
-   # Copy the environment template
-   cp env.example .env
-   
-   # Edit .env and add your Google AI API key
-   # Get your API key from: https://aistudio.google.com/
+   # Start in the repository root.
+   cd ai_agent_framework_crash_course/google_adk_crash_course/4_tool_using_agent/4_2_function_tools
+
+   # If prompted, answer n to keep your existing file.
+   cp -i .env.example .env
+   # Edit .env and add your Google AI API key from https://aistudio.google.com/
    ```
 
 2. **Install dependencies**:

@@ -28,12 +28,6 @@ import type {
   ChartDataRecord,
 } from "@/lib/types";
 
-function safeVar(name: string) {
-  return String(name)
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-");
-}
-
 interface ChartRendererProps {
   spec: ChartSpec;
   data: ChartDataRecord[];
@@ -64,7 +58,7 @@ function LineChart({
 }) {
   const config: ChartConfig = useMemo(
     () => ({
-      [spec.y]: { label: spec.y, color: "var(--chart-1)" },
+      [spec.y]: { label: spec.y },
     }),
     [spec.y],
   );
@@ -89,7 +83,7 @@ function LineChart({
           <Line
             type="monotone"
             dataKey={spec.y}
-            stroke={`var(--color-${safeVar(spec.y)})`}
+            stroke={chartColors[0]}
             strokeWidth={2}
             dot={false}
           />
