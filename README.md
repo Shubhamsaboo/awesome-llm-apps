@@ -234,3 +234,5 @@ npm start
 <sub>Released under the <a href="LICENSE">Apache-2.0 license</a>.</sub>
 
 </div>
+
+- [AI Chat Exporter](https://neocortexai.in/ai-chat-exporter) - Privacy-first Chrome extension to export ChatGPT, Claude, Gemini, and DeepSeek conversations to PDF, Markdown, and JSON locally.
