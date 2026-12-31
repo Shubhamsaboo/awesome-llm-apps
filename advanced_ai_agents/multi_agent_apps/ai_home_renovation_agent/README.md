@@ -96,6 +96,11 @@ Want modern farmhouse style with white shaker cabinets. Budget: $30k"
 ```
 → Agent refines the rendering with your feedback
 
+When you edit a kitchen rendering after working on the bathroom, the edit
+creates a new kitchen version unless you specify another output name.
+If the requested version is missing, the editor tries the latest rendering
+of that design. If it cannot load a known design, it asks you to pick a file.
+
 ## Sample Prompts
 - "I want to renovate my small galley kitchen. It's 8x12 feet, has oak cabinets from the 90s. I love modern farmhouse style. Budget: $25k"
 - "My master bathroom is tiny (5x8) with a cramped tub. I want a spa-like retreat with walk-in shower. Budget: $15k"

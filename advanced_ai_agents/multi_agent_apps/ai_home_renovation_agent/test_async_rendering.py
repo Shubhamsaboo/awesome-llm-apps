@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, Mock
 import httpx
 import pytest
 from google import genai
+from google.adk.sessions.state import State
 from google.genai import types
 
 from . import tools
@@ -186,3 +187,83 @@ def test_rendering_requests_use_configured_models(monkeypatch):
             client.close()
 
     asyncio.run(run())
+
+
+@pytest.fixture
+def edit_stream(monkeypatch):
+    async def stream():
+        edited = types.Part.from_bytes(data=b"edited", mime_type="image/png")
+        yield types.GenerateContentResponse(candidates=[
+            types.Candidate(content=types.Content(parts=[edited])),
+        ])
+
+    client = Mock()
+    generate = AsyncMock(return_value=stream())
+    client.aio.models.generate_content_stream = generate
+    client.aio.aclose = AsyncMock()
+    monkeypatch.setattr(tools, "genai", SimpleNamespace(Client=lambda: client))
+    monkeypatch.setenv("GOOGLE_API_KEY", "offline-test-key")
+    return generate
+
+
+@pytest.mark.parametrize("requested, output, source, target", [
+    ("kitchen_vintage_v12.png", "kitchen_vintage", "kitchen_vintage_v2.png", "kitchen_vintage"),
+    ("kitchen_v2.jpg", "kitchen", "kitchen_v2.png", "kitchen"),
+    ("kitchen_v2.png", None, "kitchen_v2.png", "kitchen"),
+    ("kitchen_v1.jpg", None, "kitchen_v1.png", "kitchen"),
+    ("kitchen_vintage.png", None, "kitchen_vintage_v2.png", "kitchen_vintage"),
+    ("kitchen_v2.png", "alternative", "kitchen_v2.png", "alternative"),
+])
+def test_edit_uses_the_requested_design(edit_stream, requested, output, source, target):
+    versions = {"kitchen": 2, "kitchen_vintage": 2, "bathroom": 1}
+    files = {name: f"{name}_v{v}.png" for name, v in versions.items()}
+    images = {
+        f: types.Part.from_bytes(data=f.encode(), mime_type="image/png")
+        for f in [*files.values(), "kitchen_v1.png"]
+    }
+    state = {
+        "asset_versions": versions.copy(), "asset_filenames": files.copy(),
+        "current_asset_name": "bathroom", "last_generated_rendering": files["bathroom"],
+    }
+    delta = {}
+    context = SimpleNamespace(
+        state=State(state, delta),
+        load_artifact=AsyncMock(side_effect=images.get),
+        save_artifact=AsyncMock(return_value=0),
+    )
+
+    inputs = {"artifact_filename": requested, "prompt": "Make the cabinets cream"}
+    if output:
+        inputs["asset_name"] = output
+    result = asyncio.run(tools.edit_renovation_rendering(context, inputs))
+
+    assert "successfully" in result
+    assert edit_stream.call_args.kwargs["contents"][0].parts[0].inline_data.data == source.encode()
+    version = versions.get(target, 0) + 1
+    saved = f"{target}_v{version}.png"
+    context.save_artifact.assert_awaited_once()
+    assert context.save_artifact.call_args.kwargs["filename"] == saved
+    # Check what ADK will persist for the next turn.
+    assert context.state.has_delta()
+    assert delta["current_asset_name"] == target
+    assert delta["last_generated_rendering"] == saved
+    assert delta["asset_versions"] == {**versions, target: version}
+    assert delta["asset_filenames"] == {**files, target: saved}
+    assert delta[f"{target}_history"][-1] == {"version": version, "filename": saved}
+    assert "bathroom_history" not in delta
+
+
+def test_unavailable_design_does_not_edit_another_room(edit_stream):
+    bathroom = types.Part.from_bytes(data=b"bathroom", mime_type="image/png")
+    context = SimpleNamespace(
+        state={"asset_filenames": {"kitchen": "kitchen_v2.png"},
+               "last_generated_rendering": "bathroom_v1.png"},
+        load_artifact=AsyncMock(side_effect={"bathroom_v1.png": bathroom}.get),
+        save_artifact=AsyncMock(),
+    )
+    result = asyncio.run(tools.edit_renovation_rendering(
+        context, {"artifact_filename": "kitchen_v2.jpg", "prompt": "Make the cabinets cream"},
+    ))
+    assert "Could not find rendering artifact" in result
+    edit_stream.assert_not_called()
+    context.save_artifact.assert_not_awaited()

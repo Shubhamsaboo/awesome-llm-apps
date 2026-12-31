@@ -36,24 +36,29 @@ def get_next_version_number(tool_context: ToolContext, asset_name: str) -> int:
 
 def update_asset_version(tool_context: ToolContext, asset_name: str, version: int, filename: str) -> None:
     """Update the version tracking for an asset."""
-    if "asset_versions" not in tool_context.state:
-        tool_context.state["asset_versions"] = {}
-    if "asset_filenames" not in tool_context.state:
-        tool_context.state["asset_filenames"] = {}
-    
-    tool_context.state["asset_versions"][asset_name] = version
-    tool_context.state["asset_filenames"][asset_name] = filename
-    
-    # Maintain a list of all versions for this asset
-    asset_history_key = f"{asset_name}_history"
-    if asset_history_key not in tool_context.state:
-        tool_context.state[asset_history_key] = []
-    tool_context.state[asset_history_key].append({"version": version, "filename": filename})
+    # Assign whole values so ADK 1.x records the changes for the next turn.
+    state = tool_context.state
+    state["asset_versions"] = {**state.get("asset_versions", {}), asset_name: version}
+    state["asset_filenames"] = {**state.get("asset_filenames", {}), asset_name: filename}
+    history = f"{asset_name}_history"
+    state[history] = [*state.get(history, []), {"version": version, "filename": filename}]
 
 
 def create_versioned_filename(asset_name: str, version: int, file_extension: str = "png") -> str:
     """Create a versioned filename for an asset."""
     return f"{asset_name}_v{version}.{file_extension}"
+
+
+def _rendering_asset_name(filename: str, filenames: dict[str, str]) -> str | None:
+    """Prefer the session's design name, then parse only a final _v<number>."""
+    for name, saved in filenames.items():
+        if filename == saved:
+            return name
+    stem = os.path.splitext(filename)[0]
+    if stem in filenames:
+        return stem
+    name, marker, version = stem.rpartition("_v")
+    return name if marker and version.isdecimal() else None
 
 
 def get_asset_versions_info(tool_context: ToolContext) -> str:
@@ -123,7 +128,7 @@ class GenerateRenovationRenderingInput(BaseModel):
 class EditRenovationRenderingInput(BaseModel):
     artifact_filename: str = Field(default=None, description="The filename of the rendering artifact to edit. If not provided, uses the last generated rendering.")
     prompt: str = Field(..., description="The prompt describing the desired changes (e.g., 'make cabinets darker', 'add pendant lights', 'change floor to hardwood').")
-    asset_name: str = Field(default=None, description="Optional: specify asset name for the new version (defaults to incrementing current asset).")
+    asset_name: str = Field(default=None, description="Optional: specify asset name for the new version (defaults to the design being edited).")
     reference_image_filename: str = Field(default=None, description="Optional: filename of a reference image to guide the edit. Use 'latest' for most recent upload.")
 
 
@@ -354,45 +359,30 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
             logger.info(f"Attempting corrected filename: {corrected_filename}")
             artifact_filename = corrected_filename
         
-        # Load the existing rendering
-        logger.info(f"Loading artifact: {artifact_filename}")
+        # Try the requested version before the latest one of the same design.
+        filenames = tool_context.state.get("asset_filenames", {})
+        source = _rendering_asset_name(artifact_filename, filenames)
+        candidates = [artifact_filename, os.path.splitext(artifact_filename)[0] + ".png"]
+        if source in filenames:
+            candidates.append(filenames[source])
+        elif (source not in tool_context.state.get("asset_versions", {})
+              and inputs.asset_name not in filenames):
+            # Never substitute the last room for an unavailable known design.
+            candidates.append(tool_context.state.get("last_generated_rendering"))
+
         loaded_image_part = None
-        try:
-            loaded_image_part = await tool_context.load_artifact(artifact_filename)
-        except Exception as e:
-            logger.error(f"Error loading artifact: {e}")
-        
-        # If loading failed, try to find the most recent version of this asset
-        if not loaded_image_part:
-            # Extract base asset name and try to find any existing version
-            base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else artifact_filename.replace('.png', '')
-            asset_filenames = tool_context.state.get("asset_filenames", {})
-            
-            # Check if we have any version of this asset
-            if base_name in asset_filenames:
-                fallback_filename = asset_filenames[base_name]
-                logger.info(f"Attempting fallback to known artifact: {fallback_filename}")
-                try:
-                    loaded_image_part = await tool_context.load_artifact(fallback_filename)
-                    if loaded_image_part:
-                        artifact_filename = fallback_filename
-                        logger.info(f"Successfully loaded fallback artifact: {fallback_filename}")
-                except Exception as e:
-                    logger.error(f"Fallback load also failed: {e}")
-            
-            # Last resort: try the last generated rendering
-            if not loaded_image_part:
-                last_rendering = tool_context.state.get("last_generated_rendering")
-                if last_rendering and last_rendering != artifact_filename:
-                    logger.info(f"Attempting last resort fallback to: {last_rendering}")
-                    try:
-                        loaded_image_part = await tool_context.load_artifact(last_rendering)
-                        if loaded_image_part:
-                            artifact_filename = last_rendering
-                            logger.info(f"Successfully loaded last resort artifact: {last_rendering}")
-                    except Exception as e:
-                        logger.error(f"Last resort load also failed: {e}")
-        
+        for filename in dict.fromkeys(candidates):
+            if not filename:
+                continue
+            try:
+                loaded_image_part = await tool_context.load_artifact(filename)
+            except Exception as e:
+                logger.error(f"Error loading artifact {filename}: {e}")
+                continue
+            if loaded_image_part:
+                artifact_filename = filename
+                break
+
         if not loaded_image_part:
             available_renderings = get_asset_versions_info(tool_context)
             return f"❌ Could not find rendering artifact: {inputs.artifact_filename}\n\n{available_renderings}\n\nPlease use one of the available artifact filenames, or generate a new rendering first."
@@ -431,18 +421,13 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
             ],
         )
 
-        # Determine asset name and generate versioned filename
-        if inputs.asset_name:
-            asset_name = inputs.asset_name
-        else:
-            current_asset_name = tool_context.state.get("current_asset_name")
-            if current_asset_name:
-                asset_name = current_asset_name
-            else:
-                # Extract from filename
-                base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else "renovation_rendering"
-                asset_name = base_name
-        
+        # A previous edit may have left a different room active.
+        asset_name = (
+            inputs.asset_name
+            or _rendering_asset_name(artifact_filename, filenames)
+            or tool_context.state.get("current_asset_name")
+            or "renovation_rendering"
+        )
         version = get_next_version_number(tool_context, asset_name)
         edited_artifact_filename = create_versioned_filename(asset_name, version)
         logger.info(f"Editing rendering with artifact filename: {edited_artifact_filename} (version {version})")
