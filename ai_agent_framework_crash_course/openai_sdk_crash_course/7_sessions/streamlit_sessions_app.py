@@ -80,6 +80,29 @@ class SessionManager:
 if 'session_manager' not in st.session_state:
     st.session_state.session_manager = SessionManager()
 
+def _display_parts(item):
+    """Read visible text without modifying the SDK records used for later turns."""
+    if "role" not in item:
+        return "event", item.get("type", "item")
+
+    content = item["content"]
+    if isinstance(content, list):
+        content = "\n".join(
+            part["refusal"] if part["type"] == "refusal" else part["text"]
+            for part in content
+            if part["type"] in ("input_text", "output_text", "refusal")
+        )
+    return item["role"], content
+
+def _show_history(items, *, preview=False, numbered=True, user_icon="👤", assistant_icon="🤖"):
+    icons = {"user": user_icon, "assistant": assistant_icon}
+    for i, item in enumerate(items, 1):
+        role, text = _display_parts(item)
+        if preview and len(text) > 100:
+            text = text[:100] + "..."
+        prefix = f"{i}. " if numbered else ""
+        st.write(f"{prefix}{icons.get(role, '📋')} **{role.title()}:** {text}")
+
 # Main UI
 def main():
     st.title("🔄 Session Management Demo")
@@ -153,9 +176,7 @@ def render_basic_sessions(agent):
             items = asyncio.run(st.session_state.session_manager.get_session_items(session_id))
             if items:
                 st.write("**Conversation History:**")
-                for i, item in enumerate(items, 1):
-                    role_emoji = "👤" if item['role'] == 'user' else "🤖"
-                    st.write(f"{i}. {role_emoji} **{item['role'].title()}:** {item['content']}")
+                _show_history(items)
             else:
                 st.info("No conversation history yet.")
     
@@ -182,9 +203,7 @@ def render_basic_sessions(agent):
             items = asyncio.run(st.session_state.session_manager.get_session_items(session_id, db_file="persistent_demo.db"))
             if items:
                 st.write("**Conversation History:**")
-                for i, item in enumerate(items, 1):
-                    role_emoji = "👤" if item['role'] == 'user' else "🤖"
-                    st.write(f"{i}. {role_emoji} **{item['role'].title()}:** {item['content']}")
+                _show_history(items)
             else:
                 st.info("No conversation history yet.")
 
@@ -219,10 +238,7 @@ def render_memory_operations(agent):
             items = asyncio.run(st.session_state.session_manager.get_session_items(session_id))
             if items:
                 st.write(f"**Total items:** {len(items)}")
-                for i, item in enumerate(items, 1):
-                    role_emoji = "👤" if item['role'] == 'user' else "🤖"
-                    content_preview = item['content'][:100] + "..." if len(item['content']) > 100 else item['content']
-                    st.write(f"{i}. {role_emoji} **{item['role'].title()}:** {content_preview}")
+                _show_history(items, preview=True)
             else:
                 st.info("No items in session yet.")
         
@@ -232,9 +248,7 @@ def render_memory_operations(agent):
             items = asyncio.run(st.session_state.session_manager.get_session_items(session_id, limit=limit))
             if items:
                 st.write(f"**Last {len(items)} items:**")
-                for i, item in enumerate(items, 1):
-                    role_emoji = "👤" if item['role'] == 'user' else "🤖"
-                    st.write(f"{i}. {role_emoji} **{item['role'].title()}:** {item['content']}")
+                _show_history(items)
             else:
                 st.info("No items to show.")
     
@@ -260,7 +274,8 @@ def render_memory_operations(agent):
         if st.button("↶ Undo Last Response"):
             popped_item = asyncio.run(st.session_state.session_manager.pop_last_item(session_id))
             if popped_item:
-                st.success(f"Removed: {popped_item['role']} - {popped_item['content'][:50]}...")
+                role, text = _display_parts(popped_item)
+                st.success(f"Removed: {role} - {text[:50]}...")
             else:
                 st.warning("No items to remove.")
         
@@ -297,9 +312,7 @@ def render_multi_sessions(support_agent, sales_agent):
             
             if st.button("📋 Alice's History", key="alice_history"):
                 items = asyncio.run(st.session_state.session_manager.get_session_items(alice_session_id, db_file="multi_user.db"))
-                for item in items:
-                    role_emoji = "👩" if item['role'] == 'user' else "🛠️"
-                    st.write(f"{role_emoji} **{item['role'].title()}:** {item['content']}")
+                _show_history(items, numbered=False, user_icon="👩", assistant_icon="🛠️")
         
         with col2:
             st.write("**👨 Bob's Session**")
@@ -317,9 +330,7 @@ def render_multi_sessions(support_agent, sales_agent):
             
             if st.button("📋 Bob's History", key="bob_history"):
                 items = asyncio.run(st.session_state.session_manager.get_session_items(bob_session_id, db_file="multi_user.db"))
-                for item in items:
-                    role_emoji = "👨" if item['role'] == 'user' else "🛠️"
-                    st.write(f"{role_emoji} **{item['role'].title()}:** {item['content']}")
+                _show_history(items, numbered=False, user_icon="👨", assistant_icon="🛠️")
     
     with tab2:
         st.subheader("Different Contexts, Different Sessions")
@@ -385,12 +396,16 @@ def render_multi_sessions(support_agent, sales_agent):
             if items:
                 st.write("**Shared Conversation History:**")
                 for i, item in enumerate(items, 1):
-                    if item['role'] == 'user':
-                        st.write(f"{i}. 👤 **Customer:** {item['content']}")
-                    else:
+                    role, text = _display_parts(item)
+                    if role == "user":
+                        st.write(f"{i}. 👤 **Customer:** {text}")
+                    elif role == "assistant":
                         # Try to determine which agent responded based on content
-                        agent_emoji = "💰" if "sales" in item['content'].lower() or "price" in item['content'].lower() else "🛠️"
-                        st.write(f"{i}. {agent_emoji} **Agent:** {item['content']}")
+                        lowered = text.lower()
+                        agent_emoji = "💰" if "sales" in lowered or "price" in lowered else "🛠️"
+                        st.write(f"{i}. {agent_emoji} **Agent:** {text}")
+                    else:
+                        st.write(f"{i}. 📋 **{role.title()}:** {text}")
             else:
                 st.info("No conversation history yet.")
 

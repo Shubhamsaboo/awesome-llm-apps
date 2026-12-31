@@ -8,11 +8,18 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from agents import Runner, SQLiteSession
+from agents import Runner, SQLiteSession, TResponseInputItem
 from streamlit.testing.v1 import AppTest
 
 
 APP = Path(__file__).with_name("streamlit_sessions_app.py").resolve()
+
+
+def assistant_message(*texts: str) -> TResponseInputItem:
+    return {
+        "id": "msg_demo", "type": "message", "role": "assistant", "status": "completed",
+        "content": [{"type": "output_text", "text": text, "annotations": []} for text in texts],
+    }
 
 
 class SessionLifecycleTests(unittest.TestCase):
@@ -121,6 +128,47 @@ class SessionLifecycleTests(unittest.TestCase):
                     f"Stored for {session_id}" in element.value
                     for element in app.markdown
                 ))
+
+    def test_shared_history_displays_message_parts_without_rewriting_them(self):
+        items: list[TResponseInputItem] = [
+            {"role": "user", "content": [{"type": "input_text", "text": "When is the workshop?"}]},
+            assistant_message("It starts at ten.", "Doors open at nine."),
+        ]
+        session = SQLiteSession("customer_handoff", "shared.db")
+        asyncio.run(session.add_items(items))
+        session.close()
+
+        app = self.app()
+        app.selectbox[0].select("Multi Sessions").run()
+        next(b for b in app.button if b.label == "📋 Show Shared Conversation").click().run()
+        self.assertEqual(len(app.exception), 0)
+        history = "\n".join(row.value for row in app.markdown)
+        self.assertIn("When is the workshop?", history)
+        self.assertIn("It starts at ten.\nDoors open at nine.", history)
+        self.assertNotIn("input_text", history)
+        self.assertNotIn("output_text", history)
+        self.assertEqual(self.items(app, "customer_handoff"), items)
+
+    def test_memory_preview_and_undo_handle_mixed_session_items(self):
+        app = self.app()
+        app.selectbox[0].select("Memory Operations").run()
+        session = app.session_state.session_manager.get_session("memory_operations_demo")
+        text = "Workshop: " + "x" * 95
+        event = {"type": "reasoning", "id": "rs_demo", "summary": []}
+        asyncio.run(session.add_items([event, assistant_message(text)]))
+
+        next(b for b in app.button if b.label == "🔍 Get All Items").click().run()
+        self.assertEqual(len(app.exception), 0)
+        history = "\n".join(row.value for row in app.markdown)
+        self.assertIn("reasoning", history)
+        self.assertNotIn("rs_demo", history)
+        self.assertIn(text[:100] + "...", history)
+        self.assertNotIn(text, history)
+
+        next(b for b in app.button if b.label == "↶ Undo Last Response").click().run()
+        self.assertEqual(len(app.exception), 0)
+        self.assertEqual(app.success[0].value, f"Removed: assistant - {text[:50]}...")
+        self.assertEqual(self.items(app, "memory_operations_demo"), [event])
 
     def test_in_memory_history_survives_widget_reruns_in_the_same_session(self):
         app = self.app()
