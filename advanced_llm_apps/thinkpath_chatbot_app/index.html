@@ -426,9 +426,11 @@
             </div>
         </div>
 
-        <div class="thinking-paths" id="thinkingPaths">
-            <div class="thinking-indicator">
-                Ask me a question and I'll show you different thinking approaches...
+        <div class="thinking-paths">
+            <div id="thinkingPaths">
+                <div class="thinking-indicator">
+                    Ask me a question and I'll show you different thinking approaches...
+                </div>
             </div>
 
             <div class="input-container">
@@ -556,10 +558,6 @@
             const thinkingPathsEl = document.getElementById('thinkingPaths');
             thinkingPathsEl.innerHTML = `
                 <div class="thinking-indicator">${escapeHtml(message)}</div>
-                <div class="input-container">
-                    <input type="text" class="chat-input" id="chatInput" placeholder="Type your question..." onkeypress="handleKeyPress(event)">
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
-                </div>
             `;
         }
 
@@ -610,13 +608,7 @@
                 pathsHTML += '</ul></div>';
             });
             
-            pathsHTML += `
-                </div>
-                <div class="input-container">
-                    <input type="text" class="chat-input" id="chatInput" placeholder="Type your question..." onkeypress="handleKeyPress(event)">
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
-                </div>
-            `;
+            pathsHTML += '</div>';
             
             thinkingPathsEl.innerHTML = pathsHTML;
         }
@@ -843,14 +835,7 @@
         }
 
         function hideThinkingPaths() {
-            const thinkingPathsEl = document.getElementById('thinkingPaths');
-            thinkingPathsEl.innerHTML = `
-                <div class="thinking-indicator">Ask me a question and I'll show you different thinking approaches...</div>
-                <div class="input-container">
-                    <input type="text" class="chat-input" id="chatInput" placeholder="Type your question..." onkeypress="handleKeyPress(event)">
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
-                </div>
-            `;
+            showThinkingIndicator("Ask me a question and I'll show you different thinking approaches...");
         }
 
         function updateGuidedActions(actions) {
