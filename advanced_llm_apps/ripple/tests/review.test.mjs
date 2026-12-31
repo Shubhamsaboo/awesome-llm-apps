@@ -367,6 +367,17 @@ test("a second edit stays tracked when the original wording appears elsewhere", 
   assert.equal(h.rows().length, 0);
 });
 
+test("editing another copy of ambiguous wording does not inherit the original change", async () => {
+  const copy = "Attendance is in person only.";
+  const notes = `Attendance is online.\nFriday\n${copy}\nSaturday\n${copy}`;
+  const h = await harness({ baseline: `${original}\n${notes}` });
+  assert.match(h.states.at(-1).error, /could not be located uniquely/);
+
+  h.snapshot(`${edited}\n${notes.replace(copy, "Attendance is hybrid.")}`);
+  await h.runTimers();
+  assert.equal(h.calls.filter((c) => c.type === "check").length, 0);
+});
+
 test("replacement Undo and Redo preserve the original governing source", async () => {
   const h = await harness();
   const row = h.rows().find((r) => r.text.includes("anywhere"));
