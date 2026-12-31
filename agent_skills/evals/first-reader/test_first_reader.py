@@ -203,6 +203,34 @@ def main():
               measured["count"] == 5 and measured["sample"] == ["4", "$3M", "v2.3", "48MB", "2:47am"],
               str(measured))
 
+    # A failed start must not reset an earlier read in either mode.
+    with tempfile.TemporaryDirectory() as td:
+        draft = Path(td) / "draft.md"
+        session = Path(td) / "reader"
+        session.mkdir()
+        log = session / "log.jsonl"
+        state = session / "state.json"
+        log.write_text('{"entry": "previous read"}\n')
+        state.write_text('{"done": true}')
+        draft.write_text("")
+        result = run("feed.py", "start", draft, "--session", session, expect_fail=True)
+        check("start rejects an empty draft", result.returncode != 0 and "empty draft" in result.stderr)
+        check("start preserves the previous session",
+              state.read_text() == '{"done": true}' and log.read_text() == '{"entry": "previous read"}\n')
+
+        draft.write_text("  \n\t\n")
+        ready = Path(td) / "ready.json"
+        try:
+            result = subprocess.run(
+                [sys.executable, str(SKILL / "feed.py"), "serve", str(draft),
+                 "--run", td, "--readers", "reader", "--ready-file", str(ready)],
+                capture_output=True, text=True, timeout=5)
+            check("serve rejects a whitespace-only draft", result.returncode != 0 and "empty draft" in result.stderr)
+        except subprocess.TimeoutExpired:
+            check("serve rejects a whitespace-only draft", False, "server kept running")
+        check("serve preserves the log and never announces readiness",
+              log.read_text() == '{"entry": "previous read"}\n' and not ready.exists())
+
     # --- feed.py: the arrow of time is actually enforced -------------------
     with tempfile.TemporaryDirectory() as td:
         s = Path(td) / "sess"
