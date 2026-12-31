@@ -119,7 +119,8 @@ The application supports multiple database backends:
 4. **Start Chatting**:
    - Ask questions about your documents
    - Get responses using local LLM
-   - Fallback to general knowledge when needed
+   - If the search finds no matches, the app answers from general knowledge.
+   - If the search fails, the app shows an error and leaves the conversation unchanged. You can ask again.
 
 ## Notes
 
