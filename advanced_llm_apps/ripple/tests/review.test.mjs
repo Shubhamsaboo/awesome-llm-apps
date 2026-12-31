@@ -345,6 +345,28 @@ test("paragraph-start smart deletion advances the actual baseline without cleari
   assert.equal(h.calls.length, count);
 });
 
+test("a second edit stays tracked when the original wording appears elsewhere", async () => {
+  const baseline = `${original}\nNotes for speakers\nAttendance is online.`;
+  const h = await harness({ baseline });
+  const start = h.calls.length;
+  h.snapshot(
+    baseline.replace("Attendance is online.", "Attendance is hybrid."),
+  );
+  await h.runTimers();
+
+  const checks = h.calls.slice(start).filter((c) => c.type === "check");
+  assert.equal(checks.length, 1);
+  assert.equal(checks[0].input.source.before, "Attendance is online.");
+  assert.equal(checks[0].input.source.after, "Attendance is hybrid.");
+  assert.ok(h.rows().length > 0);
+
+  const count = h.calls.length;
+  h.snapshot(baseline);
+  await h.runTimers();
+  assert.equal(h.calls.length, count);
+  assert.equal(h.rows().length, 0);
+});
+
 test("replacement Undo and Redo preserve the original governing source", async () => {
   const h = await harness();
   const row = h.rows().find((r) => r.text.includes("anywhere"));

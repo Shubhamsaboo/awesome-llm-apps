@@ -105,16 +105,13 @@ export function normalize(text) {
 export function reconcile(previous, current, sources, findings = []) {
   const change = diff(previous, current);
   if (!change) return sources;
-  const kept = sources.filter(
-    (s) =>
-      !(uniqueSpan(current, s.before) && !uniqueSpan(current, s.after)) &&
-      !(
-        change.before.includes(s.after) &&
-        !change.after &&
-        !uniqueSpan(current, s.after)
-      ),
-  );
-  const existing = kept.find((s) => change.before === s.after);
+  const existing = sources.find((s) => change.before === s.after);
+  const kept = sources.filter((s) => {
+    // Update a direct match below, even if the original wording occurs elsewhere.
+    if (s === existing || uniqueSpan(current, s.after)) return true;
+    const removed = !change.after && change.before.includes(s.after);
+    return !removed && !uniqueSpan(current, s.before);
+  });
   if (existing)
     return kept
       .map((s) => (s === existing ? { ...s, after: change.after } : s))
