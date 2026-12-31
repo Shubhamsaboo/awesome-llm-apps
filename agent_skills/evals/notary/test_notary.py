@@ -497,6 +497,9 @@ def a_log_row_from_outside_the_project_does_not_count():
     os.utime(os.path.join(d, "a", "p.csv"), (1, 1))
     rows("a", *outside)
     assert stop() == ""  # and a bad row does not spoil a good one
+    os.utime(os.path.join(d, "p.csv"), (1, 1))
+    rows(None, "a\0b")
+    assert stop() == ""
 
 
 @case
@@ -505,6 +508,9 @@ def a_command_that_ends_in_another_folder_still_expires():
         d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n", "a/b/q.csv": "1\n"}, log=[])
         (log, stop), later = session(d), R.time.time() + 60
         log(os.path.join(d, *end.split("/")), cmd, "accuracy 0.8290")  # the hook gets the folder after the command
+        with open(os.path.join(d, "a", "report.txt"), "w") as f:
+            f.write("new")
+        os.utime(f.name, (later, later))  # "cd a" does not read what is in a
         assert stop(d, "Accuracy is 0.829.") == "", cmd
         name = cmd.split("e.py ")[1].split()[0]
         os.utime(os.path.join(d, "a/b/q.csv" if name == "q.csv" else name), (later, later))

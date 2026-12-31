@@ -166,7 +166,7 @@ def changed_since(d, command, ts):
 
 def expired_files(d, row):
     """Files named in a logged command that changed since, also when it left its folder ("eval.py p.csv && cd sub")."""
-    left = re.sub(r"""\b(?:cd|pushd)\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)""", " ", row["command"])
+    left = re.sub(r"\b(?:cd|pushd)\s+[^\s;&|]+", " ", row["command"])
     places = [(row["cwd"], row["command"])] + ([(row["start"], left)] if left != row["command"] else [])
     return sorted({os.path.normpath(os.path.join(p, f)) for p, cmd in places for f in changed_since(os.path.join(d, p), cmd, row["ts"])})
 
