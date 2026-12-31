@@ -361,7 +361,7 @@ def session(d):
 
 @case
 def after_cd_into_a_subfolder_the_project_receipts_still_count():
-    d = project([dict(CMD_OK, command="python e.py preds.csv")], files={"backend/api/preds.csv": "1\n", "backend/.git/HEAD": ""}, log=[])
+    d = project([dict(CMD_OK, command="python e.py preds.csv")], files={"backend/api/preds.csv": "1\n"}, log=[])
     sub, (log, stop) = os.path.join(d, "backend", "api"), session(os.path.join(d, "backend", ".."))
     log(sub, "python e.py preds.csv", "accuracy 0.8290")
     assert stop(sub, "Accuracy is 0.829.") == stop(d, "Accuracy is 0.829.") == ""
@@ -379,31 +379,52 @@ def after_cd_into_a_subfolder_the_project_receipts_still_count():
 
 
 @case
-def receipts_in_the_subfolder_count_as_well():
+def the_latest_report_decides_after_cd():
     d = project([FILE_OK])
     sub, (log, stop) = os.path.join(d, "runs"), session(d)
     log(sub, "python eval_test.py", "accuracy 0.8290")
     turn, now = [os.path.join(x, ".notary", "turn.json") for x in (sub, d)], R.time.time()
     json.dump({"receipts": [CMD_OK]}, open(turn[0], "w"))
+    said = ("Accuracy is 0.829.", "Val accuracy is 84.7%.")
     for newer in (0, 1):
-        os.utime(turn[newer], (now + 60, now + 60))
-        os.utime(turn[1 - newer], (now - 60, now - 60))
-        assert stop(sub, "Accuracy is 0.829.") == stop(sub, "Val accuracy is 84.7%.") == "", newer
-        assert turn[newer] in json.loads(stop(sub, "Accuracy is 91.0%."))["reason"]  # the latest report is the one to fix
+        os.utime(turn[newer], (now, now))
+        os.utime(turn[1 - newer], (now - 86400, now - 86400))
+        assert stop(sub, said[newer]) == "", newer
+        reason = json.loads(stop(sub, said[1 - newer]) or '{"reason": "the older report was used"}')["reason"]
+        assert turn[newer] in reason, (newer, reason)  # and it is the one to fix
+    json.dump({"receipts": [dict(CMD_OK, quote="accuracy 0.9100")]}, open(turn[0], "w"))  # newer, and it fails
+    json.dump({"receipts": [CMD_OK]}, open(turn[1], "w"))
+    os.utime(turn[1], (now - 86400, now - 86400))
+    assert "quote not found" in stop(sub, "Accuracy is 0.829.")
     open(os.path.join(sub, ".notary", "off"), "w").close()
     assert stop(sub, "Accuracy is 91.0%.") == ""
 
 
 @case
-def the_same_command_in_two_folders_expires_only_if_both_inputs_changed():
-    cmd = "python e.py p.csv"
-    d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n"}, log=[])
-    (log, stop), later = session(d), R.time.time() + 60
-    for cwd in (d, os.path.join(d, "a")):
-        log(cwd, cmd, "accuracy 0.8290")
-    os.utime(os.path.join(d, "a", "p.csv"), (later, later))
+def an_expired_command_is_not_renewed_by_the_same_command_in_a_subfolder():
+    cmd, later = "python e.py p.csv", R.time.time() + 60
+    d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n", "b/p.csv": "1\n"}, log=[])
+    log, stop = session(d)
+    csv = lambda x: os.path.join(d, x, "p.csv")
+    for x in ("", "a"):
+        log(os.path.join(d, x), cmd, "accuracy 0.8290")
+    os.utime(csv("a"), (later, later))
+    assert stop(d, "Accuracy is 0.829.") == ""  # the run in the project folder counts, and it still holds
+    os.utime(csv("a"), (1, 1))
+    os.utime(csv(""), (later, later))
+    assert "expired" in stop(d, "Accuracy is 0.829.")
+    os.remove(csv("a"))
+    assert "expired" in stop(d, "Accuracy is 0.829.")
+
+    d = project([dict(CMD_OK, command=cmd)], files={"a/p.csv": "1\n", "b/p.csv": "1\n"}, log=[])
+    log, stop = session(d)
+    for x in ("a", "b"):
+        log(os.path.join(d, x), cmd, "accuracy 0.8290")
     assert stop(d, "Accuracy is 0.829.") == ""
-    os.utime(os.path.join(d, "p.csv"), (later, later))
+    os.utime(csv("a"), (later, later))
+    assert os.path.join("a", "p.csv") in stop(d, "Accuracy is 0.829.").replace("\\\\", "\\")  # says where to run it again
+    os.utime(csv("a"), (1, 1))
+    shutil.rmtree(os.path.join(d, "b"))
     assert "expired" in stop(d, "Accuracy is 0.829.")
 
 
@@ -429,16 +450,126 @@ def a_subfolder_is_logged_if_the_project_folder_cannot_be():
     os.mkdir(os.path.join(d, "sub"))
     session(d)[0](os.path.join(d, "sub"), "python e.py", "accuracy 0.8290")
     assert R.logged_outputs(os.path.join(d, "sub"))[0]["output"] == "accuracy 0.8290"
+    d = project([], files={"sub/.notary": ""}, log=[])  # and the other way round
+    session(d)[0](os.path.join(d, "sub"), "python e.py", "accuracy 0.8290")
+    assert R.logged_outputs(d)[0]["output"] == "accuracy 0.8290"
 
 
 @case
-def a_worktree_or_an_outside_folder_does_not_use_the_project_receipts():
-    d, other = project([CMD_OK], files={"tree/.git": "gitdir: /repo/.git/worktrees/tree\n", "tree/src/x": ""}), project([])
+def another_repository_or_an_outside_folder_shares_nothing_with_the_project():
+    d, other = project([CMD_OK], files={"tree/.git": "gitdir: /repo/.git/worktrees/tree\n", "tree/src/x": "", "repo/.git/HEAD": "", "repo/src/x": ""}), project([])
     log, stop = session(d)
-    for cwd in (os.path.join(d, "tree"), os.path.join(d, "tree", "src"), other):
+    for cwd in [os.path.join(d, *x.split("/")) for x in ("tree", "tree/src", "repo", "repo/src")] + [other]:
         assert "0.829" in stop(cwd, "Accuracy is 0.829."), cwd
         log(cwd, "python other.py", "loss 0.31")
+        assert "loss 0.31" in str(R.logged_outputs(cwd)), cwd
+        os.makedirs(os.path.join(d, ".notary", "off"), exist_ok=True)
+        assert "0.829" in stop(cwd, "Accuracy is 0.829."), cwd  # nor its off switch
+        os.rmdir(os.path.join(d, ".notary", "off"))
+        open(os.path.join(cwd, ".notary", "off"), "w").close()
+        assert "91.0%" in stop(d, "Accuracy is 91.0%."), cwd
     assert "loss 0.31" not in str(R.logged_outputs(d))
+
+
+@case
+def a_log_row_from_outside_the_project_does_not_count():
+    cmd = "python e.py p.csv"
+    d, other = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n"}, log=[]), project([], files={"p.csv": "1\n"})
+    for f in ("p.csv", "a/p.csv"):
+        os.utime(os.path.join(d, f), (R.time.time() + 60,) * 2)
+    rows = lambda *cwds: open(os.path.join(d, ".notary", "log.jsonl"), "w").write("".join(json.dumps(
+        {"ts": R.time.time(), "cwd": c, "input": {"command": cmd}, "output": "accuracy 0.8290"}) + "\n" for c in cwds))
+    stop = lambda: session(d)[1](d, "Accuracy is 0.829.")
+    outside = [other, os.path.join("..", os.path.basename(other)), os.path.join("a", "..", ".."), os.path.join(d, "..", "gone"), os.path.abspath(os.sep)]
+    try:
+        os.symlink(other, os.path.join(d, "link"), target_is_directory=True)
+        outside.append("link")
+    except OSError:  # not allowed for every user on Windows
+        pass
+    for cwd in outside:
+        rows(cwd)
+        assert "quote not found" in stop(), cwd
+    rows("a\0b")
+    assert "block" in stop()
+    for cwd in (None, "", ".", "a", "gone", 5):  # inside: the changed or missing files are noticed
+        rows(cwd)
+        assert "expired" in stop(), cwd
+    os.utime(os.path.join(d, "a", "p.csv"), (1, 1))
+    rows("a", *outside)
+    assert stop() == ""  # and a bad row does not spoil a good one
+
+
+@case
+def a_command_that_ends_in_another_folder_still_expires():
+    for cmd, end in (("python e.py p.csv && cd a", "a"), ("python e.py a/p.csv && cd a", "a"), ("cd a/b && python e.py q.csv", "a/b")):
+        d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "a/p.csv": "1\n", "a/b/q.csv": "1\n"}, log=[])
+        (log, stop), later = session(d), R.time.time() + 60
+        log(os.path.join(d, *end.split("/")), cmd, "accuracy 0.8290")  # the hook gets the folder after the command
+        assert stop(d, "Accuracy is 0.829.") == "", cmd
+        name = cmd.split("e.py ")[1].split()[0]
+        os.utime(os.path.join(d, "a/b/q.csv" if name == "q.csv" else name), (later, later))
+        assert "expired" in stop(d, "Accuracy is 0.829."), cmd
+    d = project([dict(CMD_OK, command="python e.py q.csv && cd ../b")], files={"a/q.csv": "1\n", "b/x": ""}, log=[])
+    log, stop = session(d)
+    log(os.path.join(d, "a"), "ls", "q.csv")
+    log(os.path.join(d, "b"), "python e.py q.csv && cd ../b", "accuracy 0.8290")
+    assert stop(d, "Accuracy is 0.829.") == ""
+    os.utime(os.path.join(d, "a", "q.csv"), (later, later))
+    assert "expired" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def a_later_run_in_the_project_folder_replaces_one_in_a_subfolder():
+    d = project([CMD_OK], files={"a/x": ""}, log=[])
+    log, stop = session(d)
+    log(d, CMD_OK["command"], "no such file")
+    log(os.path.join(d, "a"), CMD_OK["command"], "accuracy 0.8290")
+    assert stop(d, "Accuracy is 0.829.") == ""
+    log(d, CMD_OK["command"], "accuracy 0.7000")
+    assert "newer run" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def a_newer_report_in_a_folder_in_between_decides():
+    d = project([FILE_OK], files={"runs/aug/metrics.json": '{"val_acc": 0.8472}', "a/b/x": ""})
+    os.makedirs(os.path.join(d, "a", ".notary"))
+    json.dump({"receipts": [CMD_OK]}, open(os.path.join(d, "a", ".notary", "turn.json"), "w"))
+    os.utime(os.path.join(d, ".notary", "turn.json"), (1, 1))
+    stop = session(d)[1]
+    assert "quote not found" in stop(os.path.join(d, "a", "b"), "Val accuracy is 84.7%.")
+    assert stop(d, "Val accuracy is 84.7%.") == ""
+
+
+@case
+def a_run_does_not_count_once_its_folder_is_another_repository():
+    d = project([CMD_OK], files={"a/x": ""}, log=[])
+    log, stop = session(d)
+    log(os.path.join(d, "a"), CMD_OK["command"], "accuracy 0.8290")
+    assert stop(d, "Accuracy is 0.829.") == ""
+    os.mkdir(os.path.join(d, "a", ".git"))
+    assert "quote not found" in stop(d, "Accuracy is 0.829.")
+
+
+@case
+def files_that_cannot_be_read_do_not_switch_the_check_off():
+    d = project([FILE_OK], files={"runs/aug/metrics.json": '{"val_acc": 0.8472}', "sub/x": ""}, log=[])
+    turn, stop = os.path.join(d, ".notary", "turn.json"), session(d)[1]
+    os.remove(turn)
+    os.mkdir(turn)  # a folder, so it cannot be opened
+    assert "91.0%" in stop(os.path.join(d, "sub"), "Accuracy is 91.0%.")
+    d = project([CMD_OK], log=[])
+    os.remove(os.path.join(d, ".notary", "log.jsonl"))
+    os.mkdir(os.path.join(d, ".notary", "log.jsonl"))
+    assert "block" in session(d)[1](d, "Accuracy is 0.829.")
+    d = project([dict(CMD_OK, command="pytest t")], files={"t/x": ""}, log=[])
+    session(d)[0](d, "pytest t", "accuracy 0.8290")
+    try:
+        os.symlink(os.path.join(d, "nowhere"), os.path.join(d, "t", "link"))
+    except OSError:  # not allowed for every user on Windows
+        return
+    assert bad_ids(d) == {}
+    open(os.path.join(d, ".notary", "log.jsonl"), "a").write("[1]\n")
+    assert bad_ids(d) == {}
 
 
 @case

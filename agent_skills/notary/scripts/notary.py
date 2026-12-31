@@ -107,9 +107,24 @@ def norm(s):
     return re.sub(r"\s+", " ", s).strip()
 
 
+def inside(d, cwd):
+    """The folder cwd (relative to d, or absolute) as a path relative to d; None if it is not in d, or in another
+    repository or git worktree inside d."""
+    try:
+        top = os.path.realpath(d)
+        rel = os.path.relpath(os.path.realpath(os.path.join(d, cwd)), top)
+    except (TypeError, ValueError, OSError):  # not a path, or on another Windows drive
+        return None
+    parts = [] if rel == os.curdir else rel.split(os.sep)
+    if os.pardir in parts or any(os.path.exists(os.path.join(top, *parts[:i + 1], ".git")) for i in range(len(parts))):
+        return None
+    return rel
+
+
 def logged_outputs(d):
-    """[{output, ts, command}] for every logged tool call, oldest first."""
-    out = []
+    """[{output, ts, command, cwd, start, n}] for every tool call logged in d or a folder in it, oldest first.
+    The hook gets cwd after the command; start is the folder before it."""
+    out, folders, start = [], {}, "."
     for name in ("log.1.jsonl", "log.jsonl"):
         p = os.path.join(d, DIRNAME, name)
         if os.path.exists(p):
@@ -119,23 +134,40 @@ def logged_outputs(d):
                         row = json.loads(line)
                     except ValueError:
                         continue
+                    if not isinstance(row, dict):
+                        continue
                     inp = row.get("input")
                     cmd = inp.get("command", "") if isinstance(inp, dict) else ""
-                    out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "command": cmd or "", "cwd": row.get("cwd") or ""})
+                    cwd = str(row.get("cwd") or ".")
+                    if cwd not in folders:
+                        folders[cwd] = inside(d, cwd)
+                    if folders[cwd]:
+                        out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "command": cmd or "",
+                                    "cwd": folders[cwd], "start": start, "n": len(out)})
+                        start = folders[cwd]
     return out
 
 
 def changed_since(d, command, ts):
     """Files the command names (as arguments) that were modified after its output was logged."""
+    if not os.path.isdir(d):
+        return ["."]
     changed = []
     for tok in re.findall(r"""[^\s'"|;&<>]+""", command):
         p = tok if os.path.isabs(tok) else os.path.join(d, tok)
         if not os.path.exists(p) or os.path.abspath(p) == os.path.abspath(d):
             continue
         files = [p] if os.path.isfile(p) else [os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs][:500]
-        if any(os.path.getmtime(f) > ts for f in files if DIRNAME not in f):
+        if any(os.path.getmtime(f) > ts for f in files if DIRNAME not in f and os.path.exists(f)):
             changed.append(tok)
     return changed
+
+
+def expired_files(d, row):
+    """Files named in a logged command that changed since, also when it left its folder ("eval.py p.csv && cd sub")."""
+    left = re.sub(r"""\b(?:cd|pushd)\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)""", " ", row["command"])
+    places = [(row["cwd"], row["command"])] + ([(row["start"], left)] if left != row["command"] else [])
+    return sorted({os.path.normpath(os.path.join(p, f)) for p, cmd in places for f in changed_since(os.path.join(d, p), cmd, row["ts"])})
 
 
 def user_text(transcript):
@@ -252,14 +284,19 @@ def verify(receipts, d, transcript=None):
                 logs = logs if logs is not None else logged_outputs(d)
                 found = [row for row in logs if norm(r["quote"]) in row["output"]]
                 hits = [row for row in found if norm(row["command"]) == norm(r["command"])]
-                good = [row for row in hits if not mismatch(r, val, row["output"])]
-                last = {row["cwd"]: row for row in good}.values()  # the last run in each folder; one that still holds is enough
-                stale = min((changed_since(os.path.join(d, row["cwd"]), row["command"], row["ts"]) for row in last), key=len, default=[])
+                # a run in d itself decides; without one, the last run in every subfolder must still hold
+                runs = [row for row in logs if row["cwd"] == "." and norm(row["command"]) == norm(r["command"])]
+                newer = [row for row in hits if row["cwd"] == "." or not runs or row["n"] > runs[-1]["n"]]
+                good = [row for row in newer if not mismatch(r, val, row["output"])]
+                last = {row["cwd"]: row for row in [row for row in good if row["cwd"] == "."] or good}.values()
+                stale = [f for row in last for f in expired_files(d, row)]
                 if not hits:
                     res[rid] = (False, "quote not found in any logged tool output" if not found else
                                 f"quote is only in the output of a different command: {found[-1]['command'][:80]}")
+                elif not newer:
+                    res[rid] = (False, f"a newer run of this command in the project folder does not print the quote; that output is from {hits[-1]['cwd']}")
                 elif not good:
-                    res[rid] = (False, mismatch(r, val, hits[-1]["output"]))
+                    res[rid] = (False, mismatch(r, val, newer[-1]["output"]))
                 elif stale:
                     res[rid] = (False, f"expired: {', '.join(stale)} changed after this output was produced; re-run it")
                 else:
@@ -291,7 +328,7 @@ def verify(receipts, d, transcript=None):
                     res[rid] = (not why, why)
             else:
                 res[rid] = (False, f"unknown kind {kind!r}")
-        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError, SyntaxError) as e:
+        except (KeyError, TypeError, ValueError, OSError, ZeroDivisionError, OverflowError, SyntaxError) as e:
             res[rid] = (False, f"{type(e).__name__}: {e}")
     # a calc is only as good as the receipts it relies on, in whatever order they are listed
     todo = {r["id"]: calc_names(r["expr"]) for r in receipts if r.get("kind") == "calc" and res[r["id"]][0]}
@@ -335,7 +372,7 @@ def load(d):
 def report(message, d, transcript=None, strong_only=False):
     try:
         rs = load(d)
-    except ValueError as e:  # a broken turn.json is a BAD line, not a traceback
+    except (ValueError, OSError) as e:  # a broken turn.json is a BAD line, not a traceback
         return [], {}, {"turn.json": f"malformed .notary/turn.json: {e}"}, coverage(message, [], strong_only) if message else []
     res = verify(rs, d, transcript)
     bad = {k: v[1] for k, v in res.items() if v[0] is False}
@@ -359,18 +396,15 @@ def explain(bad, uncovered, rs):
 
 
 def project_dirs(inp):
-    """The folders whose .notary/ the hooks use: the one the session started in and, after a "cd", the current one.
-    Only the current one if it is outside the first, or in a git worktree (or submodule) inside it: there .git is a file."""
+    """The folders whose .notary/ the hooks use: from the one the session started in down to the current one, after a "cd".
+    Only the current one if it is outside the first, or in another repository or git worktree inside it."""
     root = os.environ.get("CLAUDE_PROJECT_DIR")
     cwd = inp.get("cwd") or root or os.getcwd()
-    d, top = os.path.realpath(cwd), os.path.realpath(root or cwd)
-    if d == top:
+    rel = inside(root or cwd, cwd)
+    if rel in (None, os.curdir):
         return [cwd]
-    while d != top:
-        if os.path.isfile(os.path.join(d, ".git")) or d == os.path.dirname(d):
-            return [cwd]
-        d = os.path.dirname(d)
-    return [root, cwd]
+    parts = rel.split(os.sep)
+    return [os.path.join(root, *parts[:i]) for i in range(len(parts))] + [cwd]
 
 
 def hook_log():
@@ -380,13 +414,16 @@ def hook_log():
         text = (resp.get("stdout") or "") + "\n" + (resp.get("stderr") or "")
     else:
         text = resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
-    for d in reversed(project_dirs(inp)):  # the project folder last: it may not be writable
-        append_log(d, inp.get("tool_name"), inp.get("tool_input"), text, inp.get("tool_use_id"), inp.get("cwd"))
+    dirs = project_dirs(inp)
+    for d in dict.fromkeys((dirs[0], dirs[-1])):
+        try:
+            append_log(d, inp.get("tool_name"), inp.get("tool_input"), text, inp.get("tool_use_id"), inp.get("cwd"))
+        except OSError:  # one of the two may not be writable
+            pass
 
 
 def append_log(project, tool, tool_input, text, tool_use_id=None, cwd=None):
-    if cwd:  # relative, so that a moved project still finds the files a command names
-        cwd = os.path.relpath(os.path.realpath(cwd), os.path.realpath(project))
+    cwd = cwd and inside(project, cwd)  # relative, so that a moved project still finds the files a command names
     d = os.path.join(project, DIRNAME)
     os.makedirs(d, exist_ok=True)
     p = os.path.join(d, "log.jsonl")
@@ -441,14 +478,13 @@ def hook_stop():
     if not numbers(msg, strong_only=True):
         return
     turn = lambda d: os.path.join(d, DIRNAME, "turn.json")
-    dirs.sort(key=lambda d: -os.path.getmtime(turn(d)) if os.path.exists(turn(d)) else 0)  # the latest report first
-    reports = [report(msg, d, inp.get("transcript_path"), strong_only=True) for d in dirs]
-    rs, res, bad, uncovered = reports[0]
-    if all(r[2] or r[3] for r in reports):  # no folder backs the whole reply
+    d = max(dirs, key=lambda d: os.path.getmtime(turn(d)) if os.path.exists(turn(d)) else 0)  # the latest report decides
+    rs, _, bad, uncovered = report(msg, d, inp.get("transcript_path"), strong_only=True)
+    if bad or uncovered:
         print(json.dumps({"decision": "block", "reason":
               "notary: this reply states numbers that are not backed by a checked receipt.\n"
               + explain(bad, uncovered, rs)
-              + f"\nFix: add receipts to {turn(dirs[0])} (see the notary skill), replace unmeasured values "
+              + f"\nFix: add receipts to {turn(d)} (see the notary skill), replace unmeasured values "
                 "with N/A, or drop the number. Then restate the reply."}))
 
 
