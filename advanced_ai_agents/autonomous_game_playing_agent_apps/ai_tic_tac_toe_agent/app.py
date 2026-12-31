@@ -136,6 +136,7 @@ def main():
                             debug_mode=True,
                         )
                     )
+                    st.session_state.game_models = (selected_p_x, selected_p_o)
                     st.session_state.game_board = TicTacToeBoard()
                     st.session_state.game_started = True
                     st.session_state.game_paused = False
@@ -159,17 +160,43 @@ def main():
                             debug_mode=True,
                         )
                     )
+                    st.session_state.game_models = (selected_p_x, selected_p_o)
                     st.session_state.game_board = TicTacToeBoard()
                     st.session_state.game_paused = False
                     st.session_state.move_history = []
                     st.rerun()
+
+    # The menus choose models for the next game. Label the current one with the
+    # models its players were created with.
+    model_x, model_o = st.session_state.get("game_models", (selected_p_x, selected_p_o))
+
+    ####################################################################
+    # About section
+    ####################################################################
+    st.sidebar.markdown(f"""
+    ### 🎮 Agent Tic Tac Toe Battle
+    Watch two agents compete in real-time!
+
+    **Current Players:**
+    * 🔵 Player X: `{model_x}`
+    * 🔴 Player O: `{model_o}`
+
+    **How it Works:**
+    Each Agent analyzes the board and employs strategic thinking to:
+    * 🏆 Find winning moves
+    * 🛡️ Block opponent victories
+    * ⭐ Control strategic positions
+    * 🤔 Plan multiple moves ahead
+
+    Built with Streamlit and Agno
+    """)
 
     ####################################################################
     # Header showing current models
     ####################################################################
     if st.session_state.game_started:
         st.markdown(
-            f"<h3 style='color:#87CEEB; text-align:center;'>{selected_p_x} vs {selected_p_o}</h3>",
+            f"<h3 style='color:#87CEEB; text-align:center;'>{model_x} vs {model_o}</h3>",
             unsafe_allow_html=True,
         )
 
@@ -188,7 +215,7 @@ def main():
             )
             if winner_player:
                 winner_num = "1" if winner_player == "X" else "2"
-                winner_model = selected_p_x if winner_player == "X" else selected_p_o
+                winner_model = model_x if winner_player == "X" else model_o
                 st.success(f"🏆 Game Over! Player {winner_num} ({winner_model}) wins!")
             else:
                 st.info("🤝 Game Over! It's a draw!")
@@ -196,7 +223,7 @@ def main():
             # Show current player status
             current_player = st.session_state.game_board.current_player
             player_num = "1" if current_player == "X" else "2"
-            current_model_name = selected_p_x if current_player == "X" else selected_p_o
+            current_model_name = model_x if current_player == "X" else model_o
 
             show_agent_status(
                 f"Player {player_num} ({current_model_name})",
@@ -278,27 +305,6 @@ Respond with ONLY two numbers for row and column, e.g. "1 2".""",
                 st.rerun()
     else:
         st.info("👈 Press 'Start Game' to begin!")
-
-    ####################################################################
-    # About section
-    ####################################################################
-    st.sidebar.markdown(f"""
-    ### 🎮 Agent Tic Tac Toe Battle
-    Watch two agents compete in real-time!
-
-    **Current Players:**
-    * 🔵 Player X: `{selected_p_x}`
-    * 🔴 Player O: `{selected_p_o}`
-
-    **How it Works:**
-    Each Agent analyzes the board and employs strategic thinking to:
-    * 🏆 Find winning moves
-    * 🛡️ Block opponent victories
-    * ⭐ Control strategic positions
-    * 🤔 Plan multiple moves ahead
-
-    Built with Streamlit and Agno
-    """)
 
 
 if __name__ == "__main__":

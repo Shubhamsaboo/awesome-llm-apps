@@ -66,6 +66,19 @@ streamlit run app.py
 
 - Open [localhost:8501](http://localhost:8501) to view the game interface
 
+Changing a player's model sets it for the next game. The current game keeps the
+models it started with until you click **New Game**.
+
+### Offline tests
+
+After installing the requirements, run the tests from this directory without
+an API key:
+
+```shell
+pip install pytest
+python -m pytest
+```
+
 ## How It Works
 
 The game consists of three agents:
