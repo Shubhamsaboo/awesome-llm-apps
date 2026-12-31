@@ -533,7 +533,7 @@ def the_folders_a_command_goes_through_are_followed():
         (".", "cd $X; cd out && python e.py p.csv", "a", "out/x", False),  # "cd out" does not read what is in out
         (".", "cd a && cd ../b", "a", "b/p.csv", False),
         ("a", "cd b && python e.py p.csv", "b", "a/b/p.csv", False),  # "cd b" from a does not end in b
-        (".", "cd a && python e.py p.csv && cd ..", ".", "a/x", True),  # back in the project folder: as before
+        (".", "cd a && python e.py p.csv && cd {d}", ".", "a/x", True),  # back in the project folder: as before
         (".", "cd {d} && python e.py p.csv", ".", "a/p.csv", False),
         ("a", "cd {d} && python e.py p.csv", ".", "a/p.csv", False),
         ("a", "cd {d} && python e.py p.csv", ".", "p.csv", True),
