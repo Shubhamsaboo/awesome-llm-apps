@@ -108,6 +108,7 @@ npm start
 *   [💸 AI x402 Paying Agent](starter_ai_agents/ai_x402_paying_agent/) - Pays for data per call from its own wallet, with no subscriptions
 *   [🔄 Mixture of Agents](starter_ai_agents/mixture_of_agents/) - Asks several LLMs the same question and combines their answers
 *   [🔍 OpenAI Research Agent](starter_ai_agents/openai_research_agent/) - Researches a topic with several agents and writes a cited report
+*   [✅ Wikipedia Fact-Checking Agent](starter_ai_agents/wikipedia_fact_checking_agent/) - Verifies claims against live English Wikipedia with revision permalinks using WikiVectors
 *   [🛡️ AI Agent Governance](advanced_ai_agents/single_agent_apps/ai_agent_governance/) - Allows, blocks, or asks a human to approve each agent action
 *   [🏚️ AI Home Renovation Agent](advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/) - Turns room photos into a plan and Nano Banana Pro renders
 *   [🧠 DevPulse AI](advanced_ai_agents/multi_agent_apps/devpulse_ai/) - Scores signals from GitHub, arXiv, and Hacker News into one digest

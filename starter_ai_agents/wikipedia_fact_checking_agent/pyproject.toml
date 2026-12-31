@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wikipedia-fact-checking-agent"
+version = "0.1.0"
+description = "Verify claims against live English Wikipedia with revision permalinks using WikiVectors."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "wikivectors>=0.40.0,<1",
+    "openai>=1.60.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.scripts]
+wikipedia-fact-checker = "fact_checker.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["fact_checker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
