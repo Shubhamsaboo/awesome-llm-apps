@@ -264,7 +264,7 @@ adk web --debug
 
 - **[Firecrawl Documentation](https://docs.firecrawl.dev)** - Complete API reference
 - **[Firecrawl MCP Server](https://github.com/firecrawl/firecrawl-mcp-server)** - Source code and examples
-- **[MCP Specification](https://modelcontextprotocol.io/docs/spec)** - Protocol details
+- **[MCP Specification](https://modelcontextprotocol.io/specification/latest)** - Protocol details
 - **[ADK MCP Documentation](https://google.github.io/adk-docs/tools/mcp-tools/)** - Integration guide
 
 ## 🎯 Real-World Applications

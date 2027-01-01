@@ -186,4 +186,4 @@ After completing this tutorial, you'll be ready for:
 
 - [Google ADK Documentation](https://google.github.io/adk-docs/)
 - [Callback API Reference](https://google.github.io/adk-docs/api-reference/python/)
-- [Best Practices Guide](https://google.github.io/adk-docs/best-practices/) 
+- [Best Practices Guide](https://adk.dev/callbacks/design-patterns-and-best-practices/)

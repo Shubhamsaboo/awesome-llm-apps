@@ -197,4 +197,4 @@ After completing this tutorial, you can:
 
 - [Google ADK Plugins Documentation](https://google.github.io/adk-docs/plugins/)
 - [Plugin Callback Hooks](https://google.github.io/adk-docs/plugins/#plugin-callback-hooks)
-- [BasePlugin API Reference](https://google.github.io/adk-docs/api/python/google.adk.plugins.base_plugin.BasePlugin)
+- [BasePlugin API Reference](https://adk.dev/api-reference/python/google-adk.html#google.adk.plugins.BasePlugin)
