@@ -74,6 +74,8 @@ The LLM extracts:
 
 ### Step 2: Query → Multi-hop Traversal
 
+Each traversal starts from the entity in the retrieved document. A match for Alex in one document won’t pull in another Alex’s connections just because they share a name.
+
 ```
 ┌─────────┐     ┌─────────────┐     ┌─────────────┐     ┌───────────┐
 │  Query  │ ──► │  Find Start │ ──► │  Traverse   │ ──► │  Context  │

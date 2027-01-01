@@ -74,6 +74,21 @@ class RelationshipProvenanceTests(unittest.TestCase):
             endpoints.append((parameters["source_id"], parameters["target_id"]))
         self.assertTrue(set(endpoints[0]).isdisjoint(endpoints[1]))
 
+    def test_expansion_starts_from_the_retrieved_entity_in_each_document(self):
+        seeds = [
+            {"name": "Alex", "source": doc, "description": "An engineer", "chunk": "Alex works here."}
+            for doc in ("first.txt", "second.txt")
+        ]
+        reply = {"message": {"content": "Alex is an engineer [1]."}}
+        with patch.object(self.session, "run", side_effect=[seeds, [], []]) as run:
+            with patch.object(app.ollama_client, "chat", return_value=reply):
+                app.generate_answer_with_citations("Who is the engineer?", self.manager)
+
+        _, first, second = run.call_args_list
+        for call, seed in zip((first, second), seeds):
+            self.assertIn("(start:Entity {id: $id})", call.args[0])
+            self.assertEqual(call.kwargs["id"], app._entity_id("Alex", seed["source"]))
+
     def test_repeated_document_ingestion_keeps_existing_node_ids(self):
         first, _ = self.extract("first.txt")
         second, _ = self.extract("first.txt")
