@@ -1,6 +1,7 @@
 import ast
 import operator
 import math
+from fractions import Fraction
 from statistics import pstdev
 from typing import Dict, Union, List
 
@@ -251,8 +252,17 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
         if not all(math.isfinite(x) for x in nums):
             return {"error": "All values must be finite numbers", "status": "error"}
         
-        # Calculate statistics
-        mean = sum(nums) / len(nums)
+        minimum, maximum = min(nums), max(nums)
+        span = maximum - minimum
+        if not math.isfinite(span):
+            return {"error": "The range is too large to represent", "status": "error"}
+
+        try:
+            total = math.fsum(nums)
+        except OverflowError:
+            # A partial sum can overflow before opposite signs cancel.
+            total = float(sum(map(Fraction, nums)))
+
         sorted_nums = sorted(nums)
         
         # Median
@@ -272,17 +282,19 @@ def calculate_statistics(numbers: List[float]) -> Dict[str, Union[float, str, in
         std_dev = pstdev(nums)
         
         return {
-            "count": len(nums),
-            "mean": round(mean, 2),
+            "count": n,
+            "mean": round(total / n, 2),
             "median": round(median, 2),
             "mode": modes[0] if len(modes) == 1 else modes,
-            "min": min(nums),
-            "max": max(nums),
-            "range": max(nums) - min(nums),
+            "min": minimum,
+            "max": maximum,
+            "range": span,
             "standard_deviation": round(std_dev, 2),
-            "sum": sum(nums),
+            "sum": total,
             "status": "success"
         }
+    except OverflowError:
+        return {"error": "Statistics exceed the floating-point range", "status": "error"}
     except Exception as e:
         return {
             "error": f"Error calculating statistics: {str(e)}",
