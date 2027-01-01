@@ -4,12 +4,14 @@ import asyncio
 import base64
 import json
 import threading
+from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
 from google import genai
+from google.adk.sessions.state import State
 from google.genai import types
 
 from . import tools
@@ -186,3 +188,113 @@ def test_rendering_requests_use_configured_models(monkeypatch):
             client.close()
 
     asyncio.run(run())
+
+
+@pytest.fixture
+def edit_stream(monkeypatch):
+    async def stream():
+        edited = types.Part.from_bytes(data=b"edited", mime_type="image/png")
+        yield types.GenerateContentResponse(candidates=[
+            types.Candidate(content=types.Content(parts=[edited])),
+        ])
+
+    client = Mock()
+    generate = AsyncMock(side_effect=lambda **kwargs: stream())
+    client.aio.models.generate_content_stream = generate
+    client.aio.aclose = AsyncMock()
+    monkeypatch.setattr(tools, "genai", SimpleNamespace(Client=lambda: client))
+    monkeypatch.setenv("GOOGLE_API_KEY", "offline-test-key")
+    return generate
+
+
+@pytest.fixture
+def rooms():
+    versions = {"kitchen": 2, "kitchen_vintage": 1, "bathroom": 1, "plan": 3, "plan_v2": 1}
+    files = {name: f"{name}_v{v}.png" for name, v in versions.items()}
+    state = {
+        "asset_versions": versions, "asset_filenames": files,
+        "current_asset_name": "bathroom", "last_generated_rendering": files["bathroom"],
+        "plan_history": [{"version": v, "filename": f"plan_v{v}.png"} for v in (1, 2, 3)],
+    }
+    images = {
+        f: types.Part.from_bytes(data=f.encode(), mime_type="image/png")
+        for f in [*files.values(), "plan_v2.png"]
+    }
+    return SimpleNamespace(
+        state=state,
+        load_artifact=AsyncMock(side_effect=images.get),
+        save_artifact=AsyncMock(return_value=0),
+    )
+
+
+@pytest.mark.parametrize("requested, output, source, target", [
+    ("kitchen_v2.jpg", "kitchen", "kitchen_v2.png", "kitchen"),
+    ("kitchen_V2.png", None, "kitchen_v2.png", "kitchen"),
+    ("kitchen_vintage_v1.png", None, "kitchen_vintage_v1.png", "kitchen_vintage"),
+    ("plan_v2.png", None, "plan_v2.png", "plan"),
+    ("plan_v2.jpg", "copy", "plan_v2.png", "copy"),
+    ("plan_v2_v1.png", None, "plan_v2_v1.png", "plan_v2"),
+    (None, None, "bathroom_v1.png", "bathroom"),
+])
+def test_edit_uses_the_selected_version(rooms, edit_stream, requested, output, source, target):
+    inputs = {"prompt": "Make the cabinets cream"}
+    if requested:
+        inputs["artifact_filename"] = requested
+    if output:
+        inputs["asset_name"] = output
+    versions = rooms.state["asset_versions"].copy()
+    files = rooms.state["asset_filenames"].copy()
+    delta = {}
+    rooms.state = State(rooms.state, delta)
+    result = asyncio.run(tools.edit_renovation_rendering(rooms, inputs))
+
+    assert "successfully" in result
+    assert edit_stream.call_args.kwargs["contents"][0].parts[0].inline_data.data == source.encode()
+    version = versions.get(target, 0) + 1
+    saved = f"{target}_v{version}.png"
+    rooms.save_artifact.assert_awaited_once()
+    assert rooms.save_artifact.call_args.kwargs["filename"] == saved
+    assert rooms.state.has_delta()
+    assert delta["asset_versions"] == {**versions, target: version}
+    assert delta["asset_filenames"] == {**files, target: saved}
+    assert delta[f"{target}_history"][-1] == {"version": version, "filename": saved}
+
+
+@pytest.mark.parametrize("filename", [
+    "kitchen_v2_final.png", "unknown_v3.png", "kitchen_vintage_v12.png", "",
+    "plan_v1.png",  # recorded but unavailable
+    "plan_v2.png",  # two owners in the history below
+])
+def test_unclear_selection_leaves_all_rooms_untouched(rooms, edit_stream, filename):
+    if filename == "plan_v2.png":
+        rooms.state["kitchen_history"] = [{"version": 1, "filename": "plan_v2.png"}]
+    before = deepcopy(rooms.state)
+    result = asyncio.run(tools.edit_renovation_rendering(
+        rooms, {"artifact_filename": filename, "asset_name": "alternative", "prompt": "Cream cabinets"},
+    ))
+    assert "select" in result.lower()
+    edit_stream.assert_not_called()
+    rooms.save_artifact.assert_not_awaited()
+    assert rooms.state == before
+
+
+def test_save_as_preserves_the_original_in_an_older_session(rooms, edit_stream):
+    # ADK 1.x could persist the last filename while both maps still point to v1.
+    rooms.state.update(current_asset_name="kitchen", last_generated_rendering="kitchen_v2.png")
+    rooms.state["asset_versions"]["kitchen"] = 1
+    rooms.state["asset_filenames"]["kitchen"] = "kitchen_v1.png"
+    rooms.state["kitchen_history"] = [{"version": 1, "filename": "kitchen_v1.png"}]
+    inputs = {"artifact_filename": "kitchen_v2.png", "prompt": "Cream cabinets"}
+    for output in ({"asset_name": "copy"}, {}):
+        delta = {}
+        persisted = rooms.state
+        rooms.state = State(deepcopy(persisted), delta)
+        result = asyncio.run(tools.edit_renovation_rendering(rooms, {**inputs, **output}))
+        assert "successfully" in result
+        assert edit_stream.call_args.kwargs["contents"][0].parts[0].inline_data.data == b"kitchen_v2.png"
+        rooms.state = {**persisted, **delta}
+
+    assert [call.kwargs["filename"] for call in rooms.save_artifact.await_args_list] == [
+        "copy_v1.png", "kitchen_v3.png",
+    ]
+    assert [row["version"] for row in rooms.state["kitchen_history"]] == [1, 2, 3]

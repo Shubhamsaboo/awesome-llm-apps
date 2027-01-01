@@ -96,6 +96,14 @@ Want modern farmhouse style with white shaker cabinets. Budget: $30k"
 ```
 → Agent refines the rendering with your feedback
 
+To revisit an earlier design, specify its filename, for example
+`kitchen_v2.png`. The edit creates a new version of that kitchen, even if
+you last worked on the bathroom. You can also save it under a new name.
+The editor accepts `kitchen_V2.jpg` for the recorded `kitchen_v2.png`.
+For a missing or ambiguous selection (including `kitchen.png`, `kitchen_v0.png`
+or `kitchen_v2_final.png`), it asks you to choose a recorded filename.
+Omitting the filename edits the last rendering.
+
 ## Sample Prompts
 - "I want to renovate my small galley kitchen. It's 8x12 feet, has oak cabinets from the 90s. I love modern farmhouse style. Budget: $25k"
 - "My master bathroom is tiny (5x8) with a cramped tub. I want a spa-like retreat with walk-in shower. Budget: $15k"
