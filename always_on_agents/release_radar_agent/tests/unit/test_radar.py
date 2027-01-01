@@ -14,6 +14,20 @@ from always_on_agents.release_radar_agent.radar import (
 )
 
 
+@pytest.mark.parametrize(
+    ("filename", "content", "name", "version", "repo"),
+    [
+        ("requirements.txt", "requests==2.31.0\n", "requests", "2.31.0", "psf/requests"),
+        ("package.json", '{"dependencies": {"react": "^18.2.0"}}', "react", "18.2.0", "facebook/react"),
+    ],
+)
+def test_parse_manifest_with_utf8_bom(tmp_path, filename, content, name, version, repo):
+    manifest = tmp_path / filename
+    manifest.write_bytes(b"\xef\xbb\xbf" + content.encode("utf-8"))
+
+    assert parse_manifest(manifest) == [Dependency(name, version, repo, filename)]
+
+
 def test_parse_requirements_manifest(tmp_path):
     manifest = tmp_path / "requirements.txt"
     manifest.write_text(
