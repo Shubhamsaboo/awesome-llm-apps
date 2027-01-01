@@ -17,7 +17,7 @@ Receipt kinds (in .notary/turn.json, {"receipts": [...]}):
   na    {why}               value "N/A": not measured. Never write 0 for this.
 Standard library only. Hooks fail open: an exception never blocks the user.
 """
-import ast, itertools, json, math, os, re, sys, time
+import ast, itertools, json, math, os, re, sys, time, zlib
 
 DIRNAME = ".notary"
 LOG_CAP = 20 * 1024 * 1024
@@ -124,12 +124,24 @@ def inside(d, cwd):
     return rel
 
 
+def store(d, name=""):
+    """The path of .notary/name in d; None if a link there leads out of the project, or to another repository in it."""
+    root = os.environ.get("CLAUDE_PROJECT_DIR")
+    if not root or not inside(root, d):  # the repository d is in, or d
+        root, up = d, os.path.realpath(d)
+        while not os.path.exists(os.path.join(up, ".git")) and os.path.dirname(up) != up:
+            up = os.path.dirname(up)
+        root = up if os.path.exists(os.path.join(up, ".git")) else d
+    p = os.path.join(d, DIRNAME, name)
+    return p if inside(root, p) else None
+
+
 def logged_outputs(d):
-    """[{output, ts, command, cwd, n}] for every tool call logged in d or a folder in it, oldest first."""
+    """[{output, ts, command, cwd, files, n}] for every tool call logged in d or a folder in it, oldest first."""
     out, folders = [], {}
     for name in ("log.1.jsonl", "log.jsonl"):
-        p = os.path.join(d, DIRNAME, name)
-        if os.path.exists(p):
+        p = store(d, name)
+        if p and os.path.exists(p):
             with open(p, encoding="utf-8", errors="replace") as f:
                 for line in f:
                     try:
@@ -145,51 +157,96 @@ def logged_outputs(d):
                         folders[cwd] = inside(d, cwd)
                     if folders[cwd]:
                         out.append({"output": norm(row.get("output", "")), "ts": row.get("ts", 0), "n": len(out),
-                                    "command": cmd if isinstance(cmd, str) else "", "cwd": folders[cwd]})
+                                    "command": cmd if isinstance(cmd, str) else "", "cwd": folders[cwd],
+                                    "files": row["files"] if isinstance(row.get("files"), dict) else {}})
     return out
+
+
+def files_at(p):
+    """The file p, or up to 500 files in the folder p."""
+    files = [p] if os.path.isfile(p) else (os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs)
+    return list(itertools.islice((f for f in files if DIRNAME not in f and "__pycache__" not in f), 500))
+
+
+def state(p):
+    """The names and sizes of the files at p, as a short text. A newer date is for changed_since()."""
+    rows = []
+    for f in files_at(p):
+        try:
+            rows.append((os.path.relpath(f, p), os.path.getsize(f)))
+        except OSError:  # a link to nothing
+            pass
+    return f"{zlib.crc32(repr(sorted(rows)).encode('utf-8', 'replace')):08x}"
+
+
+def named(d, command):
+    """The files and folders a command names (as arguments) that exist, as written there."""
+    for tok in dict.fromkeys(re.findall(r"""[^\s'"|;&<>]+""", command)):
+        p = os.path.join(d, tok)
+        # a bare slash is a division ("s / NR"), not the root folder
+        if tok.strip("/") and os.path.exists(p) and os.path.abspath(p) != os.path.abspath(d):
+            yield tok
 
 
 def changed_since(d, command, ts):
     """Files the command names (as arguments) that were modified after its output was logged."""
     if not os.path.isdir(d):
         return ["."]
-    changed = []
-    for tok in re.findall(r"""[^\s'"|;&<>]+""", command):
-        p = tok if os.path.isabs(tok) else os.path.join(d, tok)
-        # a bare slash is a division ("s / NR"), not the root folder
-        if not tok.strip("/") or not os.path.exists(p) or os.path.abspath(p) == os.path.abspath(d):
-            continue
-        files = [p] if os.path.isfile(p) else itertools.islice((os.path.join(r, f) for r, _, fs in os.walk(p) for f in fs), 500)
-        if any(os.path.getmtime(f) > ts for f in files if DIRNAME not in f and os.path.exists(f)):
-            changed.append(tok)
-    return changed
+    return [tok for tok in named(d, command) if any(os.path.getmtime(f) > ts for f in files_at(os.path.join(d, tok)) if os.path.exists(f))]
 
 
 def expired_files(d, row, folders):
-    """Files named in a logged command that changed since. row["cwd"] is where the command ended: with a "cd" in it, follow
-    the command from each of the folders and keep the ways that end there. If none does, every folder counts."""
-    steps = [(re.fullmatch(r"""\s*\(?\s*(?:cd|pushd)\s+("[^"]*"|'[^']*'|[^\s)]+)\s*\)?\s*""", s), s) for s in re.split(r"[;&|\n]+", row["command"])]
+    """Files named in a logged command that changed since, or are gone."""
+    other = {f for f, was in row["files"].items() if isinstance(was, str) and state(os.path.join(d, f)) != was}
+    return sorted(other | {os.path.normpath(os.path.join(p, f)) for p, cmd in places(d, row, folders) for f in changed_since(os.path.join(d, p), cmd, row["ts"])})
+
+
+# what a command writes: > out.txt, | tee out.txt, -o out.txt, --output=out.txt
+WRITES = re.compile(r"""(?:(?<![\\'"])>{1,2}|(?<!\S)(?:tee(?:\s+-a)?|-o|--out(?:put)?)[\s=])\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)""")
+CD = r"""(?:cd|pushd)\s+("[^"]*"|'[^']*'|[^\s)]+)"""
+
+
+def read_by(d, command, cwd):
+    """{path: state} of the files named in a command that just ran and ended in cwd, except those it wrote."""
+    files, folders, p = {}, {"."}, store(d, "log.jsonl")
+    if cwd != "." and re.search(r"\b(?:cd|pushd)\b", command) and os.path.exists(p):  # it can have started in any folder seen so far
+        with open(p, "rb") as f:
+            folders.update(filter(None, (inside(d, json.loads(x)) for x in set(re.findall(rb'"cwd": ("(?:[^"\\]|\\.)*")', f.read())))))
+    wrote = {x.strip("\"'") for x in WRITES.findall(command)}
+    command = WRITES.sub(" ", command)
+    tops = [os.path.join(x, "") for x in (os.path.normpath(d), os.path.realpath(d))]
+    for p, cmd in places(d, {"command": command, "cwd": cwd}, folders):
+        for tok in named(os.path.join(d, p), "; ".join(x for x in re.split(r"[;&|\n]+", cmd) if not re.fullmatch(CD, x.strip(" \t()")))):
+            f = os.path.normpath(os.path.join(p, tok))
+            top = next((x for x in tops if f.startswith(x)), "")
+            if tok not in wrote:
+                files[f[len(top):]] = state(os.path.join(d, f))  # relative, so that the project can move
+    return files
+
+
+def places(d, row, folders):
+    """{(folder, command)}: where the parts of a logged command ran. row["cwd"] is where the command ended: with a "cd" in it,
+    follow the command from each of the folders and keep the ways that end there. If none does, every folder counts."""
+    steps = [(re.fullmatch(CD, x.strip(" \t()")), x) for x in re.split(r"[;&|\n]+", row["command"])]
     if row["cwd"] == "." or not any(cd for cd, _ in steps):
-        places = {(row["cwd"], row["command"])}
-    else:
-        places, seen = set(), {row["cwd"], *folders}
-        for at in list(seen):
-            way, real = [], True
-            for cd, step in steps:
-                if cd:
-                    to = os.path.normpath(os.path.join(at, cd[1].strip("\"'")))
-                    if os.path.isdir(os.path.join(d, to)):
-                        at = to
-                        seen.add(at)
-                    else:  # "cd $X"
-                        real = False
-                else:
-                    way.append((at, step))
-            if real and inside(d, at) == row["cwd"]:
-                places.update(way)
-        places = places or {(p, step) for p in seen if p == row["cwd"] or inside(d, p) and os.path.isdir(os.path.join(d, p))
-                            for cd, step in steps if not cd}
-    return sorted({os.path.normpath(os.path.join(p, f)) for p, cmd in places for f in changed_since(os.path.join(d, p), cmd, row["ts"])})
+        return {(row["cwd"], row["command"])}
+    ways, seen = set(), {row["cwd"], *folders}
+    for at in list(seen):
+        way, real = [], True
+        for cd, step in steps:
+            if cd:
+                to = os.path.normpath(os.path.join(at, cd[1].strip("\"'")))
+                if os.path.isdir(os.path.join(d, to)):
+                    at = to
+                    seen.add(at)
+                else:  # "cd $X"
+                    real = False
+            else:
+                way.append((at, step))
+        if real and inside(d, at) == row["cwd"]:
+            ways.update(way)
+    return ways or {(p, step) for p in seen if p == row["cwd"] or inside(d, p) and os.path.isdir(os.path.join(d, p))
+                    for cd, step in steps if not cd}
 
 
 def user_text(transcript):
@@ -320,7 +377,7 @@ def verify(receipts, d, transcript=None):
                 elif not good:
                     res[rid] = (False, mismatch(r, val, newer[-1]["output"]))
                 elif stale:
-                    res[rid] = (False, f"expired: {', '.join(stale)} changed after this output was produced; re-run it")
+                    res[rid] = (False, f"expired: {', '.join(stale)} changed or deleted after this output was produced; re-run it")
                 else:
                     res[rid] = (True, "")
             elif kind == "calc":
@@ -374,7 +431,9 @@ def coverage(message, receipts, strong_only=False):
 
 
 def load(d):
-    p = os.path.join(d, DIRNAME, "turn.json")
+    p = store(d, "turn.json")
+    if not p:
+        raise ValueError("it leads out of the project, so it is not used; replace the link with a real .notary folder")
     if not os.path.exists(p):
         return []
     with open(p, encoding="utf-8") as f:
@@ -395,7 +454,7 @@ def report(message, d, transcript=None, strong_only=False):
     try:
         rs = load(d)
     except (ValueError, OSError) as e:  # a broken turn.json is a BAD line, not a traceback
-        return [], {}, {"turn.json": f"malformed .notary/turn.json: {e}"}, coverage(message, [], strong_only) if message else []
+        return [], {}, {"turn.json": f"cannot use .notary/turn.json: {e}"}, coverage(message, [], strong_only) if message else []
     res = verify(rs, d, transcript)
     bad = {k: v[1] for k, v in res.items() if v[0] is False}
     uncovered = coverage(message, rs, strong_only) if message else []
@@ -437,7 +496,7 @@ def hook_log():
     else:
         text = resp if isinstance(resp, str) else json.dumps(resp, ensure_ascii=False)
     dirs = project_dirs(inp)
-    for d in dict.fromkeys((dirs[0], dirs[-1])):
+    for d in {os.path.realpath(os.path.join(d, DIRNAME)): d for d in (dirs[-1], dirs[0])}.values():  # once, if one is a link to the other
         try:
             append_log(d, inp.get("tool_name"), inp.get("tool_input"), text, inp.get("tool_use_id"), inp.get("cwd"))
         except OSError:  # one of the two may not be writable
@@ -446,13 +505,20 @@ def hook_log():
 
 def append_log(project, tool, tool_input, text, tool_use_id=None, cwd=None):
     cwd = cwd and inside(project, cwd)  # relative, so that a moved project still finds the files a command names
-    d = os.path.join(project, DIRNAME)
+    p = store(project, "log.jsonl")
+    if not p:
+        return
+    d = os.path.dirname(p)
     os.makedirs(d, exist_ok=True)
-    p = os.path.join(d, "log.jsonl")
     if os.path.exists(p) and os.path.getsize(p) > LOG_CAP:
         os.replace(p, os.path.join(d, "log.1.jsonl"))
+    cmd = tool_input.get("command") if isinstance(tool_input, dict) else None
+    try:
+        files = read_by(project, cmd, cwd or ".") if isinstance(cmd, str) else {}
+    except (OSError, ValueError):
+        files = {}
     with open(p, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"ts": time.time(), "id": tool_use_id, "tool": tool, "cwd": cwd,
+        f.write(json.dumps({"ts": time.time(), "id": tool_use_id, "tool": tool, "cwd": cwd, "files": files,
                             "input": tool_input, "output": text[:200_000]}, ensure_ascii=False) + "\n")
 
 
@@ -467,6 +533,8 @@ def cli_run(argv):
     p = subprocess.run(cmd, shell=True, capture_output=True, text=True, encoding="utf-8", errors="replace")
     sys.stdout.write(p.stdout)
     sys.stderr.write(p.stderr)
+    if not store(os.getcwd(), "log.jsonl"):
+        print("notary: not logged, .notary here leads out of the project", file=sys.stderr)
     append_log(os.getcwd(), "notary-run", {"command": cmd}, p.stdout + "\n" + p.stderr)
     return p.returncode
 
@@ -492,7 +560,7 @@ def last_reply(transcript):
 def hook_stop():
     inp = json.load(sys.stdin)
     dirs = project_dirs(inp)
-    if os.environ.get("NOTARY", "").lower() == "off" or any(os.path.exists(os.path.join(d, DIRNAME, "off")) for d in (dirs[0], dirs[-1])):
+    if os.environ.get("NOTARY", "").lower() == "off" or any(os.path.exists(store(d, "off") or "") for d in (dirs[0], dirs[-1])):
         return
     if inp.get("stop_hook_active"):
         return  # one push per turn; never loop
@@ -500,7 +568,7 @@ def hook_stop():
     if not numbers(msg, strong_only=True):
         return
     turn = lambda d: os.path.join(d, DIRNAME, "turn.json")
-    d = max(dirs, key=lambda d: os.path.getmtime(turn(d)) if os.path.exists(turn(d)) else 0)  # the latest report decides
+    d = max(dirs, key=lambda d: os.path.getmtime(turn(d)) if os.path.exists(store(d, "turn.json") or "") else 0)  # the latest report decides
     rs, _, bad, uncovered = report(msg, d, inp.get("transcript_path"), strong_only=True)
     if bad or uncovered:
         print(json.dumps({"decision": "block", "reason":

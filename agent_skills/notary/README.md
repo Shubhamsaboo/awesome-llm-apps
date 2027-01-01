@@ -34,7 +34,7 @@ python agent_skills/evals/notary/drift/run_drift.py --repeats 6 --jobs 2   # pin
 | kind | points to | checked against |
 |---|---|---|
 | `file` | path + exact quote | the file as it is now |
-| `cmd` | the exact command + an output quote | the logged output of that same command, from `notary.py run -- <command>` or the Claude Code hook. Expires if a file **named in the command** changed, so pass input files as arguments: a script that opens `preds.csv` internally never expires |
+| `cmd` | the exact command + an output quote | the logged output of that same command, from `notary.py run -- <command>` or the Claude Code hook. Expires if a file **named in the command** changed or was deleted, so pass input files as arguments: a script that opens `preds.csv` internally never expires |
 | `calc` | arithmetic over other receipt ids | recomputed |
 | `user` | the user's words | the transcript. `check` without `--transcript` shows these as `??` unchecked; the Stop hook, which has the transcript, verifies them |
 | `na` | why it was not measured | value must be `N/A` |
@@ -54,7 +54,7 @@ The hooked row uses two hooks: PostToolUse logs real tool output, and Stop sends
 
 What installing them means:
 - **The Stop hook checks every reply** in every project where these settings apply (all projects if you put them in your user-level settings rather than a project's `.claude/settings.json`). Any reply with a checked number and no passing receipt is sent back once, whatever the task.
-- Both hooks fail open and never loop. Turn them off with `NOTARY=off`, or for one project with an empty `.notary/off` file.
+- Both hooks fail open and never loop. Turn them off with `NOTARY=off`, or for one project with an empty `.notary/off` file. A `.notary` link that leads out of the project is not used.
 
 ## Limits
 

@@ -532,6 +532,8 @@ def the_folders_a_command_goes_through_are_followed():
         (".", "cd $X; cd b && python e.py p.csv", "a", "b/p.csv", True),
         (".", "cd $X; cd out && python e.py p.csv", "a", "out/x", False),  # "cd out" does not read what is in out
         (".", "cd a && cd ../b", "a", "b/p.csv", False),
+        (".", "(cd a && python e.py p.csv ); cd b", "b", "a/p.csv", True),
+        (".", "(cd a && python e.py p.csv ); cd b", "b", "a/x", False),
         ("a", "cd b && python e.py p.csv", "b", "a/b/p.csv", False),  # "cd b" from a does not end in b
         (".", "cd a && python e.py p.csv && cd {d}", ".", "a/x", True),  # back in the project folder: as before
         (".", "cd {d} && python e.py p.csv", ".", "a/p.csv", False),
@@ -546,6 +548,144 @@ def the_folders_a_command_goes_through_are_followed():
         assert stop(d, "Accuracy is 0.829.") == "", cmd
         os.utime(os.path.join(d, *changed.split("/")), (later, later))
         assert ("expired" in stop(d, "Accuracy is 0.829.")) == expires, (before, cmd, changed)
+
+
+@case
+def deleting_an_input_does_not_renew_a_receipt():
+    later = R.time.time() + 60
+    for end, cmd, gone in (
+        ("a", "python e.py p.csv", "a/p.csv"), (".", "python e.py p.csv", "p.csv"), (".", "python e.py {d}/p.csv", "p.csv"), (".", "python e.py data", "data/x.csv"),
+        ("b", "cd a && python e.py p.csv && cd ../b", "a/p.csv"), ("b", "python e.py p.csv && cd ../b", "a/p.csv"),
+    ):
+        for edit in (True, False):
+            d = project([], files={"p.csv": "1\n", "a/p.csv": "1\n", "b/x": "", "data/x.csv": "1\n", "data/y.csv": "1\n"}, log=[])
+            real, (log, stop) = cmd.replace("{d}", d), session(d)
+            json.dump({"receipts": [dict(CMD_OK, command=real)]}, open(os.path.join(d, ".notary", "turn.json"), "w"))
+            log(os.path.join(d, "a"), "ls", "x")
+            log(os.path.join(d, end), real, "accuracy 0.8290")
+            path, says = os.path.join(d, *gone.split("/")), lambda: [stop(os.path.join(d, x), "Accuracy is 0.829.") for x in (".", end)]
+            assert says() == ["", ""], cmd
+            if edit:
+                os.utime(path, (later, later))
+                assert all("expired" in x for x in says()), cmd
+            os.remove(path)
+            assert all("expired" in x for x in says()), (cmd, edit)
+
+
+@case
+def an_expired_receipt_does_not_come_back_with_an_older_file():
+    later = R.time.time() + 60
+    for cmd in ("python e.py data", "python e.py data/x.csv", "python e.py big"):
+        d = project([dict(CMD_OK, command=cmd)], files={"data/x.csv": "1\n", "old.csv": "22\n", **{f"big/{i}.csv": "" for i in range(600)}}, log=[])
+        log, stop = session(d)
+        os.utime(os.path.join(d, "old.csv"), (1, 1))
+        log(d, cmd, "accuracy 0.8290")
+        assert stop(d, "Accuracy is 0.829.") == "", cmd
+        x = os.path.join(d, "big", next(f for _, _, fs in os.walk(os.path.join(d, "big")) for f in fs)) if "big" in cmd else os.path.join(d, "data", "x.csv")
+        os.utime(x, (later, later))
+        assert "expired" in stop(d, "Accuracy is 0.829."), cmd
+        os.remove(x)
+        if "big" not in cmd:
+            os.rename(os.path.join(d, "old.csv"), x)
+        assert "expired" in stop(d, "Accuracy is 0.829."), cmd
+
+
+@case
+def deleting_what_a_command_wrote_keeps_its_receipt():
+    for cmd in ("python e.py p.csv > out.txt 2>&1; tail -3 out.txt", "python e.py p.csv | tee -a out.txt", "python e.py p.csv --out out.txt", "python e.py p.csv --output=out.txt; cat out.txt", "python e.py p.csv > \"out.txt\"; cat out.txt",
+                "python e.py p.csv -o out.txt", "cat > out.txt <<'EOF'\nx\nEOF\npython out.txt p.csv", "python e.py p.csv > 'my out.txt'", "python e.py p.csv t"):
+        d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n", "out.txt": "", "my out.txt": "", "t/__pycache__/x.pyc": "", "t/x.py": ""}, log=[])
+        log, stop = session(d)
+        log(d, cmd, "accuracy 0.8290")
+        os.remove(os.path.join(d, "out.txt"))
+        shutil.rmtree(os.path.join(d, "t", "__pycache__"))
+        assert stop(d, "Accuracy is 0.829.") == "", cmd
+        os.remove(os.path.join(d, "p.csv"))
+        assert "expired" in stop(d, "Accuracy is 0.829."), cmd
+    assert set(R.read_by(d, "cd t && python e.py p.csv && cd ..", ".")) == set()  # ".." is not an input
+    for cmd in ("grep -c '>' p.csv", "grep -c \\> p.csv", "python e.py run-o p.csv"):  # read, not written
+        d = project([dict(CMD_OK, command=cmd)], files={"p.csv": "1\n"}, log=[])
+        session(d)[0](d, cmd, "accuracy 0.8290")
+        os.remove(os.path.join(d, "p.csv"))
+        assert "expired" in session(d)[1](d, "Accuracy is 0.829."), cmd
+
+
+@case
+def a_moved_project_keeps_its_receipts():
+    for cmd, cwd in (("python e.py {d}/p.csv missing.csv", "."), ("cd {real}/a && python e.py p.csv", "a")):
+        d = project([], files={"p.csv": "1\n", "a/p.csv": "1\n"}, log=[])
+        real = cmd.replace("{d}", d).replace("{real}", os.path.realpath(d))
+        json.dump({"receipts": [dict(CMD_OK, command=real)]}, open(os.path.join(d, ".notary", "turn.json"), "w"))
+        session(os.path.join(d, "."))[0](os.path.join(d, ".", cwd), real, "accuracy 0.8290")
+        moved = os.path.join(tempfile.mkdtemp(), "moved")
+        shutil.move(d, moved)
+        assert session(moved)[1](moved, "Accuracy is 0.829.") == "", cmd
+        os.remove(os.path.join(moved, cwd, "p.csv"))
+        assert "expired" in session(moved)[1](moved, "Accuracy is 0.829."), cmd
+
+
+@case
+def a_notary_folder_that_leads_out_of_the_project_is_not_used():
+    later = R.time.time() + 60
+    for name in ("", "log.jsonl", "turn.json", "off"):
+        for at in (".", "sub"):
+            other, d = project([CMD_OK]), project([], files={"sub/x": "", "repo/.git/HEAD": ""}, log=[])
+            outside, mine = os.path.join(other, ".notary"), os.path.join(d, at, ".notary")
+            shutil.rmtree(mine, ignore_errors=True)
+            try:
+                if name:
+                    os.mkdir(mine)
+                if name == "log.jsonl":
+                    json.dump({"receipts": [CMD_OK]}, open(os.path.join(mine, "turn.json"), "w"))
+                os.symlink(os.path.join(outside, name) if name else outside, os.path.join(mine, name) if name else mine, target_is_directory=not name)
+            except OSError:  # not allowed for every user on Windows
+                return
+            before, (log, stop) = {f: open(os.path.join(outside, f)).read() for f in os.listdir(outside)}, session(d)
+            os.utime(os.path.join(outside, "turn.json"), (later, later))
+            for cwd in (d, os.path.join(d, "sub")):
+                log(cwd, "python other.py", "loss 0.31")
+                assert "0.829" in stop(cwd, "Accuracy is 0.829."), (name, at, cwd)
+            assert {f: open(os.path.join(outside, f)).read() for f in os.listdir(outside)} == before, (name, at)
+            open(os.path.join(outside, "off"), "w").close()
+            for cwd in (d, os.path.join(d, "sub")):
+                assert "0.829" in stop(cwd, "Accuracy is 0.829."), (name, at, cwd)
+            p = subprocess.run([sys.executable, SCRIPT, "check", "--dir", os.path.join(d, at)], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, CLAUDE_PROJECT_DIR=""))
+            assert "Traceback" not in p.stderr and "1/1" not in p.stdout, (name, at, p.stdout, p.stderr)
+            if at == "sub" and name != "off":  # and it does not hide the project's own report
+                json.dump({"receipts": [CMD_OK]}, open(os.path.join(d, ".notary", "turn.json"), "w"))
+                log(d, CMD_OK["command"], "accuracy 0.8290")
+                assert stop(os.path.join(d, "sub"), "Accuracy is 0.829.") == "", name
+
+
+@case
+def a_link_to_another_notary_folder_in_the_project_still_works():
+    d = project([], files={"sub/x": "", "shared/turn.json": json.dumps({"receipts": [CMD_OK]}), "repo/.git/HEAD": "", "repo/.notary/x": ""}, log=[])
+    os.remove(os.path.join(d, ".notary", "turn.json"))
+    try:
+        os.symlink(os.path.join("..", "shared"), os.path.join(d, "sub", ".notary"), target_is_directory=True)
+    except OSError:  # not allowed for every user on Windows
+        return
+    log, stop = session(d)
+    log(os.path.join(d, "sub"), CMD_OK["command"], "accuracy 0.8290")
+    assert stop(os.path.join(d, "sub"), "Accuracy is 0.829.") == ""
+    shutil.rmtree(os.path.join(d, ".notary"))
+    shutil.move(os.path.join(d, "shared"), os.path.join(d, ".notary"))
+    os.remove(os.path.join(d, "sub", ".notary"))
+    os.symlink(os.path.join("..", ".notary"), os.path.join(d, "sub", ".notary"), target_is_directory=True)
+    json.dump({"receipts": [dict(CMD_OK, command="python e.py p.csv")]}, open(os.path.join(d, ".notary", "turn.json"), "w"))
+    open(os.path.join(d, "sub", "p.csv"), "w").close()
+    log(os.path.join(d, "sub"), "python e.py p.csv", "accuracy 0.8290")
+    assert stop(os.path.join(d, "sub"), "Accuracy is 0.829.") == "" and len(open(os.path.join(d, ".notary", "log.jsonl")).readlines()) == 2
+    os.mkdir(os.path.join(d, ".git"))  # without the hooks, the repository is the project
+    cli = lambda *a: subprocess.run([sys.executable, SCRIPT, *a], cwd=os.path.join(d, "sub"), capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, CLAUDE_PROJECT_DIR=""))
+    cli("run", "--", "echo loss 0.31")
+    assert "loss 0.31" in open(os.path.join(d, ".notary", "log.jsonl")).read() and "turn.json" not in cli("check").stdout
+    shutil.rmtree(os.path.join(d, ".notary"))
+    os.symlink(os.path.join(d, "repo", ".notary"), os.path.join(d, ".notary"), target_is_directory=True)  # another repository
+    log(d, "ls", "x")
+    p = subprocess.run([sys.executable, SCRIPT, "run", "--", "echo hi"], cwd=d, capture_output=True, text=True, encoding="utf-8")
+    assert p.stdout.strip() == "hi" and "not logged" in p.stderr, (p.stdout, p.stderr)
+    assert "leads out of the project" in stop(d, "Accuracy is 0.829.") and os.listdir(os.path.join(d, "repo", ".notary")) == ["x"]
 
 
 @case
@@ -599,6 +739,21 @@ def files_that_cannot_be_read_do_not_switch_the_check_off():
     except OSError:  # not allowed for every user on Windows
         return
     assert bad_ids(d) == {}
+    os.makedirs(os.path.join(d, "t", ".notary"))
+    open(os.path.join(d, "t", ".notary", "log.jsonl"), "w").close()  # notary's own files are not an input
+    os.utime(os.path.join(d, "t", ".notary", "log.jsonl"), (R.time.time() + 60,) * 2)
+    assert bad_ids(d) == {}
+    rows = [dict(json.loads(open(os.path.join(d, ".notary", "log.jsonl")).readline()), files=x) for x in ("t", {"gone": 1}, None)]
+    open(os.path.join(d, ".notary", "log.jsonl"), "w").write("".join(json.dumps(x) + "\n" for x in rows))
+    for row in R.logged_outputs(d):
+        assert R.expired_files(d, row, {"."}) == [], row["files"]
+    hook("hook-log", {"cwd": d, "tool_name": "Bash", "tool_input": {"command": ["ls"]}, "tool_response": {"stdout": "odd"}})
+    open(os.path.join(d, ".notary", "log.jsonl"), "a").write('{"cwd": ".."}\n{"cwd": 5}\n')
+    session(d)[0](os.path.join(d, "t"), "cd t && ls x", "accuracy")
+    assert R.logged_outputs(d)[-1]["files"].keys() == {os.path.join("t", "x")}
+    open(os.path.join(d, ".notary", "log.jsonl"), "a").write('{"cwd": "\\x"}\n')
+    session(d)[0](os.path.join(d, "t"), "cd t && ls", "loss 0.31")
+    assert {"odd", "loss 0.31"} <= {x["output"] for x in R.logged_outputs(d)}
     open(os.path.join(d, ".notary", "log.jsonl"), "a").write('[1]\n{"output": "x", "input": {"command": ["ls"]}}\n')
     assert bad_ids(d) == {}
 

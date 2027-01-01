@@ -63,7 +63,7 @@ use `run` and `check` there too (overwrite the file for each report):
 | kind | needs | checked against |
 |---|---|---|
 | `file` | `path` (relative to project), `quote` | the file as it is now |
-| `cmd` | `command` (exactly as you ran it), `quote` | the logged output of that same command in `.notary/log.jsonl`. A quote you typed yourself, or one from another command's output, will not be found. **Receipts expire**: if a file named in the command has changed since that output, run it again |
+| `cmd` | `command` (exactly as you ran it), `quote` | the logged output of that same command in `.notary/log.jsonl`. A quote you typed yourself, or one from another command's output, will not be found. **Receipts expire**: if a file named in the command has changed or been deleted since that output, run it again |
 | `calc` | `expr` over receipt ids (`+ - * / **`) | recomputed; fails if it uses no other receipt, or if any input fails or is N/A |
 | `user` | `quote` with the number | the user's messages in the transcript. Only the Stop hook (or `check --transcript`) can see it; without one the receipt shows as `??` unchecked, not `ok` |
 | `na` | `why`; value `N/A` | that it is not dressed up as a number |
