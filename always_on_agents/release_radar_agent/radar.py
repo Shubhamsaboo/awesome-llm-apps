@@ -83,9 +83,15 @@ def _normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip().lower())
 
 
-def _extract_version(specifier: str) -> str | None:
-    matches = VERSION_PATTERN.findall(specifier)
-    return matches[0] if matches else None
+def _extract_version(specifier: str, *, is_npm: bool = False) -> str | None:
+    match = VERSION_PATTERN.search(specifier)
+    if not match:
+        return None
+    version = match.group(1)
+    # Reject the whole four-part version instead of treating its prefix as SemVer.
+    if is_npm and version.count(".") > 2:
+        return None
+    return version
 
 
 def _requirement_version(specifier: str) -> str | None:
@@ -146,7 +152,7 @@ def _npm_version(specifier: str) -> str | None:
         # Drop the protocol and any alias: npm:@scope/pkg-1.2@^18.2.0 -> ^18.2.0
         specifier = specifier.partition(":")[2].rpartition("@")[2]
     elif ":" in specifier or "/" in specifier:
-        return _extract_version(specifier)  # URL, path or git ref
+        return _extract_version(specifier, is_npm=True)  # URL, path or git ref
 
     bounds = [_npm_lower_bound(group) for group in specifier.split("||")]
     return None if None in bounds else ".".join(map(str, min(bounds)))
@@ -409,6 +415,7 @@ def build_release_candidates(
             errors.append(f"No GitHub repository mapping for {dependency.name}.")
             continue
         package_name = dependency.target_package or dependency.name
+        is_npm = Path(dependency.manifest).name == "package.json"
         for release in release_data_by_repo.get(dependency.github_repo, []):
             if release.get("draft") or release.get("prerelease"):
                 continue
@@ -416,7 +423,7 @@ def build_release_candidates(
             tag_package = _tag_package(tag_name)
             if tag_package and tag_package != package_name:
                 continue
-            release_version = _extract_version(tag_name)
+            release_version = _extract_version(tag_name, is_npm=is_npm)
             if not release_version:
                 continue
             delta = version_delta(dependency.current_version, release_version)

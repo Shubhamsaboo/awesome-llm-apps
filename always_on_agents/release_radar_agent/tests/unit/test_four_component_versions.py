@@ -23,6 +23,28 @@ class FourComponentVersionsTests(unittest.TestCase):
             with self.subTest(current=current, released=released):
                 self.assertEqual(version_delta(current, released), expected)
 
+    def test_npm_ignores_four_component_tags_even_when_not_flagged_prerelease(self):
+        release_data = {
+            "facebook/react": [
+                {"name": "Security fix", "tag_name": "v1.2.3.4"},
+                {"name": "Security fix", "tag_name": "v1.2.3.4-rc.1", "prerelease": False},
+                {"name": "Security fix", "tag_name": "v1.2.4"},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "package.json"
+            manifest.write_text('{"dependencies": {"react": "1.2.3"}}', encoding="utf-8")
+            with patch(
+                "always_on_agents.release_radar_agent.radar._live_release_data",
+                return_value=(release_data, []),
+            ):
+                brief = run_release_radar(manifest_path=manifest, live=True)
+
+        self.assertEqual(
+            [(r["current_version"], r["release_version"]) for r in brief["releases"]],
+            [("1.2.3", "1.2.4")],
+        )
+
     def test_security_patch_survives_the_full_offline_briefing(self):
         release_data = {
             "example/sdk": [
