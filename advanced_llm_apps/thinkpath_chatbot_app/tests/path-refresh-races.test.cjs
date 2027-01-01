@@ -13,7 +13,15 @@ function renderer(refresh) {
   const elements = new Map();
   const timers = [];
   const refreshCalls = [];
-  const element = () => ({ innerHTML: '', value: '', appendChild() {}, remove() {} });
+  const element = () => ({
+    value: '', appendChild() {}, remove() {},
+    get innerHTML() { return this.markup || ''; },
+    set innerHTML(markup) {
+      this.markup = markup;
+      // Controls recreated by innerHTML get fresh nodes on the next lookup.
+      for (const [, id] of markup.matchAll(/\bid="([^"]+)"/g)) elements.delete(id);
+    }
+  });
   const getElementById = id => {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
@@ -114,4 +122,23 @@ test('a current automatic refresh still displays its continuation', async () => 
   assert.match(app.html(), /Current continuation/);
   assert.equal(app.refreshCalls[0].originalQuery, 'First question');
   assert.equal(app.refreshCalls[0].lastResponse, 'Answer for First question');
+});
+
+test('an automatic refresh keeps a typed follow-up ready to send', async () => {
+  const app = renderer(() => paths('Current continuation'));
+  await app.ask('First question');
+  await app.context.executeThinkingPath(0, 1);
+
+  const { document } = app.context;
+  const input = document.getElementById('chatInput');
+  input.value = 'Follow-up question';
+  app.timers.shift()();
+  await settle();
+
+  assert.match(app.html(), /Current continuation/);
+  assert.equal(document.getElementById('chatInput').value, 'Follow-up question');
+  assert.equal(document.getElementById('chatInput'), input);
+  await app.context.sendMessage();
+  assert.match(app.html(), /Follow-up question/);
+  assert.equal(input.value, '');
 });
