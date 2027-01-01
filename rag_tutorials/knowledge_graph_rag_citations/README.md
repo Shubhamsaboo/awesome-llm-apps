@@ -83,6 +83,8 @@ Each traversal starts from the entity in the retrieved document. A match for Ale
 └─────────┘     └─────────────┘     └─────────────┘     └───────────┘
 ```
 
+The search is plain text matching. Entities named in the question come first, then entities whose name shares a word with it, then those whose description does. Common question words such as "what" and "the" only decide between equal matches. The answer starts from the first three names. If a name was found in several documents, each one that is named in the question or matches a keyword of it is a starting point.
+
 ### Step 3: Answer → Source Citations
 
 The app lists each distinct reference in order of first mention. If an answer cites only `[3]`, the source keeps its original label `[3]`. References outside the retrieved context are flagged. Check the passages yourself to assess whether they support the answer.

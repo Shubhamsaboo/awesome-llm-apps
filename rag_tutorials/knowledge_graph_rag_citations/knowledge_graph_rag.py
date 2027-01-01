@@ -13,7 +13,7 @@ import streamlit as st
 import ollama
 from ollama import Client as OllamaClient
 from neo4j import GraphDatabase
-from typing import List, Dict, Tuple
+from typing import List, Dict, Set, Tuple
 import re
 import os
 from dataclasses import dataclass, field
@@ -75,6 +75,63 @@ class AnswerWithCitations:
 def _entity_id(name: str, source_doc: str) -> str:
     """Use the same document-scoped identity for nodes and relationship endpoints."""
     return hashlib.md5(f"{name}_{source_doc}".encode()).hexdigest()[:12]
+
+
+# Words that say little about the topic of a question.
+_STOP_WORDS = frozenset("""
+    about all an and any are as at be been but by can could did do does for from had has have how if in
+    into is it its me my no not of on or our should so that the their them then there these they this
+    those to us was we were what when where which who whom whose why will with would you your
+""".split())
+
+
+def _is_named(name: str, query: str) -> bool:
+    """Whether the question contains the name or its plural as whole words."""
+    # Capitals tell names such as WHO and CAN apart from "who" and "can".
+    flags = 0 if name.lower() in _STOP_WORDS else re.IGNORECASE
+    return bool(name and re.search(rf"(?<!\w){re.escape(name)}s?(?!\w)", query, flags))
+
+
+def _terms(query: str) -> List[str]:
+    return re.findall(r"[A-Za-z0-9]{3,}", query) or [query]
+
+
+def _words(query: str) -> Set[str]:
+    """The words of the question in lower case. Acronyms such as WHO and CAN keep their capitals."""
+    return {term if term.isupper() and term.lower() in _STOP_WORDS else term.lower() for term in _terms(query)}
+
+
+def _text(entity: Dict) -> str:
+    return f"{entity['name'] or ''} {entity['description'] or ''}"
+
+
+def _whole_words(words: Set[str], text: str) -> Set[str]:
+    return words & {*re.findall(r"\w+", text), *re.findall(r"\w+", text.lower())}
+
+
+def _match_score(words: Set[str], text: str) -> int:
+    """Count the words in the text. A whole word counts a bit more than a part of one ("bus" in "business")."""
+    whole = _whole_words(words, text)
+    return 10 * len(whole | {word for word in words if word in text.lower()}) + len(whole)
+
+
+def _rank_entities(query: str, entities: List[Dict]) -> List[Dict]:
+    """Put entities named in the question first, then names that share a word with it, then descriptions."""
+    words = _words(query)
+    keywords = words - _STOP_WORDS
+
+    def order(entity):
+        name = entity["name"] or ""
+        return (not _is_named(name, query), -len(_whole_words(keywords, name)), -_match_score(keywords, _text(entity)),
+                -_match_score(words, name), name, entity["source"] or "")
+
+    ranked = sorted(entities, key=order)
+    # The answer starts from the first three hits. A name found in several documents takes only one of them.
+    first = {}
+    for entity in ranked:
+        first.setdefault((entity["name"] or "").lower(), entity)
+    start = list(first.values())[:3]
+    return start + [entity for entity in ranked if entity not in start]
 
 
 class KnowledgeGraphManager:
@@ -147,27 +204,26 @@ class KnowledgeGraphManager:
             return [dict(record) for record in result]
     
     def semantic_search(self, query: str) -> List[Dict]:
-        """Search for relevant entities based on query."""
+        """Search for relevant entities based on query, best match first."""
         # CONTAINS on the whole question can never match an entity name/description,
         # so match any term (case-insensitively) instead of the full raw query.
-        terms = re.findall(r"[A-Za-z0-9]{3,}", query) or [query]
         with self.driver.session() as session:
             # Simple text matching (in production, use vector embeddings)
             result = session.run(
                 """
                 MATCH (e:Entity)
-                WHERE any(t IN $terms WHERE toLower(e.name) CONTAINS toLower(t)
+                WHERE e.name IN $names  // also finds short names such as AI
+                   OR any(t IN $terms WHERE toLower(e.name) CONTAINS toLower(t)
                                          OR toLower(e.description) CONTAINS toLower(t))
                 RETURN e.name as name,
                        e.description as description,
                        e.source_doc as source,
                        e.source_chunk as chunk,
                        e.type as type
-                LIMIT 10
                 """,
-                terms=terms
+                terms=_terms(query), names=re.findall(r"\w+", query)
             )
-            return [dict(record) for record in result]
+            return _rank_entities(query, [dict(record) for record in result])[:10]
 
 
 # ============================================================================
@@ -292,11 +348,17 @@ def generate_answer_with_citations(
     all_context = []
     seen_context = set()
     for entity in initial_results[:3]:
+        # One name can have a hit in several documents. Expand those that fit the question together, once.
+        hits = [hit for hit in initial_results if (hit['name'] or "").lower() == (entity['name'] or "").lower()
+                and (hit is entity or _is_named(hit['name'] or "", query)
+                     or _match_score(_words(query) - _STOP_WORDS, _text(hit)))]
+        if entity is not hits[0]:
+            continue
         reasoning_trace.append(f"🔗 Expanding from entity: {entity['name']}")
-        related = graph.find_related_entities(entity['name'], entity['source'], hops=2)
+        related = [rel for hit in hits for rel in graph.find_related_entities(hit['name'], hit['source'], hops=2)]
         
-        # An exact retrieval hit is evidence even when it has no graph edges.
-        for rel in [entity, *related]:
+        # Exact retrieval hits are evidence even when they have no graph edges.
+        for rel in [*hits, *related]:
             identity = (rel['name'], rel['source'], rel['chunk'])
             if identity in seen_context:
                 continue
