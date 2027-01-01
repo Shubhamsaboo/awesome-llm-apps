@@ -1,0 +1,21 @@
+[project]
+name = "forever-brain-mcp-agent"
+version = "0.2.0"
+description = "Bi-temporal local memory agent using MCP stdio (forever-brain-mcp) with secret airlock filtering and reversible compaction."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "forever-brain-mcp>=0.3.0",
+    "mcp>=1.6.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
