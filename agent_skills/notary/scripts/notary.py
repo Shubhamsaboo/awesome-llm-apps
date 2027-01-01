@@ -27,26 +27,33 @@ FOOTER = re.compile(r"^\s*🧾\s*\d+/\d+ receipts check out(?:, \d+ unchecked)?(
 # ---------- numbers ----------
 
 CJK = r"[\u3005-\u30ff\u3400-\u9fff\uac00-\ud7a3\uf900-\ufaff]"  # Chinese, Japanese, Korean
+MYRIAD = r"[十百千万億兆萬亿십백천만억조]"  # 1万2500 is 12500: neither part is a number of its own, so 2500 is not read
 # Such text has no spaces around numbers, so read it as if it had. "-" is then a minus ("为-0.31"), except before a
 # year ("-2024年", "报告-2024.pdf"). plain() has already marked the ranges.
-TOUCH = re.compile(rf"(?<={CJK})(?=[0-9A-Za-z−]|(?!-(?:19|20)\d\d(?: ?年|\.[A-Za-z]))-\d)|(?<=[0-9A-Za-z%])(?={CJK})")
+TOUCH = re.compile(rf"(?<={CJK})(?<!\d{MYRIAD})(?=[0-9A-Za-z−]|(?!-(?:19|20)\d\d(?: ?年|\.[A-Za-z]))-\d)|(?<=[0-9A-Za-z%])(?={CJK})")
+URL = re.compile(r"https?://\S+")
+FILE_LINE = re.compile(r"\b[\w./\\-]+\.\w+:\d+(?:-\d+)?\b")  # file.py:42
+DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b")
+TIME = re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b")
+VERSION = re.compile(r"\bv?\d+\.\d+\.\d+[\w.-]*\b")  # x.y.z
 STRIP = [
-    re.compile(r"https?://\S+"),                     # urls
+    URL,
     TOUCH,
-    re.compile(r"\b[\w./\\-]+\.\w+:\d+(?:-\d+)?\b"),  # file.py:42
-    re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"),  # dates
-    re.compile(r"\b\d{1,2}:\d{2}(?::\d{2})?\b"),     # times
-    re.compile(r"\bv?\d+\.\d+\.\d+[\w.-]*\b"),       # versions x.y.z
+    FILE_LINE, DATE, TIME, VERSION,
     re.compile(r"\bv\d+(?:\.\d+)?\b", re.I),         # v2, v0.1
 ]
+REF = r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+"
 STRIP_PROSE_BEFORE = [  # code blocks, inline code, and Markdown link targets before URLs/file:line
     re.compile(r"```.*?```", re.S),                 # code blocks
     re.compile(r"`[^`\n]*`"),                        # inline code
     re.compile(r"\]\([^)]*\)"),                      # markdown link targets
+    URL,
+    re.compile(REF + r"(?=\.\d+(?![A-Za-z0-9_]|\.\d|\s?%)|\s*/\s*\d)", re.I),  # Section 3.2, part 1/2; before TOUCH, so not 当前Step 3.14
 ]
 STRIP_PROSE_AFTER = [  # not in a quote: "step 1200 loss 0.31" is a line of a log there; runs after URLs/file:line
     re.compile(r"^\s*(?:#+\s*)?\d+[.)]\s", re.M),    # list markers, numbered headings
-    re.compile(r"(?:\b(?:step|phase|option|section|rule|round|part|figure|fig\.|table|line|lines|issue|pr)\s*|#)\d+\b", re.I),
+    re.compile(REF + r"\b(?!\.\d|,\d{3}|\s?%|\s*/\s*\d)", re.I),  # Step 120, but not Step 100% or Step 84.7
+    re.compile(r"第 ?\d+(?:\.\d+)+ ?(?=[节章条])|[如见見][图表図] ?\d+(?:\.\d+)*(?![\d.]*\s?[%A-Za-z\d])"),  # 第3.2节, 如图3.2
     re.compile(r"第 ?\d+(?: ?[-–~至到、] ?\d+)* ?(?=[行步章节条项页轮阶部回号])"),  # 第120行, 第120-140行, but not 第 84.7% or 第 500 名
 ]
 # Unit suffixes are read but not converted: 66.4s and 66.4ms both have the value 66.4.
@@ -58,6 +65,7 @@ def plain(text):
     """Full-width % and minus signs as ASCII ones, and "~" for the dash of a range, where the unit repeats ("120秒-140秒",
     but not "3月利润-500元"). The length stays the same. Not for commands or paths."""
     text = re.sub(rf"－(?=\d)|(?<={CJK})–(?=\d)|(?<![\w%])–(?=[\d.,]+[%A-Za-z]*{CJK})", "-", text.replace("％", "%"))
+    text = re.sub(rf"(?<=\d{MYRIAD}) (?=\d{{1,4}}{CJK})", "_", text)
     return re.sub(rf"(\d ?({CJK}{{1,4}}))-(?=[\d.,]+ ?\2)", r"\1~", text)
 
 
@@ -186,17 +194,35 @@ def whole_quotes(quote, text):
         tail = ""
     head_rx = (
         r"(?:\d{4}-\d{2}-|\d{4}-"
-        r"|(?<![\w.])[-+−]?\d+\s*/\s*"
-        r"|(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[eE][-+]?"
+        r"|[A-Za-z_]\w*\d\.?\d*"  # abc120
+        r"|(?<![\w.])[-+−]?\d+\s*/\s*\d*"
+        r"|(?<![\w.])[-+−]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[eE][-+]?\d*"
         r"|(?<![\w.])[-+−]?[\d,]+\.?[\d,]*"
         r"|(?<![\w.])[-+−])$"
     )
     for m in re.finditer(re.escape(q) + tail, text):
         lo = max(0, m.start() - 32)
         near, at = plain(text[lo:m.end() + 8]), m.start() - lo
-        before = TOUCH.sub(" ", near)[:at + sum(t.start() <= at for t in TOUCH.finditer(near))]
-        head = re.search(head_rx, before) if re.match(r"[,.\d]", q) else None
-        found.add((head.group() if head else "") + near[at:m.end() - lo])
+        end, touch = m.end() - lo, [t.start() for t in TOUCH.finditer(near)]
+        spaced, whole = TOUCH.sub(" ", near), near[at:end]
+        at, end = at + sum(t <= at for t in touch), end + sum(t < end for t in touch)
+        before, head = spaced[:at], None
+        if re.match(r"[,.\d]|[eE][-+]?\d", q) or re.match(r"[-+]\d", q) and re.search(r"\d[eE]$", before):
+            head = re.search(head_rx, before)
+        elif q.startswith("/"):
+            head = re.search(r"(?<![\w.])[-+−]?\d+ ?$", before)
+        head = head.group() if head else ""
+        cut = re.match(r"\d", q) and re.search(r"\d$", before)
+        for rx in (DATE, VERSION, TIME, FILE_LINE) if cut else (DATE, VERSION):  # 2026-10-2|7 or 2.1.|345
+            for t in rx.finditer(spaced):
+                if t.start() < at < t.end() and (rx is not VERSION or re.fullmatch(r"v?[\d.]+", spaced[t.start():at])):
+                    head = max(head, spaced[t.start():at], key=len)
+                if t.start() < end < t.end():
+                    whole += spaced[end:t.end()]
+                    end = t.end()
+        if re.search(r"(?:\d\.?|[eE][-+]?)$", head.rstrip() if q[0] == "/" else head) and not any(n.start() < len(head) < n.end() for n in NUM.finditer(head + TOUCH.sub(" ", whole))):
+            head, whole = "", re.sub(r"^[-+A-Za-z0-9_.,]+", "", whole)  # the number it cuts cannot be read
+        found.add(head + whole)
     return found
 
 

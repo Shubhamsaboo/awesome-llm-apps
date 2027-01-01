@@ -412,6 +412,39 @@ def missing_or_duplicate_receipt_ids_are_bad_lines():
         assert p.returncode == 1 and "BAD turn.json" in p.stdout, (rs, p.stdout, p.stderr)
 
 
+@case
+def only_whole_numbers_after_a_reference_word_are_references():
+    for msg, raw in (("本轮Step 100%", "100%"), ("当前step 84.7%", "84.7%"), ("当前Step 3.14", "3.14"), ("当前Step 47/50", "47/50"),
+                     ("当前Step 1e5", "1e5"), ("本轮#100%", "100%"), ("Step 100%", "100%"), ("at step 84.7 %", "84.7 %"),
+                     ("Step 3.14s", "3.14s"), ("step 1,200", "1,200"),
+                     ("第84.7%节", "84.7%"), ("如图84.7%", "84.7%"), ("见表3.2ms", "3.2ms"), ("训练3万 84.7%", "84.7%")):
+        assert [n[0] for n in R.numbers(msg, strong_only=True)] == [raw], msg
+    for msg in ("见Step 120", "在line 120处", "Step 120完成", "Section 3.2 and Figure 12.4.", "见 Table 3.2", "part 1/2",
+                "Section 3.2中的说明", "Table 3.2の結果", "详见第3.2节", "第 3.2.1 章", "如图3.2所示", "见表 12.4。"):
+        assert R.numbers(msg, strong_only=True) == [], msg
+
+
+@case
+def a_quote_that_cuts_an_exponent_fraction_version_or_name_is_rejected():
+    for source, quote, value in (
+        ("误差为1e-120元", "20元", "120"), ("误差为1.5e120元", "0元", "120"), ("已通过47/500项", "00项", "500"), ("已通过47 / 500项", "00项", "500"),
+        ("版本1.2.345版", "345版", "345"), ("版本1.2.345版", "45版", "345"), ("编号abc120号", "20号", "20"), ("编号x1.500号", "500号", "500"),
+        ("error 1e-120 here", "20 here", "120"), ("passed 47/500 tests", "00 tests", "500"), ("release 1.2.345 is out", "45 is", "45"),
+        ("误差为1e-120元", "-120元", "-120"), ("误差为3.25e-500元", "e-500元", "500"), ("已通过47 / 500项", "/ 500项", "500"), ("到2026-10-27为止", "到2026-", "2026"),
+        ("日期2026-10-27号", "7号", "27"), ("版本2.1.345版", "版本2", "2.1"), ("见a.py:1200行", "200行", "1200"), ("rate 1.5e120abc", "0abc", "1"),
+        ("rate 3.25abc", "25abc", "3"), ("rate 1.5e-5abc", "-5abc", "1"), ("done 250 / 1000abc", "/ 1000a", "250"), ("时间14:35分", "5分", "35"),
+        ("于2026-10-27 14:35", "7 14:", "3535"), ("2026-10-27 14:35 INFO done", "14:35 INFO", "35"),
+        ("価格は1万2500円", "1万2500円", "2500"), ("가격은 3만 5000원", "3만 5000원", "5000"),
+    ):
+        d = project([{"id": "r1", "value": value, "kind": "file", "path": "log.txt", "quote": quote}], files={"log.txt": ""})
+        open(os.path.join(d, "log.txt"), "w", encoding="utf-8").write(source)
+        assert "r1" in bad_ids(d), (source, quote, value)
+    for source, quote, value in (("误差为1e-120元", "1e-120元", "1e-120"), ("已通过47/500项", "00项", "47/500"), ("利润为1203元", "03元", "1203"),
+                                 ("编号abc120号，共47/500项", "20号，共47/5", "47/500"), ("acc84.7%的", "84.7%的", "84.7%"), ("src/a.py:120", "120", "120"),
+                                 ("wrote ckpt-1.2.3-0.847.pt", "0.847.pt", "0.847"), ("acme-2.1.0-500 passed", "00 passed", "500"), ("损失1.2万元", "1.2万元", "1.2")):
+        assert R.mismatch({"quote": quote, "value": value}, R.parse_value(value), source) == "", (source, quote)
+
+
 def hook(cmd, payload, env=None):
     p = subprocess.run([sys.executable, SCRIPT, cmd], input=json.dumps(payload), capture_output=True, text=True,
                        encoding="utf-8", env=dict(os.environ, **(env or {})))
