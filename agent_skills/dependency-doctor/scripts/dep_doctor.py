@@ -11,7 +11,7 @@ PyPI lookups for exact Python pins so fully yanked releases can be reported.
 import argparse
 import codecs
 from collections import Counter, defaultdict
-from itertools import combinations
+from itertools import combinations, zip_longest
 import json
 from pathlib import Path
 import re
@@ -596,6 +596,17 @@ def exact_pin(entry):
     return None
 
 
+def pins_conflict(left, right):
+    """Compare numeric Python releases with PEP 440 zero padding."""
+    a, b = exact_pin(left), exact_pin(right)
+    if not a or not b:
+        return False
+    if left["ecosystem"] != "npm" and all(re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", v) for v in (a, b)):
+        return any(x.lstrip("0") != y.lstrip("0")
+                   for x, y in zip_longest(a.split("."), b.split("."), fillvalue="0"))
+    return a != b
+
+
 def make_finding(severity, kind, entry, why, fix):
     """Create one finding in the public JSON shape."""
     return {
@@ -679,10 +690,7 @@ def offline_findings(entries):
         conflicting_pairs = [
             (left, right)
             for left, right in comparable_pairs
-            if exact_pin(left)
-            and exact_pin(right)
-            and exact_pin(left) != exact_pin(right)
-            and not has_differing_non_python_markers(left, right)
+            if pins_conflict(left, right)
         ]
         if conflicting_pairs:
             conflict_entries = conflicting_pairs[0]

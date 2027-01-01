@@ -95,6 +95,10 @@ def check_requirements(root):
         "requests\n"
         "urllib3==1.26.18\n"
         "urllib3==2.2.2\n"
+        "example==1.2\n"
+        "example==1.2.0.0\n"
+        "other==1.2\n"
+        "other==1.2.0.1\n"
         "-r shared-requirements.txt\n"
         "# a comment is not a dependency\n",
         encoding="utf-8",
@@ -112,6 +116,8 @@ def check_requirements(root):
     check_finding(report, "duplicate-constraint", "requests", "medium", "one")
     check_finding(report, "conflicting-constraints", "urllib3", "high", "choose")
 
+    check_finding(report, "duplicate-constraint", "example", "medium", "one")
+    check_finding(report, "conflicting-constraints", "other", "high", "choose")
     required = {"severity", "kind", "package", "line", "why", "fix"}
     check(
         "every finding follows the JSON contract",
