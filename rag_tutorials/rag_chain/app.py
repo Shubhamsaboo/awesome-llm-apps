@@ -48,35 +48,40 @@ def add_to_db(uploaded_files):
         st.error("No files uploaded!")
         return
 
+    os.makedirs("./temp", exist_ok=True)
     for uploaded_file in uploaded_files:
-        # Save the uploaded file to a temporary path
-        temp_file_path = os.path.join("./temp", uploaded_file.name)
-        os.makedirs(os.path.dirname(temp_file_path), exist_ok=True)
+        # Strip directory components so uploaded filenames cannot escape ./temp.
+        safe_name = os.path.basename(uploaded_file.name) or "upload.pdf"
+        temp_file_path = os.path.join("./temp", safe_name)
 
-        with open(temp_file_path, "wb") as temp_file:
-            temp_file.write(uploaded_file.getbuffer())
+        try:
+            with open(temp_file_path, "wb") as temp_file:
+                temp_file.write(uploaded_file.getbuffer())
 
-        # Load the file using PyPDFLoader
-        loader = PyPDFLoader(temp_file_path)
-        data = loader.load()
+            # Load the file using PyPDFLoader
+            loader = PyPDFLoader(temp_file_path)
+            data = loader.load()
+            if not data:
+                continue
 
-        # Store metadata and content
-        doc_metadata = [data[i].metadata for i in range(len(data))]
-        doc_content = [data[i].page_content for i in range(len(data))]
+            # Store metadata and content
+            doc_metadata = [doc.metadata for doc in data]
+            doc_content = [doc.page_content for doc in data]
 
-        # Split documents into smaller chunks
-        st_text_splitter = SentenceTransformersTokenTextSplitter(
-            model_name="sentence-transformers/all-mpnet-base-v2",
-            chunk_size=100,
-            chunk_overlap=50
-        )
-        st_chunks = st_text_splitter.create_documents(doc_content, doc_metadata)
+            # Split documents into smaller chunks
+            st_text_splitter = SentenceTransformersTokenTextSplitter(
+                model_name="sentence-transformers/all-mpnet-base-v2",
+                chunk_size=100,
+                chunk_overlap=50
+            )
+            st_chunks = st_text_splitter.create_documents(doc_content, doc_metadata)
 
-        # Add chunks to database
-        db.add_documents(st_chunks)
-
-        # Remove the temporary file after processing
-        os.remove(temp_file_path)
+            # Add chunks to database
+            if st_chunks:
+                db.add_documents(st_chunks)
+        finally:
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
 
 def run_rag_chain(query):
     """Processes a query using a Retrieval-Augmented Generation (RAG) chain.
