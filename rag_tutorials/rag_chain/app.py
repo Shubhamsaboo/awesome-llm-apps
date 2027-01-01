@@ -1,4 +1,5 @@
 import os
+import tempfile
 import streamlit as st
 
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
@@ -50,15 +51,24 @@ def add_to_db(uploaded_files):
 
     os.makedirs("./temp", exist_ok=True)
     for uploaded_file in uploaded_files:
-        # Strip directory components so uploaded filenames cannot escape ./temp.
+        # Strip directory components and use a unique temp file so concurrent uploads
+        # never collide and pre-existing files in ./temp are never overwritten or deleted.
         safe_name = os.path.basename(uploaded_file.name) or "upload.pdf"
-        temp_file_path = os.path.join("./temp", safe_name)
+        stem, ext = os.path.splitext(safe_name)
+        temp_file_path = None
 
         try:
-            with open(temp_file_path, "wb") as temp_file:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir="./temp",
+                prefix=f"{stem}_",
+                suffix=ext or ".pdf",
+                delete=False,
+            ) as temp_file:
+                temp_file_path = temp_file.name
                 temp_file.write(uploaded_file.getbuffer())
 
-            # Load the file using PyPDFLoader
+            # Load the file using PyPDFLoader after closing the handle (required on Windows).
             loader = PyPDFLoader(temp_file_path)
             data = loader.load()
             if not data:
@@ -74,13 +84,17 @@ def add_to_db(uploaded_files):
                 chunk_size=100,
                 chunk_overlap=50
             )
-            st_chunks = st_text_splitter.create_documents(doc_content, doc_metadata)
+            st_chunks = [
+                chunk
+                for chunk in st_text_splitter.create_documents(doc_content, doc_metadata)
+                if getattr(chunk, "page_content", str(chunk)).strip()
+            ]
 
             # Add chunks to database
             if st_chunks:
                 db.add_documents(st_chunks)
         finally:
-            if os.path.exists(temp_file_path):
+            if temp_file_path and os.path.exists(temp_file_path):
                 os.remove(temp_file_path)
 
 def run_rag_chain(query):

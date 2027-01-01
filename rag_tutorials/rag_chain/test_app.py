@@ -90,7 +90,7 @@ class AddToDbTests(unittest.TestCase):
         app, stubs = self._load_app()
         app.PyPDFLoader.return_value.load.return_value = [SimpleNamespace(page_content="hello", metadata={"page": 0})]
         splitter = stubs["langchain_text_splitters.sentence_transformers"].SentenceTransformersTokenTextSplitter
-        splitter.return_value.create_documents.return_value = ["chunk"]
+        splitter.return_value.create_documents.return_value = [SimpleNamespace(page_content="chunk")]
         uploaded = SimpleNamespace(name="../../escaped.pdf", getbuffer=lambda: b"%PDF-1.4")
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -100,10 +100,75 @@ class AddToDbTests(unittest.TestCase):
             os.chdir(work_dir)
             try:
                 app.add_to_db([uploaded])
-                loaded_path = app.PyPDFLoader.call_args.args[0]
-                self.assertEqual(Path(loaded_path), Path("./temp/escaped.pdf"))
+                loaded_path = Path(app.PyPDFLoader.call_args.args[0])
+                self.assertEqual(loaded_path.parent.resolve(), (work_dir / "temp").resolve())
+                self.assertTrue(loaded_path.name.startswith("escaped_"))
+                self.assertTrue(loaded_path.name.endswith(".pdf"))
                 self.assertFalse(Path(tmpdir, "escaped.pdf").exists())
-                app.db.add_documents.assert_called_once_with(["chunk"])
+                self.assertFalse(loaded_path.exists())
+                self.assertEqual(len(app.db.add_documents.call_args.args[0]), 1)
+            finally:
+                os.chdir(prev_cwd)
+
+    def test_add_to_db_filters_whitespace_only_chunks(self):
+        app, stubs = self._load_app()
+        app.PyPDFLoader.return_value.load.return_value = [SimpleNamespace(page_content="   \n\t ", metadata={"page": 0})]
+        splitter = stubs["langchain_text_splitters.sentence_transformers"].SentenceTransformersTokenTextSplitter
+        splitter.return_value.create_documents.return_value = [
+            SimpleNamespace(page_content="   \n\t "),
+            SimpleNamespace(page_content=""),
+        ]
+        uploaded = SimpleNamespace(name="blank.pdf", getbuffer=lambda: b"%PDF-1.4")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                app.add_to_db([uploaded])
+                app.db.add_documents.assert_not_called()
+            finally:
+                os.chdir(prev_cwd)
+
+    def test_add_to_db_preserves_preexisting_file_on_failed_open(self):
+        app, _ = self._load_app()
+        uploaded = SimpleNamespace(name="report.pdf", getbuffer=lambda: b"%PDF-1.4")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                existing = Path("temp", "report.pdf")
+                existing.parent.mkdir(parents=True, exist_ok=True)
+                existing.write_bytes(b"existing-data")
+                with patch("tempfile.NamedTemporaryFile", side_effect=PermissionError("denied")):
+                    with self.assertRaises(PermissionError):
+                        app.add_to_db([uploaded])
+                self.assertTrue(existing.exists())
+                self.assertEqual(existing.read_bytes(), b"existing-data")
+            finally:
+                os.chdir(prev_cwd)
+
+    def test_add_to_db_uses_unique_temp_files_for_same_basename(self):
+        app, stubs = self._load_app()
+        seen_paths = []
+
+        def fake_loader(path):
+            seen_paths.append(path)
+            return SimpleNamespace(load=lambda: [SimpleNamespace(page_content="ok", metadata={"page": 0})])
+
+        app.PyPDFLoader.side_effect = fake_loader
+        splitter = stubs["langchain_text_splitters.sentence_transformers"].SentenceTransformersTokenTextSplitter
+        splitter.return_value.create_documents.return_value = [SimpleNamespace(page_content="ok")]
+        first = SimpleNamespace(name="x/report.pdf", getbuffer=lambda: b"first")
+        second = SimpleNamespace(name="y/report.pdf", getbuffer=lambda: b"second")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            prev_cwd = os.getcwd()
+            os.chdir(tmpdir)
+            try:
+                app.add_to_db([first, second])
+                self.assertEqual(len(seen_paths), 2)
+                self.assertNotEqual(seen_paths[0], seen_paths[1])
             finally:
                 os.chdir(prev_cwd)
 
