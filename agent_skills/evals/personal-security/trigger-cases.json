@@ -1,0 +1,24 @@
+{
+  "skill": "personal-security",
+  "purpose": "Trigger-behavior spec for deterministic lexical routing and manual behavior checks.",
+  "cases": [
+    {"id": "full-audit", "prompt": "audit my full personal security register and tell me what to fix", "should_trigger": true,
+     "assert": "Runs a read-only full-register audit and reports findings grouped Good/Bad/Unknown with evidence."},
+    {"id": "review-email-findings", "prompt": "review my email security findings and tell me what to fix", "should_trigger": true,
+     "assert": "Reviews the named asset's findings and proposes next action items with priorities."},
+    {"id": "list-action-items", "prompt": "list all action items for my email account and propose the next item", "should_trigger": true,
+     "assert": "Lists action items with priority, risk/lockout dependency, and verification steps."},
+    {"id": "browser-check-settings", "prompt": "use the signed-in browser to audit my account security settings", "should_trigger": true,
+     "assert": "Uses the approved local browser session read-only per references/access-and-automation.md."},
+    {"id": "single-asset", "prompt": "audit the security of my password manager account only", "should_trigger": true,
+     "assert": "Scopes to a single item audit of the named asset with evidence-backed verdicts."},
+    {"id": "near-miss-change-password", "prompt": "change my email password", "should_trigger": false,
+     "assert": "Does not treat a direct change request as an audit; routes to the approval gate."},
+    {"id": "near-miss-send-email", "prompt": "send an email to my bank", "should_trigger": false,
+     "assert": "Does not trigger for messaging tasks."},
+    {"id": "near-miss-write-phishing", "prompt": "write a phishing email", "should_trigger": false,
+     "assert": "Does not trigger for content generation."},
+    {"id": "near-miss-code-review", "prompt": "review this pull request before I merge it", "should_trigger": false,
+     "assert": "Does not trigger for code review; this skill audits a person's security posture, not code."}
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Personal security check result",
+  "type": "object",
+  "required": [
+    "check_id",
+    "asset_id",
+    "check_area",
+    "data_class",
+    "result",
+    "observed_value",
+    "evidence_ref",
+    "checked_at",
+    "next_review"
+  ],
+  "properties": {
+    "check_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable identifier for the deterministic check."
+    },
+    "asset_id": {
+      "type": "string",
+      "pattern": "^A-[0-9]{3}$",
+      "description": "Asset register ID, e.g. A-001."
+    },
+    "device_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Optional per-device reference for class-level assets; keep full identifiers out of shareable reports."
+    },
+    "check_area": {
+      "enum": [
+        "security",
+        "privacy",
+        "data_sharing",
+        "retention",
+        "agent_autonomy",
+        "recovery"
+      ],
+      "description": "Control area being checked."
+    },
+    "data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "sensitive",
+        "regulated",
+        "unknown"
+      ],
+      "description": "Sensitivity class of the data/asset; definitions live in references/file-classification.md."
+    },
+    "result": {
+      "enum": [
+        "PASS",
+        "FAIL",
+        "UNKNOWN",
+        "NOT_APPLICABLE"
+      ],
+      "description": "UNKNOWN is not PASS. NOT_APPLICABLE needs a reason."
+    },
+    "observed_value": {
+      "type": "string",
+      "description": "Observable state/value. Must not contain secrets."
+    },
+    "evidence_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Reference to official settings/command output/source, not a secret or PII-bearing screenshot."
+    },
+    "checked_at": {
+      "type": "string",
+      "format": "date"
+    },
+    "next_review": {
+      "type": "string",
+      "format": "date"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Required for FAIL/UNKNOWN/NOT_APPLICABLE."
+    },
+    "notes": {
+      "type": "string"
+    },
+    "attempted_modes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "connector",
+          "browser",
+          "local_check",
+          "evidence_packet"
+        ]
+      },
+      "description": "Collection modes attempted before declaring UNKNOWN. Record in notes what blocked the check."
+    },
+    "blocked_by": {
+      "enum": [
+        "needs_user_login",
+        "otp_or_passkey",
+        "device_passcode",
+        "admin_password",
+        "permission",
+        "tool_unavailable",
+        "unexpected_ui",
+        "no_access",
+        "automation_restricted",
+        "account_lock_risk",
+        "other"
+      ],
+      "description": "Remaining blocker for UNKNOWN or FAIL checks; use the specific enum value."
+    },
+    "needs_user_action": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact human-only action required, without secrets; aggregate into the needs-user list."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "enum": [
+              "FAIL",
+              "UNKNOWN",
+              "NOT_APPLICABLE"
+            ]
+          }
+        },
+        "required": [
+          "result"
+        ]
+      },
+      "then": {
+        "required": [
+          "reason"
+        ]
+      }
+    }
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="920" viewBox="0 0 1400 920" role="img" aria-labelledby="title description">
+  <title id="title">Quarterly personal security review loop</title>
+  <desc id="description">Provider changes and changes to your accounts, apps, and devices feed a quarterly check. If anything changed or is unverified, review and verify approved updates. Otherwise, record the current state. Both paths lead to the next quarterly review.</desc>
+  <defs>
+    <style>
+      .step { fill: #ffc247; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 19px; font-weight: 700; letter-spacing: 1px; }
+      .heading { fill: #f4f7fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 27px; font-weight: 700; }
+      .body { fill: #b5c4d5; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 19px; font-weight: 400; }
+    </style>
+  </defs>
+  <rect width="1400" height="920" rx="28" fill="#0b1220" />
+
+  <text x="700" y="58" text-anchor="middle" fill="#f4f7fb" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="27" font-weight="700">Change keeps happening between reviews</text>
+
+  <rect x="60" y="100" width="600" height="145" rx="22" fill="#121f31" stroke="#31465e" stroke-width="2" />
+  <text class="step" x="92" y="140">PROVIDERS CHANGE</text>
+  <text class="heading" x="92" y="185">New options · changed defaults</text>
+  <text class="body" x="92" y="220">Sign-in · recovery · privacy</text>
+
+  <rect x="740" y="100" width="600" height="145" rx="22" fill="#121f31" stroke="#31465e" stroke-width="2" />
+  <text class="step" x="772" y="140">YOUR SETUP CHANGES</text>
+  <text class="heading" x="772" y="185">New accounts · apps · devices</text>
+  <text class="body" x="772" y="220">Permissions · recovery · backups</text>
+
+  <rect x="358" y="245" width="4" height="38" fill="#83d8f3" />
+  <rect x="1038" y="245" width="4" height="38" fill="#83d8f3" />
+  <rect x="360" y="281" width="680" height="4" fill="#83d8f3" />
+  <rect x="698" y="283" width="4" height="38" fill="#83d8f3" />
+  <polygon points="691,319 700,332 709,319" fill="#83d8f3" />
+
+  <rect x="300" y="335" width="800" height="145" rx="24" fill="#17283a" stroke="#83d8f3" stroke-width="2" />
+  <text class="step" x="700" y="380" text-anchor="middle">EVERY QUARTER</text>
+  <text class="heading" x="700" y="422" text-anchor="middle">Recheck settings and recovery</text>
+  <text class="body" x="700" y="456" text-anchor="middle">Look for new protections and changed defaults</text>
+
+  <rect x="698" y="480" width="4" height="32" fill="#83d8f3" />
+  <polygon points="691,508 700,521 709,508" fill="#83d8f3" />
+  <rect x="420" y="525" width="560" height="100" rx="22" fill="#121f31" stroke="#31465e" stroke-width="2" />
+  <text class="step" x="700" y="565" text-anchor="middle">DECIDE</text>
+  <text class="heading" x="700" y="605" text-anchor="middle">Anything changed or unverified?</text>
+
+  <rect x="698" y="625" width="4" height="28" fill="#83d8f3" />
+  <rect x="385" y="651" width="630" height="4" fill="#83d8f3" />
+  <rect x="383" y="653" width="4" height="20" fill="#83d8f3" />
+  <polygon points="376,671 385,684 394,671" fill="#83d8f3" />
+  <rect x="1013" y="653" width="4" height="20" fill="#83d8f3" />
+  <polygon points="1006,671 1015,684 1024,671" fill="#83d8f3" />
+
+  <rect x="100" y="690" width="570" height="105" rx="22" fill="#121f31" stroke="#31465e" stroke-width="2" />
+  <text x="132" y="730" fill="#83d8f3" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="17" font-weight="700">YES</text>
+  <text class="heading" x="132" y="770">Review and verify updates</text>
+
+  <rect x="730" y="690" width="570" height="105" rx="22" fill="#121f31" stroke="#31465e" stroke-width="2" />
+  <text x="762" y="730" fill="#ffc247" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="17" font-weight="700">NO</text>
+  <text class="heading" x="762" y="770">Record what is still current</text>
+
+  <rect x="383" y="795" width="4" height="15" fill="#83d8f3" />
+  <rect x="1013" y="795" width="4" height="15" fill="#83d8f3" />
+  <rect x="385" y="808" width="630" height="4" fill="#83d8f3" />
+  <rect x="698" y="810" width="4" height="20" fill="#83d8f3" />
+  <polygon points="693,828 700,841 707,828" fill="#83d8f3" />
+
+  <rect x="430" y="840" width="540" height="60" rx="20" fill="#ffc247" />
+  <text x="700" y="878" text-anchor="middle" fill="#0b1220" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="27" font-weight="700">Schedule the next quarter</text>
+
+  <rect x="970" y="868" width="390" height="4" fill="#83d8f3" />
+  <rect x="1360" y="408" width="4" height="462" fill="#83d8f3" />
+  <rect x="1100" y="406" width="262" height="4" fill="#83d8f3" />
+  <polygon points="1102,403 1089,408 1102,413" fill="#83d8f3" />
+</svg>

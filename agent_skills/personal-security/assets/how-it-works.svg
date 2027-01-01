@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="690" viewBox="0 0 1400 690" role="img" aria-labelledby="title description">
+  <title id="title">How a Personal Security review works</title>
+  <desc id="description">Choose a review scope, build a private inventory, check security and recovery, review and prioritize findings, then approve any change. Approved changes are made and verified; otherwise, keep the plan and resolve blockers.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="strokeWidth">
+      <path d="M1 1 L11 6 L1 11 Z" fill="#83d8f3" />
+    </marker>
+    <style>
+      .bg { fill: #0b1220; }
+      .card { fill: #121f31; stroke: #31465e; stroke-width: 2; }
+      .step { fill: #ffc247; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 19px; font-weight: 700; letter-spacing: 1px; }
+      .heading { fill: #f4f7fb; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 27px; font-weight: 700; }
+      .body { fill: #b5c4d5; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 19px; font-weight: 400; }
+      .line { fill: none; stroke: #83d8f3; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrow); }
+      .decision { fill: #17283a; stroke: #83d8f3; stroke-width: 2; }
+      .branch { fill: #101c2c; stroke: #40536a; stroke-width: 2; }
+      .yes { fill: #ffc247; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 17px; font-weight: 700; }
+      .no { fill: #83d8f3; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 17px; font-weight: 700; }
+    </style>
+  </defs>
+  <rect class="bg" width="1400" height="690" rx="28" />
+
+  <g aria-label="Review steps">
+    <rect class="card" x="50" y="105" width="285" height="190" rx="22" />
+    <text class="step" x="78" y="145">01 · SCOPE</text>
+    <text class="heading" x="78" y="195">Choose scope</text>
+    <text class="body" x="78" y="239">Full review or one item</text>
+
+    <rect class="card" x="385" y="105" width="285" height="190" rx="22" />
+    <text class="step" x="413" y="145">02 · INVENTORY</text>
+    <text class="heading" x="413" y="190">Build a private</text>
+    <text class="heading" x="413" y="222">inventory</text>
+    <text class="body" x="413" y="263">Use generic labels</text>
+
+    <rect class="card" x="720" y="105" width="285" height="190" rx="22" />
+    <text class="step" x="748" y="145">03 · CHECK</text>
+    <text class="heading" x="748" y="190">Check security</text>
+    <text class="heading" x="748" y="222">and recovery</text>
+    <text class="body" x="748" y="263">Start with read-only checks</text>
+
+    <rect class="card" x="1055" y="105" width="285" height="190" rx="22" />
+    <text class="step" x="1083" y="145">04 · REVIEW</text>
+    <text class="heading" x="1083" y="190">Review and</text>
+    <text class="heading" x="1083" y="222">prioritize findings</text>
+    <text class="body" x="1083" y="263">Decide what matters first</text>
+  </g>
+
+  <rect x="345" y="198" width="27" height="4" fill="#83d8f3" />
+  <polygon points="372,193 383,200 372,207" fill="#83d8f3" />
+  <rect x="680" y="198" width="27" height="4" fill="#83d8f3" />
+  <polygon points="707,193 718,200 707,207" fill="#83d8f3" />
+  <rect x="1015" y="198" width="27" height="4" fill="#83d8f3" />
+  <polygon points="1042,193 1053,200 1042,207" fill="#83d8f3" />
+  <rect x="1195" y="300" width="4" height="50" fill="#83d8f3" />
+  <rect x="700" y="348" width="497" height="4" fill="#83d8f3" />
+  <rect x="698" y="350" width="4" height="32" fill="#83d8f3" />
+  <polygon points="693,382 700,393 707,382" fill="#83d8f3" />
+
+  <rect class="decision" x="450" y="385" width="500" height="105" rx="22" />
+  <text class="step" x="700" y="425" text-anchor="middle">05 · YOUR DECISION</text>
+  <text class="heading" x="700" y="463" text-anchor="middle">Approve a specific change?</text>
+
+  <rect x="698" y="490" width="4" height="30" fill="#83d8f3" />
+  <rect x="420" y="518" width="560" height="4" fill="#83d8f3" />
+  <rect x="418" y="520" width="4" height="22" fill="#83d8f3" />
+  <polygon points="413,542 420,553 427,542" fill="#83d8f3" />
+  <rect x="978" y="520" width="4" height="22" fill="#83d8f3" />
+  <polygon points="973,542 980,553 987,542" fill="#83d8f3" />
+
+  <rect class="branch" x="155" y="545" width="530" height="105" rx="22" />
+  <text class="no" x="185" y="582">NOT YET</text>
+  <text class="heading" x="185" y="616">Keep the plan; resolve blockers</text>
+  <text class="body" x="185" y="640">No account changes are made</text>
+
+  <rect class="branch" x="715" y="545" width="530" height="105" rx="22" />
+  <text class="yes" x="745" y="582">APPROVED</text>
+  <text class="heading" x="745" y="616">Make the change and verify</text>
+  <text class="body" x="745" y="640">Check recovery still works</text>
+</svg>

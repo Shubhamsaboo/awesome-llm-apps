@@ -67,6 +67,19 @@
       "evals_dir": "agent_skills/evals/notary"
     },
     {
+      "name": "personal-security",
+      "path": "agent_skills/personal-security",
+      "description": "Run a full personal-security audit and approved remediation from a read-only connector/MCP/API, a user-approved local browser session, or redacted evidence. Use when asked to audit personal security, review accounts/devices/recovery, analyze email findings, list action items, or fix approved issues. Do not use to change accounts, send messages, or handle secrets without the approval in this skill.",
+      "license": "MIT",
+      "metadata": {
+        "author": "Arpan Khandelwal",
+        "version": "0.2.0",
+        "source": "https://github.com/arpanps/personal-security"
+      },
+      "install": "npx skills add https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/agent_skills/personal-security",
+      "evals_dir": "agent_skills/evals/personal-security"
+    },
+    {
       "name": "project-graveyard",
       "path": "agent_skills/project-graveyard",
       "description": "Scans the developer's machine for dead side projects, autopsies each one from its git history (died at the payments wall, killed by a newer project, finished but never shipped), surfaces their personal death patterns, and picks the corpse most worth resurrecting — then helps ship it. Use when the user mentions abandoned, unfinished, or old side projects, asks \"what should I finish\", wants to revive or resurrect a project, says \"run the graveyard\", wonders why they never finish anything, or is about to start a new project that sounds like one they already built. Runs entirely locally.",
