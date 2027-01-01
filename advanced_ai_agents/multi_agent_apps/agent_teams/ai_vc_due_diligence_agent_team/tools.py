@@ -42,9 +42,9 @@ async def generate_financial_chart(
     Args:
         company_name: Name of the company being analyzed
         current_arr: Current ARR in millions (e.g., 1.2 for $1.2M)
-        bear_rates: Comma-separated YoY growth rates for bear case
-        base_rates: Comma-separated YoY growth rates for base case
-        bull_rates: Comma-separated YoY growth rates for bull case
+        bear_rates: Five comma-separated annual growth multipliers for bear case
+        base_rates: Five comma-separated annual growth multipliers for base case
+        bull_rates: Five comma-separated annual growth multipliers for bull case
         tool_context: ADK tool context for artifact saving
 
     Returns:
@@ -60,7 +60,9 @@ async def generate_financial_chart(
         bear = [float(x.strip()) for x in bear_rates.split(",")]
         base = [float(x.strip()) for x in base_rates.split(",")]
         bull = [float(x.strip()) for x in bull_rates.split(",")]
-        
+        if any(len(rates) != 5 for rates in (bear, base, bull)):
+            raise ValueError("Provide exactly five annual growth multipliers for each scenario.")
+
         # Calculate projections
         current_year = datetime.now().year
         years = list(range(current_year, current_year + len(base) + 1))
