@@ -254,15 +254,17 @@ def parse_manifest(path: str | Path) -> list[Dependency]:
     raise ValueError("Release Radar supports requirements*.txt and package.json manifests.")
 
 
-def _version_tuple(version: str | None) -> tuple[int, int, int] | None:
+def _version_tuple(version: str | None) -> tuple[int, int, int, int] | None:
     if not version:
         return None
     extracted = _extract_version(version)
     if not extracted:
         return None
-    parts = [int(part) for part in extracted.split(".")[:3]]
-    parts.extend([0] * (3 - len(parts)))
-    return parts[0], parts[1], parts[2]
+    # Some Python releases use a fourth numeric component (e.g. a build
+    # revision). Keep it in comparisons, padding shorter releases with zero.
+    parts = [int(part) for part in extracted.split(".")]
+    parts.extend([0] * (4 - len(parts)))
+    return parts[0], parts[1], parts[2], parts[3]
 
 
 def version_delta(current: str | None, released: str | None) -> str:
