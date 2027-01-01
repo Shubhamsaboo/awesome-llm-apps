@@ -40,9 +40,11 @@ class ConfigurationContextTests(unittest.TestCase):
         raglite.insert_document = Mock()
         if fail_ingestion:
             raglite.insert_document.side_effect = ValueError("fixture ingestion failure")
-        raglite.hybrid_search = Mock(return_value=([], []) if no_matches else (["new-chunk"], [0.9]))
-        raglite.retrieve_chunks = Mock(return_value=["new evidence"])
-        raglite.rerank_chunks = Mock(return_value=["new evidence"])
+        hits = (["first", "second"], [0.9, 0.8])
+        raglite.hybrid_search = Mock(return_value=([], []) if no_matches else hits)
+        chunks = [object(), object()]
+        raglite.retrieve_chunks = Mock(return_value=chunks)
+        raglite.rerank_chunks = Mock(return_value=chunks[::-1])
         if fail_at:
             getattr(raglite, fail_at).side_effect = RuntimeError("fixture search failure")
         raglite.rag = Mock(return_value=iter(["new answer"]))
@@ -98,6 +100,15 @@ class ConfigurationContextTests(unittest.TestCase):
             {"role": "assistant", "content": history[0][1]},
         ])
         self.assertEqual(state.chat_history, history + [("Follow up", "new answer")])
+
+    def test_document_answer_reuses_the_reranked_chunks(self):
+        _, _, model, config, _, _ = self.run_app(save=False, question="Follow up")
+        answer = model.rag.call_args.kwargs
+        self.assertEqual(answer["search"], model.rerank_chunks.return_value)
+        self.assertEqual(answer["max_contexts"], 5)
+        model.hybrid_search.assert_called_once_with("Follow up", num_results=20, config=config)
+        model.rerank_chunks.assert_called_once_with(
+            "Follow up", model.retrieve_chunks.return_value, config=config)
 
     def test_search_failure_does_not_add_a_general_answer_to_history(self):
         for stage in ("hybrid_search", "retrieve_chunks", "rerank_chunks"):

@@ -13,6 +13,8 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 warnings.filterwarnings("ignore", message=".*torch.classes.*")
 
+MAX_CONTEXTS = 5
+
 RAG_SYSTEM_PROMPT = """
 You are a friendly and knowledgeable assistant that provides complete and insightful answers.
 Answer the user's question using only the context below.
@@ -84,7 +86,10 @@ def perform_search(query: str) -> Optional[List[Any]]:
     Returns:
         Reranked chunks, an empty list for no matches, or None if the search failed."""
     try:
-        chunk_ids, scores = hybrid_search(query, num_results=10, config=st.session_state.my_config)
+        # Match RAGLite 0.2.1's four candidates per context when reranking.
+        chunk_ids, _ = hybrid_search(
+            query, num_results=4 * MAX_CONTEXTS, config=st.session_state.my_config
+        )
         if not chunk_ids:
             return []
         chunks = retrieve_chunks(chunk_ids, config=st.session_state.my_config)
@@ -230,9 +235,9 @@ def main():
                         response_stream = rag(
                             prompt=user_input,
                             system_prompt=RAG_SYSTEM_PROMPT,
-                            search=hybrid_search,
+                            search=reranked_chunks,
                             messages=formatted_messages,
-                            max_contexts=5,
+                            max_contexts=MAX_CONTEXTS,
                             config=st.session_state.my_config
                         )
                         
