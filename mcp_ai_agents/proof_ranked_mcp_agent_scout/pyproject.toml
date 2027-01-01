@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proof-ranked-mcp-agent-scout"
+version = "0.1.0"
+description = "Zero-auth Streamable HTTP MCP client and proof-ranked AI agent shortlist builder with optional LLM synthesis."
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+dependencies = []
+
+[project.optional-dependencies]
+openai = ["openai>=1.40.0"]
+
+[project.scripts]
+mcp-agent-scout = "scout:main"
