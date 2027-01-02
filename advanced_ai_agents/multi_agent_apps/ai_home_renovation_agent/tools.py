@@ -1,9 +1,16 @@
+import asyncio
 import os
 import logging
+import re
+from functools import wraps
+from typing import Optional
+from weakref import WeakValueDictionary
+
+from anyio import CancelScope
 from google import genai
 from google.genai import types
 from google.adk.tools import ToolContext
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -26,51 +33,169 @@ def get_gemini_image_model() -> str:
 # Helper Functions for Asset Version Management
 # ============================================================================
 
-def get_next_version_number(tool_context: ToolContext, asset_name: str) -> int:
-    """Get the next version number for a given asset name."""
-    asset_versions = tool_context.state.get("asset_versions", {})
-    current_version = asset_versions.get(asset_name, 0)
-    next_version = current_version + 1
-    return next_version
+_EDIT_SOURCE_KEY = "temp:renovation_edit_source"
+_render_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
-def update_asset_version(tool_context: ToolContext, asset_name: str, version: int, filename: str) -> None:
-    """Update the version tracking for an asset."""
-    if "asset_versions" not in tool_context.state:
-        tool_context.state["asset_versions"] = {}
-    if "asset_filenames" not in tool_context.state:
-        tool_context.state["asset_filenames"] = {}
-    
-    tool_context.state["asset_versions"][asset_name] = version
-    tool_context.state["asset_filenames"][asset_name] = filename
-    
-    # Maintain a list of all versions for this asset
-    asset_history_key = f"{asset_name}_history"
-    if asset_history_key not in tool_context.state:
-        tool_context.state[asset_history_key] = []
-    tool_context.state[asset_history_key].append({"version": version, "filename": filename})
+def _serialize_render_calls(func):
+    @wraps(func)
+    async def wrapped(tool_context: ToolContext, inputs) -> str:
+        # ADK can dispatch the rendering tools together for one model response.
+        # Run them in order so each save sees the preceding version and history.
+        turn = getattr(tool_context, "invocation_id", None)
+        if turn is None:
+            return await func(tool_context, inputs)
+
+        lock = _render_locks.get(turn)
+        if lock is None:
+            lock = asyncio.Lock()
+            _render_locks[turn] = lock
+        async with lock:
+            return await func(tool_context, inputs)
+
+    return wrapped
 
 
-def create_versioned_filename(asset_name: str, version: int, file_extension: str = "png") -> str:
-    """Create a versioned filename for an asset."""
-    return f"{asset_name}_v{version}.{file_extension}"
+async def _close_render_client(client) -> None:
+    async def close():
+        try:
+            await client.aio.aclose()
+        finally:
+            client.close()
+
+    # A browser disconnect cancels the ASGI scope, and some ADK versions also
+    # cancel the tool task directly. Keep transport cleanup separate from it.
+    with CancelScope(shield=True):
+        cleanup = asyncio.create_task(close())
+        try:
+            await asyncio.shield(cleanup)
+        except asyncio.CancelledError:
+            await asyncio.shield(cleanup)
+            raise
 
 
-def get_asset_versions_info(tool_context: ToolContext) -> str:
-    """Get information about all asset versions in the session."""
-    asset_versions = tool_context.state.get("asset_versions", {})
-    if not asset_versions:
-        return "No renovation renderings have been created yet."
-    
-    info_lines = ["Current renovation renderings:"]
-    for asset_name, current_version in asset_versions.items():
-        history_key = f"{asset_name}_history"
-        history = tool_context.state.get(history_key, [])
-        total_versions = len(history)
-        latest_filename = tool_context.state.get("asset_filenames", {}).get(asset_name, "Unknown")
-        info_lines.append(f"  • {asset_name}: {total_versions} version(s), latest is v{current_version} ({latest_filename})")
-    
-    return "\n".join(info_lines)
+# Renderings created by this app always end in _v<number>.png. The entire
+# prefix belongs to the design, including any earlier "_v" in its name.
+_RENDERING_FILE = re.compile(r"(.+)_v([1-9][0-9]*)\.png")
+
+
+def _version_number(value) -> int:
+    if type(value) is int and value > 0:
+        return value
+    if isinstance(value, str) and value.isascii() and value.isdecimal():
+        try:
+            return int(value)
+        except ValueError:
+            pass
+    return 0
+
+
+def _mapping(state, key):
+    value = state.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _history(state, key):
+    value = state.get(key)
+    return value if isinstance(value, list) else []
+
+
+def _rendering_owner(state, filename: str) -> Optional[str]:
+    data = state if isinstance(state, dict) else state.to_dict()
+    owners = {
+        name for name, saved in _mapping(data, "asset_filenames").items()
+        if saved == filename
+    }
+    for key in data:
+        if key.endswith("_history") and any(
+            isinstance(row, dict) and row.get("filename") == filename
+            for row in _history(data, key)
+        ):
+            owners.add(key.removesuffix("_history"))
+    if filename == data.get("last_generated_rendering") and data.get("current_asset_name"):
+        owners.add(data["current_asset_name"])
+    match = _RENDERING_FILE.fullmatch(filename)
+    if owners:
+        # A conflicting history row must never move a canonical filename into
+        # another design. Leave the choice to the user when the records disagree.
+        if match:
+            owners.add(match[1])
+        return next(iter(owners)) if len(owners) == 1 else None
+    # A legacy ADK session can lose all metadata for a version while the exact
+    # artifact survives. Apply this only to a filename confirmed in storage.
+    if any(filename in _mapping(data, key) for key in ("reference_images", "uploaded_images")):
+        return None
+    return match[1] if match else None
+
+
+def _next_version(state, name: str, filenames: list[str]) -> int:
+    version = _version_number(_mapping(state, "asset_versions").get(name))
+    for row in _history(state, f"{name}_history"):
+        if isinstance(row, dict):
+            version = max(version, _version_number(row.get("version")))
+    latest = _mapping(state, "asset_filenames").get(name)
+    last = state.get("last_generated_rendering") if state.get("current_asset_name") == name else None
+    for filename in [*filenames, latest, last]:
+        if isinstance(filename, str):
+            match = _RENDERING_FILE.fullmatch(filename)
+            if match and match[1] == name:
+                version = max(version, _version_number(match[2]))
+    return version + 1
+
+
+async def _save_rendering(tool_context: ToolContext, name: str, image) -> tuple[str, int]:
+    state = tool_context.state
+    version = _next_version(state, name, await tool_context.list_artifacts())
+    filename = f"{name}_v{version}.png"
+    history = f"{name}_history"
+    updates = {
+        "asset_versions": {**_mapping(state, "asset_versions"), name: version},
+        "asset_filenames": {**_mapping(state, "asset_filenames"), name: filename},
+        history: [*_history(state, history), {"version": version, "filename": filename}],
+        "last_generated_rendering": filename,
+        "current_asset_name": name,
+    }
+    # ADK artifact revisions are separate from our design versions. Assign
+    # whole state values after saving so ADK 1.x persists changes across turns.
+    await tool_context.save_artifact(filename=filename, artifact=image)
+    state.update(updates)
+    return filename, version
+
+
+async def _selected_rendering(tool_context: ToolContext, filename: str):
+    files = await tool_context.list_artifacts()
+    if filename not in files:
+        filename = filename.strip()
+    if filename not in files:
+        # Accept the cap V and image-extension variants of the same version.
+        match = re.fullmatch(r"(.+)_[vV]([1-9][0-9]*)\.(?i:png|jpe?g)", filename)
+        if match:
+            filename = f"{match[1]}_v{match[2]}.png"
+    if filename in files:
+        owner = _rendering_owner(tool_context.state, filename)
+        if owner:
+            return filename, owner
+    return None
+
+
+def _image_blob(blob) -> bool:
+    return bool(blob and blob.data and (blob.mime_type or "").startswith("image/"))
+
+
+async def _load_rendering(tool_context: ToolContext, filename: str):
+    try:
+        part = await tool_context.load_artifact(filename)
+    except OSError as error:
+        logger.warning("Could not read renovation rendering %s: %s", filename, error)
+        return None
+    if part is not None:
+        if _image_blob(part.inline_data):
+            return part
+        # Preserve image files referenced by URI, as well as inline renderings.
+        file = part.file_data
+        if file and file.file_uri and (file.mime_type or "").startswith("image/"):
+            return part
+    return None
 
 
 def get_reference_images_info(tool_context: ToolContext) -> str:
@@ -91,7 +216,7 @@ def get_reference_images_info(tool_context: ToolContext) -> str:
 async def load_reference_image(tool_context: ToolContext, filename: str):
     """Load a reference image artifact by filename."""
     try:
-        loaded_part = await tool_context.load_artifact(filename)
+        loaded_part = await _load_rendering(tool_context, filename)
         if loaded_part:
             logger.info(f"Successfully loaded reference image: {filename}")
             return loaded_part
@@ -108,6 +233,15 @@ def get_latest_reference_image_filename(tool_context: ToolContext) -> str:
     return tool_context.state.get("latest_reference_image")
 
 
+async def _requested_reference(tool_context: ToolContext, requested: str):
+    filename = get_latest_reference_image_filename(tool_context) if requested == "latest" else requested
+    return await load_reference_image(tool_context, filename) if filename else None
+
+
+def _missing_reference(requested: str) -> str:
+    return f'Could not load the reference "{requested}". Select an available reference or retry without one.'
+
+
 # ============================================================================
 # Pydantic Input Models
 # ============================================================================
@@ -121,16 +255,34 @@ class GenerateRenovationRenderingInput(BaseModel):
 
 
 class EditRenovationRenderingInput(BaseModel):
-    artifact_filename: str = Field(default=None, description="The filename of the rendering artifact to edit. If not provided, uses the last generated rendering.")
+    artifact_filename: str = Field(default=None, description="The filename of the rendering artifact to edit. If omitted or empty, uses the last generated rendering.")
     prompt: str = Field(..., description="The prompt describing the desired changes (e.g., 'make cabinets darker', 'add pendant lights', 'change floor to hardwood').")
-    asset_name: str = Field(default=None, description="Optional: specify asset name for the new version (defaults to incrementing current asset).")
+    asset_name: str = Field(default=None, description="Optional: specify asset name for the new version (defaults to the design being edited).")
     reference_image_filename: str = Field(default=None, description="Optional: filename of a reference image to guide the edit. Use 'latest' for most recent upload.")
+
+
+    @field_validator("artifact_filename", mode="before")
+    @classmethod
+    def _normalize_null_filename(cls, value):
+        # Keep the existing string schema for older ADK tool declaration APIs.
+        return "" if value is None else value
+
+
+def snapshot_edit_source(callback_context, llm_response) -> None:
+    """Capture the default source before any edit in this model response runs."""
+    content = llm_response.content
+    if content and any(
+        part.function_call and part.function_call.name == edit_renovation_rendering.__name__
+        for part in (content.parts or ())
+    ):
+        callback_context.state[_EDIT_SOURCE_KEY] = callback_context.state.get("last_generated_rendering", "")
 
 
 # ============================================================================
 # Image Generation Tool
 # ============================================================================
 
+@_serialize_render_calls
 async def generate_renovation_rendering(tool_context: ToolContext, inputs: GenerateRenovationRenderingInput) -> str:
     """
     Generates a photorealistic rendering of a renovated space based on the design plan.
@@ -145,33 +297,24 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
     logger.info("Starting renovation rendering generation")
     client = None
     try:
-        client = genai.Client()
-        
-        # Handle inputs that might come as dict instead of Pydantic model
         if isinstance(inputs, dict):
             inputs = GenerateRenovationRenderingInput(**inputs)
-        
-        # Handle reference images (current room photo or inspiration)
+
         reference_images = []
-        
         if inputs.current_room_photo:
-            current_photo_part = await load_reference_image(tool_context, inputs.current_room_photo)
-            if current_photo_part:
-                reference_images.append(current_photo_part)
-                logger.info(f"Using current room photo: {inputs.current_room_photo}")
-        
+            room = await load_reference_image(tool_context, inputs.current_room_photo)
+            if room is None:
+                return _missing_reference(inputs.current_room_photo)
+            reference_images.append(room)
+
         if inputs.inspiration_image:
-            if inputs.inspiration_image == "latest":
-                insp_filename = get_latest_reference_image_filename(tool_context)
-            else:
-                insp_filename = inputs.inspiration_image
-            
-            if insp_filename:
-                inspiration_part = await load_reference_image(tool_context, insp_filename)
-                if inspiration_part:
-                    reference_images.append(inspiration_part)
-                    logger.info(f"Using inspiration image: {insp_filename}")
-        
+            inspiration = await _requested_reference(tool_context, inputs.inspiration_image)
+            if inspiration is None:
+                return _missing_reference(inputs.inspiration_image)
+            reference_images.append(inspiration)
+
+        client = genai.Client()
+
         # Build the enhanced prompt using SLC formula (Subject, Lighting, Camera)
         base_rewrite_prompt = f"""
         Create an ultra-detailed, photorealistic prompt for generating a professional interior design photograph.
@@ -250,11 +393,6 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
             ],
         )
 
-        # Generate versioned filename
-        version = get_next_version_number(tool_context, inputs.asset_name)
-        artifact_filename = create_versioned_filename(inputs.asset_name, version)
-        logger.info(f"Generating rendering with artifact filename: {artifact_filename} (version {version})")
-
         # Generate the image
         async for chunk in await client.aio.models.generate_content_stream(
             model=model,
@@ -267,7 +405,7 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
             # in this chunk or in earlier chunks of the stream.
             inline_data = next((
                 part.inline_data for part in (chunk.candidates[0].content.parts or [])
-                if not part.thought and part.inline_data and part.inline_data.data
+                if not part.thought and _image_blob(part.inline_data)
             ), None)
             if inline_data is not None:
                 
@@ -276,21 +414,10 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
                 image_part = types.Part(inline_data=inline_data)
                 
                 try:
-                    # Save the image as an artifact. Do NOT rebind `version` from
-                    # the return value: that is ADK's per-filename artifact revision,
-                    # not our asset version counter (already set by get_next_version_number).
-                    await tool_context.save_artifact(
-                        filename=artifact_filename, 
-                        artifact=image_part
+                    artifact_filename, version = await _save_rendering(
+                        tool_context, inputs.asset_name, image_part
                     )
-                    
-                    # Update version tracking
-                    update_asset_version(tool_context, inputs.asset_name, version, artifact_filename)
-                    
-                    # Store in session state
-                    tool_context.state["last_generated_rendering"] = artifact_filename
-                    tool_context.state["current_asset_name"] = inputs.asset_name
-                    
+
                     logger.info(f"Saved rendering as artifact '{artifact_filename}' (version {version})")
                     
                     return f"✅ Renovation rendering generated successfully!\n\nThe rendering has been saved and is available in the artifacts panel. Artifact name: {inputs.asset_name} (version {version}).\n\nNote: The image is stored as an artifact and can be accessed through the session artifacts, not as a direct image link."
@@ -310,14 +437,14 @@ async def generate_renovation_rendering(tool_context: ToolContext, inputs: Gener
         return f"An error occurred while generating the rendering: {e}"
     finally:
         if client is not None:
-            await client.aio.aclose()
-            client.close()
+            await _close_render_client(client)
 
 
 # ============================================================================
 # Image Editing Tool
 # ============================================================================
 
+@_serialize_render_calls
 async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenovationRenderingInput) -> str:
     """
     Edits an existing renovation rendering based on feedback or refinements.
@@ -332,84 +459,35 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
 
     client = None
     try:
-        client = genai.Client()
-        
-        # Handle inputs that might come as dict instead of Pydantic model
         if isinstance(inputs, dict):
             inputs = EditRenovationRenderingInput(**inputs)
-        
-        # Get artifact_filename from session state if not provided
-        artifact_filename = inputs.artifact_filename
-        if not artifact_filename:
-            artifact_filename = tool_context.state.get("last_generated_rendering")
-            if not artifact_filename:
-                return "❌ No artifact_filename provided and no previous rendering found in session. Please generate a rendering first using generate_renovation_rendering."
-            logger.info(f"Using last generated rendering from session: {artifact_filename}")
-        
-        # Validate filename format - check for common hallucination patterns
-        if "_v0." in artifact_filename:
-            # Version 0 doesn't exist - the first version is always v1
-            logger.warning(f"Invalid version v0 detected in filename: {artifact_filename}")
-            corrected_filename = artifact_filename.replace("_v0.", "_v1.")
-            logger.info(f"Attempting corrected filename: {corrected_filename}")
-            artifact_filename = corrected_filename
-        
-        # Load the existing rendering
-        logger.info(f"Loading artifact: {artifact_filename}")
-        loaded_image_part = None
-        try:
-            loaded_image_part = await tool_context.load_artifact(artifact_filename)
-        except Exception as e:
-            logger.error(f"Error loading artifact: {e}")
-        
-        # If loading failed, try to find the most recent version of this asset
-        if not loaded_image_part:
-            # Extract base asset name and try to find any existing version
-            base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else artifact_filename.replace('.png', '')
-            asset_filenames = tool_context.state.get("asset_filenames", {})
-            
-            # Check if we have any version of this asset
-            if base_name in asset_filenames:
-                fallback_filename = asset_filenames[base_name]
-                logger.info(f"Attempting fallback to known artifact: {fallback_filename}")
-                try:
-                    loaded_image_part = await tool_context.load_artifact(fallback_filename)
-                    if loaded_image_part:
-                        artifact_filename = fallback_filename
-                        logger.info(f"Successfully loaded fallback artifact: {fallback_filename}")
-                except Exception as e:
-                    logger.error(f"Fallback load also failed: {e}")
-            
-            # Last resort: try the last generated rendering
-            if not loaded_image_part:
-                last_rendering = tool_context.state.get("last_generated_rendering")
-                if last_rendering and last_rendering != artifact_filename:
-                    logger.info(f"Attempting last resort fallback to: {last_rendering}")
-                    try:
-                        loaded_image_part = await tool_context.load_artifact(last_rendering)
-                        if loaded_image_part:
-                            artifact_filename = last_rendering
-                            logger.info(f"Successfully loaded last resort artifact: {last_rendering}")
-                    except Exception as e:
-                        logger.error(f"Last resort load also failed: {e}")
-        
-        if not loaded_image_part:
-            available_renderings = get_asset_versions_info(tool_context)
-            return f"❌ Could not find rendering artifact: {inputs.artifact_filename}\n\n{available_renderings}\n\nPlease use one of the available artifact filenames, or generate a new rendering first."
 
-        # Handle reference image if specified
+        filename = inputs.artifact_filename
+        if not filename or not filename.strip():
+            filename = tool_context.state.get(
+                _EDIT_SOURCE_KEY, tool_context.state.get("last_generated_rendering")
+            )
+        if not isinstance(filename, str) or not filename:
+            available = await list_renovation_renderings(tool_context)
+            return f"No previous rendering is selected. Please select a saved file or generate one first.\n\n{available}"
+
+        selected = await _selected_rendering(tool_context, filename)
+        if not selected:
+            available = await list_renovation_renderings(tool_context)
+            return f"Please select an exact rendering filename.\n\n{available}"
+
+        artifact_filename, owner = selected
+        loaded_image_part = await _load_rendering(tool_context, artifact_filename)
+        if not loaded_image_part:
+            return f"Could not load {artifact_filename}. Please select an available rendering."
+
         reference_image_part = None
         if inputs.reference_image_filename:
-            if inputs.reference_image_filename == "latest":
-                ref_filename = get_latest_reference_image_filename(tool_context)
-            else:
-                ref_filename = inputs.reference_image_filename
-            
-            if ref_filename:
-                reference_image_part = await load_reference_image(tool_context, ref_filename)
-                if reference_image_part:
-                    logger.info(f"Using reference image for editing: {ref_filename}")
+            reference_image_part = await _requested_reference(tool_context, inputs.reference_image_filename)
+            if reference_image_part is None:
+                return _missing_reference(inputs.reference_image_filename)
 
+        client = genai.Client()
         model = get_gemini_image_model()
 
         # Build content parts
@@ -431,21 +509,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
             ],
         )
 
-        # Determine asset name and generate versioned filename
-        if inputs.asset_name:
-            asset_name = inputs.asset_name
-        else:
-            current_asset_name = tool_context.state.get("current_asset_name")
-            if current_asset_name:
-                asset_name = current_asset_name
-            else:
-                # Extract from filename
-                base_name = artifact_filename.split('_v')[0] if '_v' in artifact_filename else "renovation_rendering"
-                asset_name = base_name
-        
-        version = get_next_version_number(tool_context, asset_name)
-        edited_artifact_filename = create_versioned_filename(asset_name, version)
-        logger.info(f"Editing rendering with artifact filename: {edited_artifact_filename} (version {version})")
+        asset_name = inputs.asset_name or owner
 
         # Edit the image
         async for chunk in await client.aio.models.generate_content_stream(
@@ -459,7 +523,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
             # in this chunk or in earlier chunks of the stream.
             inline_data = next((
                 part.inline_data for part in (chunk.candidates[0].content.parts or [])
-                if not part.thought and part.inline_data and part.inline_data.data
+                if not part.thought and _image_blob(part.inline_data)
             ), None)
             if inline_data is not None:
                 
@@ -468,21 +532,10 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
                 edited_image_part = types.Part(inline_data=inline_data)
                 
                 try:
-                    # Save the edited image as an artifact. Do NOT rebind `version`
-                    # from the return value (ADK's per-filename revision); keep the
-                    # asset version from get_next_version_number above.
-                    await tool_context.save_artifact(
-                        filename=edited_artifact_filename,
-                        artifact=edited_image_part
+                    edited_artifact_filename, version = await _save_rendering(
+                        tool_context, asset_name, edited_image_part
                     )
-                    
-                    # Update version tracking
-                    update_asset_version(tool_context, asset_name, version, edited_artifact_filename)
-                    
-                    # Store in session state
-                    tool_context.state["last_generated_rendering"] = edited_artifact_filename
-                    tool_context.state["current_asset_name"] = asset_name
-                    
+
                     logger.info(f"Saved edited rendering as artifact '{edited_artifact_filename}' (version {version})")
                     
                     return f"✅ Rendering edited successfully!\n\nThe updated rendering has been saved and is available in the artifacts panel. Artifact name: {asset_name} (version {version}).\n\nNote: The image is stored as an artifact and can be accessed through the session artifacts, not as a direct image link."
@@ -502,8 +555,7 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
         return f"An error occurred while editing the rendering: {e}"
     finally:
         if client is not None:
-            await client.aio.aclose()
-            client.close()
+            await _close_render_client(client)
 
 
 # ============================================================================
@@ -512,7 +564,14 @@ async def edit_renovation_rendering(tool_context: ToolContext, inputs: EditRenov
 
 async def list_renovation_renderings(tool_context: ToolContext) -> str:
     """Lists all renovation renderings created in this session."""
-    return get_asset_versions_info(tool_context)
+    files = sorted([
+        filename for filename in await tool_context.list_artifacts()
+        if _rendering_owner(tool_context.state, filename)
+        and await _load_rendering(tool_context, filename)
+    ])
+    if not files:
+        return "No available renovation renderings."
+    return "Available renovation renderings:\n" + "\n".join(f"  • {filename}" for filename in files)
 
 
 async def list_reference_images(tool_context: ToolContext) -> str:

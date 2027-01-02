@@ -56,6 +56,7 @@ def test_final_image_is_saved_from_the_complete_part_list(path, tool_name, scena
     context = SimpleNamespace(
         state={"asset_versions": {"sample": 1}, "current_asset_name": "sample"},
         save_artifact=save_artifact, load_artifact=load_artifact,
+        list_artifacts=AsyncMock(return_value=["sample_v1.png"]),
     )
     client = SimpleNamespace(models=SimpleNamespace(
         generate_content=lambda **_: SimpleNamespace(text="A bright rendering"),

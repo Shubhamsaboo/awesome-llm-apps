@@ -72,6 +72,7 @@ def test_rendering_keeps_model_io_responsive_and_closes_clients(monkeypatch, edi
             state={"asset_versions": {"kitchen": 1}, "current_asset_name": "kitchen",
                    "last_generated_rendering": "kitchen_v1.png"} if editing else {},
             save_artifact=AsyncMock(return_value=0),
+            list_artifacts=AsyncMock(return_value=['kitchen_v1.png'] if editing else []),
             load_artifact=AsyncMock(return_value=types.Part.from_bytes(
                 data=b"previous-rendering", mime_type="image/png"
             )),
@@ -172,7 +173,8 @@ def test_rendering_requests_use_configured_models(monkeypatch):
         monkeypatch.setenv("GOOGLE_API_KEY", "offline-test-key")
         monkeypatch.delenv("GEMINI_PRO_MODEL", raising=False)
         monkeypatch.delenv("GEMINI_IMAGE_MODEL", raising=False)
-        context = SimpleNamespace(state={}, save_artifact=AsyncMock(return_value=0))
+        context = SimpleNamespace(state={}, save_artifact=AsyncMock(return_value=0),
+                                  list_artifacts=AsyncMock(return_value=[]))
         try:
             result = await tools.generate_renovation_rendering(
                 context,
