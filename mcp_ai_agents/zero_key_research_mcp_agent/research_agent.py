@@ -18,8 +18,10 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 SCIENCE_HINTS = {
@@ -100,18 +102,25 @@ STOPWORDS = {
 # `_clean_url_token`.
 SCHEME_URL_PATTERN = re.compile(r"(?i)\b(?:https?|ftp)://[^\s<>\"'`]+")
 
-# Match scheme-less URLs such as `www.example.com/foo` or `example.com/fake`
-# while avoiding false positives on filenames (`research_agent.py`, `Cargo.toml`)
-# and email addresses (`user@example.com`).
-_WEB_TLDS = (
-    "com|org|net|edu|gov|io|dev|ai|co|de|eu|uk|app|xyz|info|biz|me|gg|sh|"
-    "cloud|tech|science|ac|ch|at|fr|nl|jp|ca|au|rs"
+# Protocol-relative URLs such as `//example.com/path`
+PROTOCOL_RELATIVE_URL_PATTERN = re.compile(
+    r"(?i)(?<![:\w/])//[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)+(?:[^\s<>\"'`]*)"
 )
+
+# Unambiguous web TLDs can be matched even without a trailing `/path`
+# (e.g. `example.com`, `fake-journal.org`), while code-ambiguous TLDs
+# (`.rs`, `.sh`, `.io`, `.ai`, `.co`, `.me`, `.gg`) require either `www.`
+# or an explicit `/path` so filenames like `main.rs` or `run.sh` never
+# trigger false positives.
+_UNAMBIGUOUS_WEB_TLDS = "com|org|net|edu|gov|dev|app|xyz|info|biz|de|eu|uk|ch|at|fr|nl|jp|ca|au"
+_PATH_REQUIRED_WEB_TLDS = "io|ai|co|me|gg|sh|cloud|tech|science|ac|rs"
 SCHEMELESS_URL_PATTERN = re.compile(
     rf"(?i)(?<![@/\w.-])(?:"
     rf"www\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)+(?:[^\s<>\"'`]*)"
     rf"|"
-    rf"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{_WEB_TLDS})(?:/[^\s<>\"'`]*)"
+    rf"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{_UNAMBIGUOUS_WEB_TLDS})(?![\w.-])(?:/[^\s<>\"'`]*)?"
+    rf"|"
+    rf"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{_PATH_REQUIRED_WEB_TLDS})(?:/[^\s<>\"'`]*)"
     rf")"
 )
 
@@ -164,6 +173,58 @@ class CitationAudit:
 
 def clamp_int(value: int, lower: int, upper: int) -> int:
     return max(lower, min(upper, value))
+
+
+def load_dotenv(path: Path | None = None) -> None:
+    """Load KEY=VALUE pairs from a local `.env` file without overriding existing env vars."""
+    candidates = [path] if path is not None else [Path.cwd() / ".env", Path(__file__).resolve().parent / ".env"]
+    seen: set[Path] = set()
+    for candidate in candidates:
+        if candidate is None:
+            continue
+        resolved = candidate.resolve()
+        if resolved in seen or not resolved.is_file():
+            continue
+        seen.add(resolved)
+        try:
+            content = resolved.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for raw_line in content.splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[len("export ") :].strip()
+            key, value = line.split("=", 1)
+            key = key.strip()
+            value = value.strip()
+            if not key:
+                continue
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+                value = value[1:-1]
+            os.environ.setdefault(key, value)
+        break
+
+
+def _env_int(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {name} must be an integer, got {raw!r}.") from exc
+
+
+def _env_float(name: str, default: float) -> float:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return float(raw.strip())
+    except ValueError as exc:
+        raise ValueError(f"Environment variable {name} must be a number, got {raw!r}.") from exc
 
 
 def plan_search(
@@ -259,7 +320,6 @@ def _extract_markdown_link_targets(text: str) -> list[tuple[int, int, str]]:
             pos += 1
         if depth == 0:
             raw_target = text[target_start : pos - 1].strip()
-            # Markdown allows optional title after whitespace: `[text](url "title")`
             if raw_target:
                 target = raw_target.split()[0]
                 if target.startswith("<") and target.endswith(">"):
@@ -277,22 +337,28 @@ def _spans_overlap(start: int, end: int, spans: list[tuple[int, int]]) -> bool:
 
 
 def _canonical_url_key(url: str) -> str:
-    """Canonical comparison key stripping trailing slash and case on scheme/host."""
+    """Canonical comparison key stripping trailing slash and normalizing scheme/host case."""
     cleaned = _clean_url_token(url)
     m = re.match(r"(?i)^([a-z][a-z0-9+.-]*://)([^/]+)(.*)$", cleaned)
     if m:
         scheme, host, rest = m.group(1).lower(), m.group(2).lower(), m.group(3)
         return f"{scheme}{host}{rest.rstrip('/')}"
-    # Scheme-less URLs are kept distinct from explicit-scheme URLs unless matched explicitly
+    if cleaned.startswith("//"):
+        rest_all = cleaned[2:]
+        parts = rest_all.split("/", 1)
+        host = parts[0].lower()
+        rest = ("/" + parts[1]) if len(parts) == 2 else ""
+        return f"//{host}{rest.rstrip('/')}"
     return cleaned.rstrip("/")
 
 
 def extract_urls(text: str, *, include_schemeless: bool = False) -> list[str]:
     """Extract unique URLs in appearance order, preserving balanced parentheses.
 
-    When ``include_schemeless`` is True, also captures scheme-less URLs such as
-    ``www.example.com/path``, ``example.com/path``, and Markdown link targets
-    so fabricated citations without ``http(s)://`` cannot slip past auditing.
+    When ``include_schemeless`` is True, also captures protocol-relative URLs
+    (``//example.com/path``), scheme-less URLs (``www.example.com``,
+    ``example.com``, ``docs.rs/crate``), and Markdown link targets so fabricated
+    citations without ``http(s)://`` cannot slip past auditing.
     """
     matches: list[tuple[int, str]] = []
     covered_spans: list[tuple[int, int]] = []
@@ -313,14 +379,15 @@ def extract_urls(text: str, *, include_schemeless: bool = False) -> list[str]:
             covered_spans.append((start, start + len(url)))
 
     if include_schemeless:
-        for m in SCHEMELESS_URL_PATTERN.finditer(text):
-            start, end = m.span()
-            if _spans_overlap(start, end, covered_spans):
-                continue
-            url = _clean_url_token(m.group(0))
-            if url:
-                matches.append((start, url))
-                covered_spans.append((start, start + len(url)))
+        for pattern in (PROTOCOL_RELATIVE_URL_PATTERN, SCHEMELESS_URL_PATTERN):
+            for m in pattern.finditer(text):
+                start, end = m.span()
+                if _spans_overlap(start, end, covered_spans):
+                    continue
+                url = _clean_url_token(m.group(0))
+                if url:
+                    matches.append((start, url))
+                    covered_spans.append((start, start + len(url)))
 
     matches.sort(key=lambda item: item[0])
     seen: set[str] = set()
@@ -338,12 +405,12 @@ def verify_citations(answer: str, evidence_markdown: str) -> CitationAudit:
 
     Flags:
     - Any explicit-scheme URL not present in retrieved evidence.
-    - Any scheme-less fabricated URL (e.g. ``example.com/fake`` or ``www.fake.org``).
+    - Any protocol-relative or scheme-less fabricated URL
+      (e.g. ``example.com``, ``example.com/fake``, ``www.fake.org``, ``//evil.com/x``).
     - Zero-citation answers (``all_verified`` is False and ``missing_citations`` is True).
     """
     allowed_urls = extract_urls(evidence_markdown, include_schemeless=False)
     allowed_keys = {_canonical_url_key(u) for u in allowed_urls}
-    # Also allow matching a scheme-less reference ONLY if the exact host+path exists in evidence.
     allowed_host_paths: set[str] = set()
     for key in allowed_keys:
         if key.startswith("https://"):
@@ -358,8 +425,9 @@ def verify_citations(answer: str, evidence_markdown: str) -> CitationAudit:
         key = _canonical_url_key(u)
         if "://" in key:
             is_ok = key in allowed_keys
+        elif key.startswith("//"):
+            is_ok = key[2:] in allowed_host_paths
         else:
-            # Scheme-less citation: only verified if its exact host/path appeared in evidence
             parts = key.split("/", 1)
             norm_schemeless = parts[0].lower() + ("/" + parts[1] if len(parts) == 2 else "")
             is_ok = norm_schemeless in allowed_host_paths
@@ -437,22 +505,21 @@ class StdioMcpClient:
             errors="replace",
             bufsize=1,
         )
-        self._stdout_thread = threading.Thread(
-            target=self._drain_stdout,
-            args=(self._proc.stdout,),
-            name="mcp-stdout-reader",
-            daemon=True,
-        )
-        self._stderr_thread = threading.Thread(
-            target=self._drain_stderr,
-            args=(self._proc.stderr,),
-            name="mcp-stderr-reader",
-            daemon=True,
-        )
-        self._stdout_thread.start()
-        self._stderr_thread.start()
-
         try:
+            self._stdout_thread = threading.Thread(
+                target=self._drain_stdout,
+                args=(self._proc.stdout,),
+                name="mcp-stdout-reader",
+                daemon=True,
+            )
+            self._stderr_thread = threading.Thread(
+                target=self._drain_stderr,
+                args=(self._proc.stderr,),
+                name="mcp-stderr-reader",
+                daemon=True,
+            )
+            self._stdout_thread.start()
+            self._stderr_thread.start()
             self.initialize()
         except Exception:
             self.close()
@@ -474,7 +541,7 @@ class StdioMcpClient:
             pass
 
         try:
-            proc.wait(timeout=1.0)
+            proc.wait(timeout=0.3)
         except subprocess.TimeoutExpired:
             try:
                 proc.terminate()
@@ -511,7 +578,7 @@ class StdioMcpClient:
         try:
             self._proc.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
             self._proc.stdin.flush()
-        except BrokenPipeError as exc:
+        except OSError as exc:
             stderr = self._get_stderr_tail()
             raise RuntimeError(f"MCP server closed stdin unexpectedly. {stderr}".strip()) from exc
 
@@ -556,7 +623,12 @@ class StdioMcpClient:
             if isinstance(msg, dict) and msg.get("id") == expected_id:
                 if "error" in msg and msg["error"] is not None:
                     raise RuntimeError(f"MCP JSON-RPC error: {msg['error']}")
-                return msg.get("result", {})
+                result = msg.get("result")
+                if not isinstance(result, dict):
+                    raise RuntimeError(
+                        f"MCP server returned non-object result for id={expected_id}: {result!r}"
+                    )
+                return result
         raise RuntimeError("Exceeded maximum non-matching messages from MCP server.")
 
     def request(self, method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -595,9 +667,11 @@ class StdioMcpClient:
         if result.get("isError"):
             raise RuntimeError(f"MCP tool '{name}' returned error: {result}")
         parts: list[str] = []
-        for item in result.get("content", []):
-            if isinstance(item, dict) and item.get("type") == "text":
-                parts.append(str(item.get("text", "")))
+        content = result.get("content", [])
+        if isinstance(content, list):
+            for item in content:
+                if isinstance(item, dict) and item.get("type") == "text":
+                    parts.append(str(item.get("text", "")))
         return "\n".join(parts).strip()
 
 
@@ -611,6 +685,10 @@ def synthesize_with_openai_compat(
     timeout_seconds: float = 45.0,
 ) -> str:
     """Call any OpenAI-compatible chat completions endpoint to synthesize evidence."""
+    parsed = urllib.parse.urlparse(base_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"OPENAI_BASE_URL must be an http(s) URL, got {base_url!r}.")
+
     endpoint = base_url.rstrip("/") + "/chat/completions"
     system_prompt = (
         "You are a concise technical research assistant. Answer the user's question "
@@ -642,7 +720,15 @@ def synthesize_with_openai_compat(
     )
     with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-    return str(data["choices"][0]["message"]["content"]).strip()
+
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices:
+        raise RuntimeError(f"Model endpoint returned no choices: {data!r}")
+    message = choices[0].get("message") if isinstance(choices[0], dict) else None
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError(f"Model endpoint returned empty message content: {data!r}")
+    return content.strip()
 
 
 def run_research(
@@ -657,7 +743,12 @@ def run_research(
     tool_name: str = "search",
 ) -> dict[str, Any]:
     """Execute the full deterministic plan -> MCP search -> synthesis -> audit pipeline."""
-    plan = plan_search(question, topic_override=topic, max_bytes=max_bytes)
+    plan = plan_search(
+        question,
+        topic_override=topic,
+        max_bytes=max_bytes,
+        timeout_ms=int(max(0.5, float(timeout_seconds)) * 1000),
+    )
     with StdioMcpClient(mcp_command, timeout_seconds=timeout_seconds) as mcp:
         evidence = mcp.call_tool(tool_name, plan.to_tool_arguments())
 
@@ -703,6 +794,8 @@ def run_research(
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+
     parser = argparse.ArgumentParser(
         description="Local stdio MCP research agent with deterministic citation verification."
     )
@@ -716,13 +809,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--max-bytes",
         type=int,
-        default=int(os.getenv("RESEARCH_MAX_BYTES", "16000")),
-        help="Hard byte budget for retrieved MCP Markdown evidence.",
+        default=None,
+        help="Hard byte budget for retrieved MCP Markdown evidence (default: RESEARCH_MAX_BYTES or 16000).",
     )
     parser.add_argument(
         "--tool-name",
-        default=os.getenv("MCP_SEARCH_TOOL", "search"),
-        help="MCP tool name to invoke on the configured stdio server (default: search).",
+        default=None,
+        help="MCP tool name to invoke on the configured stdio server (default: MCP_SEARCH_TOOL or search).",
     )
     parser.add_argument(
         "--search-only",
@@ -737,18 +830,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    cmd_str = os.getenv("MCP_SEARCH_CMD", "laertes-search")
+    max_bytes = args.max_bytes if args.max_bytes is not None else _env_int("RESEARCH_MAX_BYTES", 16000)
+    tool_name = args.tool_name or (os.getenv("MCP_SEARCH_TOOL") or "").strip() or "search"
+    cmd_str = (os.getenv("MCP_SEARCH_CMD") or "").strip() or "laertes-search"
     mcp_cmd = shlex.split(cmd_str)
-    timeout = float(os.getenv("RESEARCH_TIMEOUT_SECONDS", "30"))
+    timeout = _env_float("RESEARCH_TIMEOUT_SECONDS", 30.0)
 
     result = run_research(
         args.query,
         mcp_command=mcp_cmd,
         topic=None if args.topic == "auto" else args.topic,
-        max_bytes=args.max_bytes,
+        max_bytes=max_bytes,
         search_only=args.search_only,
         timeout_seconds=timeout,
-        tool_name=args.tool_name,
+        tool_name=tool_name,
     )
 
     audit = result["citation_audit"]

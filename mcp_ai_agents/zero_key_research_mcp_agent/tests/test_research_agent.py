@@ -216,12 +216,21 @@ def test_citation_verification_catches_schemeless_fabricated_urls() -> None:
 
     # Normal code filenames and emails must not trigger false positives
     clean_answer = (
-        "Edit research_agent.py and Cargo.toml (contact dev@example.com); "
-        "see https://arxiv.org/abs/2501.00001."
+        "Edit research_agent.py, main.rs, deploy.sh, and Cargo.toml "
+        "(contact dev@example.com); see https://arxiv.org/abs/2501.00001."
     )
     audit_clean = verify_citations(clean_answer, evidence)
     assert audit_clean.all_verified is True
     assert audit_clean.unverified_urls == []
+
+    # Bare domain without path (unambiguous TLD) and protocol-relative URL must be caught
+    audit_bare_domain = verify_citations(
+        "According to fake-journal.org and //evil.com/leak, see https://arxiv.org/abs/2501.00001.",
+        evidence,
+    )
+    assert audit_bare_domain.all_verified is False
+    assert "fake-journal.org" in audit_bare_domain.unverified_urls
+    assert "//evil.com/leak" in audit_bare_domain.unverified_urls
 
 
 def test_extract_urls_preserves_balanced_parentheses_and_strips_punctuation() -> None:
@@ -372,3 +381,63 @@ def test_cli_json_and_text_modes_exit_nonzero_on_failed_audit(
     out_ok_json = json.loads(capsys.readouterr().out)
     assert rc_ok_json == 0
     assert out_ok_json["citation_audit"]["all_verified"] is True
+
+
+def test_stdio_mcp_rejects_null_result_cleanly() -> None:
+    null_result_server = textwrap.dedent(
+        """
+        import json, sys
+        for line in sys.stdin:
+            msg = json.loads(line)
+            if msg.get("id") is not None:
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": None}) + "\\n")
+                sys.stdout.flush()
+        """
+    ).strip()
+    with pytest.raises(RuntimeError, match="non-object result"):
+        with StdioMcpClient([sys.executable, "-c", null_result_server], timeout_seconds=5.0):
+            pass
+
+
+def test_synthesize_rejects_non_http_base_url_and_null_content(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with pytest.raises(ValueError, match="http\\(s\\) URL"):
+        research_agent.synthesize_with_openai_compat(
+            "q", "ev", base_url="file:///etc/passwd", api_key="", model="m"
+        )
+
+    class _FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return None
+
+        def read(self):
+            return json.dumps({"choices": [{"message": {"content": None}}]}).encode("utf-8")
+
+    monkeypatch.setattr(research_agent.urllib.request, "urlopen", lambda req, timeout=None: _FakeResp())
+    with pytest.raises(RuntimeError, match="empty message content"):
+        research_agent.synthesize_with_openai_compat(
+            "q", "ev", base_url="http://127.0.0.1:11434/v1", api_key="", model="m"
+        )
+
+
+def test_dotenv_loading_and_empty_env_vars_do_not_break_help(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text('OPENAI_MODEL="custom-local-model"\n# comment\nRESEARCH_MAX_BYTES=8000\n')
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    monkeypatch.delenv("RESEARCH_MAX_BYTES", raising=False)
+    research_agent.load_dotenv(env_file)
+    assert research_agent.os.environ["OPENAI_MODEL"] == "custom-local-model"
+    assert research_agent._env_int("RESEARCH_MAX_BYTES", 16000) == 8000
+
+    # Empty env var must fall back cleanly instead of crashing --help
+    monkeypatch.setenv("RESEARCH_MAX_BYTES", "")
+    monkeypatch.setenv("RESEARCH_TIMEOUT_SECONDS", "")
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
