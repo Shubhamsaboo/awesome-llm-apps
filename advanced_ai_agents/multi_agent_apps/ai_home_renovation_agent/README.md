@@ -96,6 +96,21 @@ Want modern farmhouse style with white shaker cabinets. Budget: $30k"
 ```
 → Agent refines the rendering with your feedback
 
+To revisit an earlier design, specify its filename, for example
+`kitchen_v2.png`. The edit creates a new kitchen version even if you last
+worked on the bathroom. You can also save it under a new design name.
+If a requested file is missing or ambiguous, the editor asks you to choose
+an available rendering. Leave the filename blank to edit the last rendering.
+If an explicitly requested reference image is unavailable, choose an available
+reference before retrying, or retry without a reference. Use the actual
+filename for the room layout photo. The `latest` shortcut in a generation
+request applies to inspiration images.
+
+Several designs requested in the same model response are rendered in order.
+In the local ADK web app, finish the request in a session before starting
+another there. If a second request from another tab arrives during a turn,
+the app asks you to retry. Other sessions can continue independently.
+
 ## Sample Prompts
 - "I want to renovate my small galley kitchen. It's 8x12 feet, has oak cabinets from the 90s. I love modern farmhouse style. Budget: $25k"
 - "My master bathroom is tiny (5x8) with a cramped tub. I want a spa-like retreat with walk-in shower. Budget: $15k"
@@ -119,12 +134,13 @@ tool closes its client when it completes, fails, or is cancelled.
 Install the app requirements and `pytest`, then run from the repository root:
 
 ```bash
-python -m pytest advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent/test_async_rendering.py advanced_ai_agents/multi_agent_apps/tests/test_rendering_parts.py
+python -m pytest -q advanced_ai_agents/multi_agent_apps/ai_home_renovation_agent advanced_ai_agents/multi_agent_apps/tests/test_rendering_parts.py
 ```
 
 The tests use real GenAI request and stream parsing with HTTP mock transports.
-They check event-loop progress during model I/O, cancellation and error cleanup,
-and the saved image bytes and versioned filename. Multipart-image regressions
+They check event-loop progress during model I/O, cancellation, and saved image
+bytes and version history. They also cover source selection, unreadable images,
+and overlapping requests. Multipart-image regressions
 also cover text, thought previews, and empty chunks before the final image.
 No API key or network access is needed.
 

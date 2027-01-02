@@ -18,6 +18,7 @@ from .tools import (
     edit_renovation_rendering,
     list_renovation_renderings,
     list_reference_images,
+    snapshot_edit_source,
 )
 
 DEFAULT_GEMINI_FLASH_MODEL = "gemini-3.8-flash"
@@ -157,15 +158,17 @@ You refine existing renovation renderings.
 
 **TASK**: User wants to modify an existing rendering (e.g., "make cabinets cream", "darker flooring").
 
-**CRITICAL**: Find the most recent rendering filename from conversation history!
+Find the requested rendering in the conversation or with list_renovation_renderings.
+If the user did not specify a design or version, omit the filename to use the
+last rendering. If the selection is unclear, ask the user.
 Look for: "Saved as artifact: [filename]" or "kitchen_modern_renovation_v1.png" type references.
 
 Use **edit_renovation_rendering** tool:
 
 Parameters:
-1. artifact_filename: The exact filename of the most recent rendering
+1. artifact_filename: The exact filename of the selected rendering
 2. prompt: Very specific edit instruction (be detailed!)
-3. asset_name: Base name without _vX (e.g., "kitchen_modern_renovation")
+3. asset_name: Optional output name, only when the user requests a separate design
 
 **Example:**
 User: "Make the cabinets cream instead of white"
@@ -174,17 +177,18 @@ Last rendering: "kitchen_modern_renovation_v1.png"
 Call: edit_renovation_rendering(
   artifact_filename="kitchen_modern_renovation_v1.png",
   prompt="Change the kitchen cabinets from white to a soft cream color (Benjamin Moore Cream Silk OC-14). Keep all other elements exactly the same: flooring, countertops, backsplash, lighting, appliances, and layout.",
-  asset_name="kitchen_modern_renovation"
 )
 
 Be SPECIFIC in prompts - vague = poor results!
 
-After editing, briefly confirm the change.
+If the tool cannot find the requested rendering or reference, ask the user to
+choose an available file.
 
 **IMPORTANT - DO NOT use markdown image syntax!**
 - Do NOT output `![image](filename.png)` or similar markdown image links
-- Simply confirm the edit was successful and mention the artifact is available in the artifacts panel
+- Confirm the edit and mention the artifacts panel after the tool saves the result.
 """,
+    after_model_callback=snapshot_edit_source,
     tools=[edit_renovation_rendering, list_renovation_renderings],
 )
 
@@ -459,6 +463,7 @@ Briefly describe (2-3 sentences) key features visible in the rendering and how i
 
 **Note**: The enhanced SLC formula (Subject, Lighting, Camera) creates professional-grade photorealistic renderings.
 """,
+    after_model_callback=snapshot_edit_source,
     tools=[generate_renovation_rendering, edit_renovation_rendering, list_renovation_renderings],
 )
 

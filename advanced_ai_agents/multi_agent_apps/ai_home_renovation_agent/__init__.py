@@ -1,5 +1,10 @@
 """AI Home Renovation Planner - Multi-Agent Pattern Demo with Multimodal Vision"""
 
-from .agent import root_agent
+from google.adk.apps import App
 
-__all__ = ["root_agent"]
+from .agent import root_agent
+from .session_turns import RenovationSessionTurns
+
+app = App(name="ai_home_renovation_agent", root_agent=root_agent, plugins=[RenovationSessionTurns()])
+
+__all__ = ["app", "root_agent"]
