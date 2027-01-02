@@ -38,6 +38,13 @@ KNOWN_NPM_GITHUB_REPOS = {
 }
 
 VERSION_PATTERN = re.compile(r"(?<!\d)(\d+(?:\.\d+){1,3})(?:[-+][0-9A-Za-z.-]+)?")
+# A four-component Python release can have a PEP 440 pre/dev suffix
+# even when GitHub has not set its prerelease flag.
+PYTHON_EXTENDED_PRE_RELEASE = re.compile(
+    r"^(?:[-_.]?(?:post|rev|r)[-_.]?\d*|-\d+)?"
+    r"[-_.]?(?:alpha|beta|preview|pre|rc|dev|a|b|c)(?=[0-9_.+\-]|$)",
+    re.IGNORECASE,
+)
 _NPM_PART = r"(0|[1-9][0-9]*|[xX*])"
 # One whole npm comparator: operator, up to three components, optional prerelease.
 NPM_COMPARATOR_PATTERN = re.compile(
@@ -86,6 +93,27 @@ def _normalize_name(name: str) -> str:
 def _extract_version(specifier: str) -> str | None:
     matches = VERSION_PATTERN.findall(specifier)
     return matches[0] if matches else None
+
+
+def _release_version(
+    tag_name: str, *, is_npm: bool, current_version: str | None
+) -> str | None:
+    """Extract a release's numeric version without accepting new invalid tags."""
+    match = VERSION_PATTERN.search(tag_name)
+    if not match:
+        return None
+    version = match.group(1)
+    if version.count(".") > 2:
+        # npm registry versions use at most three numeric components.
+        # Do not change _npm_version: Git refs, URLs and local files can
+        # legitimately have a four-component numeric baseline.
+        if PYTHON_EXTENDED_PRE_RELEASE.match(tag_name[match.end(1):]):
+            return None
+        # A Git/URL ref may already point to this exact non-registry tag;
+        # retain the current-version withdrawal check for that known ref.
+        if is_npm and version != current_version:
+            return None
+    return version
 
 
 def _requirement_version(specifier: str) -> str | None:
@@ -254,22 +282,25 @@ def parse_manifest(path: str | Path) -> list[Dependency]:
     raise ValueError("Release Radar supports requirements*.txt and package.json manifests.")
 
 
-def _version_tuple(version: str | None) -> tuple[int, int, int] | None:
+def _version_tuple(version: str | None, *, is_npm: bool = False) -> tuple[int, ...] | None:
     if not version:
         return None
     extracted = _extract_version(version)
     if not extracted:
         return None
-    parts = [int(part) for part in extracted.split(".")[:3]]
-    parts.extend([0] * (3 - len(parts)))
-    return parts[0], parts[1], parts[2]
+    # Preserve npm's comparison of source-ref baselines on the first three
+    # components; Python numeric releases retain their fourth component.
+    width = 3 if is_npm else 4
+    parts = [int(part) for part in extracted.split(".")[:width]]
+    parts.extend([0] * (width - len(parts)))
+    return tuple(parts)
 
 
-def version_delta(current: str | None, released: str | None) -> str:
-    """Return the semantic size of a dependency version change."""
+def version_delta(current: str | None, released: str | None, *, is_npm: bool = False) -> str:
+    """Return the numeric size of a dependency version change."""
 
-    current_tuple = _version_tuple(current)
-    released_tuple = _version_tuple(released)
+    current_tuple = _version_tuple(current, is_npm=is_npm)
+    released_tuple = _version_tuple(released, is_npm=is_npm)
     if current_tuple is None or released_tuple is None:
         return "unknown"
     if released_tuple == current_tuple:
@@ -407,6 +438,7 @@ def build_release_candidates(
             errors.append(f"No GitHub repository mapping for {dependency.name}.")
             continue
         package_name = dependency.target_package or dependency.name
+        is_npm = Path(dependency.manifest).name == "package.json"
         for release in release_data_by_repo.get(dependency.github_repo, []):
             if release.get("draft") or release.get("prerelease"):
                 continue
@@ -414,10 +446,12 @@ def build_release_candidates(
             tag_package = _tag_package(tag_name)
             if tag_package and tag_package != package_name:
                 continue
-            release_version = _extract_version(tag_name)
+            release_version = _release_version(
+                tag_name, is_npm=is_npm, current_version=dependency.current_version
+            )
             if not release_version:
                 continue
-            delta = version_delta(dependency.current_version, release_version)
+            delta = version_delta(dependency.current_version, release_version, is_npm=is_npm)
             if delta == "older":
                 continue
             candidates.append(

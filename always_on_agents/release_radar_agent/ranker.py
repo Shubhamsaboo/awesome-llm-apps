@@ -91,12 +91,14 @@ def classify_release(candidate: ReleaseCandidate) -> RankedRelease | None:
         for reason, terms in SIGNAL_TERMS.items()
         if any(term in searchable for term in terms)
     }
-    if candidate.version_delta == "same":
-        if not (
-            WITHDRAWN_TITLE.search(candidate.title)
-            or THIS_RELEASE_WITHDRAWN.search(candidate.notes)
-        ):
-            return None
+    withdrawn = (
+        WITHDRAWN_TITLE.search(candidate.title)
+        or THIS_RELEASE_WITHDRAWN.search(candidate.notes)
+    )
+    if candidate.version_delta == "same" and not withdrawn:
+        return None
+    # A newly distinguished numeric patch can itself be withdrawn, too.
+    if withdrawn:
         reasons.add("yanked release")
     if candidate.version_delta == "major":
         reasons.add("major version")
