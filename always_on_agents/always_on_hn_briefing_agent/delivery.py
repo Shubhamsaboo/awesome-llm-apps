@@ -24,15 +24,23 @@ GMAIL_REQUIRED_ENV = [
 def send_brief(payload: dict[str, Any]) -> dict[str, Any]:
     """Send a rendered brief through Gmail or a webhook.
 
-    Delivery is intentionally opt-in. If AGENTSCOUT_DELIVERY is unset, Gmail is
-    preferred when fully configured, then webhook delivery, then a skipped status.
+    Delivery is intentionally opt-in. In auto mode (including unset or blank
+    AGENTSCOUT_DELIVERY), Gmail is preferred when fully configured, then webhook
+    delivery, then a skipped status. Unknown nonempty modes do not send.
     """
 
-    delivery_mode = os.environ.get("AGENTSCOUT_DELIVERY", "auto").lower()
+    delivery_mode = os.environ.get("AGENTSCOUT_DELIVERY", "").strip().lower() or "auto"
     if delivery_mode == "gmail":
         return send_gmail(payload)
     if delivery_mode == "webhook":
         return send_webhook(payload)
+    if delivery_mode != "auto":
+        return {
+            "configured": False,
+            "sent": False,
+            "status": "invalid_delivery_mode",
+            "detail": "Set AGENTSCOUT_DELIVERY to auto, gmail, or webhook.",
+        }
     if _gmail_configured():
         return send_gmail(payload)
     if os.environ.get("AGENTSCOUT_WEBHOOK_URL"):
