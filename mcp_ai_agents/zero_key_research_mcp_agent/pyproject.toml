@@ -1,7 +1,11 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "zero-key-research-mcp-agent"
 version = "0.1.0"
-description = "Local MCP research agent that queries 15 login-free paper, code, and standards sources via stdio MCP and verifies citations."
+description = "Local MCP research agent that queries stdio MCP search servers and deterministically verifies citations."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -14,3 +18,10 @@ dev = [
 
 [project.scripts]
 zero-key-research = "research_agent:main"
+
+[tool.hatch.build.targets.wheel]
+only-include = ["research_agent.py"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

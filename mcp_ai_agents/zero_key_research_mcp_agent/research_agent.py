@@ -1,19 +1,23 @@
 """Zero-Key Research MCP Agent.
 
-Connects to a local stdio MCP search server (such as `laertes-search`) to query
-login-free academic, code-registry, and standards sources, then optionally
-synthesizes a source-verified answer using any OpenAI-compatible model endpoint.
+Connects to a local stdio MCP search server to query login-free academic,
+code-registry, and standards sources, then optionally synthesizes a
+source-verified answer using any OpenAI-compatible model endpoint.
 """
 
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
+import queue
 import re
 import shlex
 import subprocess
 import sys
+import threading
+import time
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -91,7 +95,27 @@ STOPWORDS = {
     "under",
 }
 
-URL_PATTERN = re.compile(r"https?://[^\s\)\]>\"']+")
+# Match URLs with explicit schemes while allowing parentheses inside paths
+# (e.g. Wikipedia links). Unbalanced trailing delimiters are trimmed in
+# `_clean_url_token`.
+SCHEME_URL_PATTERN = re.compile(r"(?i)\b(?:https?|ftp)://[^\s<>\"'`]+")
+
+# Match scheme-less URLs such as `www.example.com/foo` or `example.com/fake`
+# while avoiding false positives on filenames (`research_agent.py`, `Cargo.toml`)
+# and email addresses (`user@example.com`).
+_WEB_TLDS = (
+    "com|org|net|edu|gov|io|dev|ai|co|de|eu|uk|app|xyz|info|biz|me|gg|sh|"
+    "cloud|tech|science|ac|ch|at|fr|nl|jp|ca|au|rs"
+)
+SCHEMELESS_URL_PATTERN = re.compile(
+    rf"(?i)(?<![@/\w.-])(?:"
+    rf"www\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9-]+)+(?:[^\s<>\"'`]*)"
+    rf"|"
+    rf"(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{_WEB_TLDS})(?:/[^\s<>\"'`]*)"
+    rf")"
+)
+
+_MAX_STDERR_BYTES = 16384
 
 
 @dataclass(frozen=True)
@@ -130,8 +154,12 @@ class CitationAudit:
     unverified_urls: list[str] = field(default_factory=list)
 
     @property
+    def missing_citations(self) -> bool:
+        return len(self.cited_urls) == 0
+
+    @property
     def all_verified(self) -> bool:
-        return len(self.unverified_urls) == 0
+        return len(self.verified_urls) > 0 and len(self.unverified_urls) == 0
 
 
 def clamp_int(value: int, lower: int, upper: int) -> int:
@@ -188,28 +216,158 @@ def plan_search(
     )
 
 
-def _normalize_url(url: str) -> str:
-    return url.rstrip(".,;:!?")
+def _clean_url_token(raw: str) -> str:
+    """Trim sentence punctuation and unbalanced closing brackets/parentheses."""
+    url = raw.strip()
+    while url:
+        prev = url
+        url = url.rstrip(".,;:!?\"'`")
+        while url.endswith(")") and url.count(")") > url.count("("):
+            url = url[:-1]
+        while url.endswith("]") and url.count("]") > url.count("["):
+            url = url[:-1]
+        while url.endswith("}") and url.count("}") > url.count("{"):
+            url = url[:-1]
+        if url == prev:
+            break
+    return url
 
 
-def extract_urls(text: str) -> list[str]:
-    """Extract unique HTTP(S) URLs in appearance order."""
+def _extract_markdown_link_targets(text: str) -> list[tuple[int, int, str]]:
+    """Extract `(start, end, target)` from Markdown `[label](target)` links with balanced parens."""
+    results: list[tuple[int, int, str]] = []
+    idx = 0
+    n = len(text)
+    while idx < n:
+        bracket_start = text.find("[", idx)
+        if bracket_start == -1:
+            break
+        bracket_end = text.find("](", bracket_start + 1)
+        if bracket_end == -1:
+            break
+        target_start = bracket_end + 2
+        depth = 1
+        pos = target_start
+        while pos < n and depth > 0:
+            ch = text[pos]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch in "\r\n":
+                break
+            pos += 1
+        if depth == 0:
+            raw_target = text[target_start : pos - 1].strip()
+            # Markdown allows optional title after whitespace: `[text](url "title")`
+            if raw_target:
+                target = raw_target.split()[0]
+                if target.startswith("<") and target.endswith(">"):
+                    target = target[1:-1]
+                if target and not target.startswith("#") and not target.startswith("mailto:"):
+                    results.append((target_start, pos - 1, _clean_url_token(target)))
+            idx = pos
+        else:
+            idx = target_start
+    return results
+
+
+def _spans_overlap(start: int, end: int, spans: list[tuple[int, int]]) -> bool:
+    return any(not (end <= s or start >= e) for s, e in spans)
+
+
+def _canonical_url_key(url: str) -> str:
+    """Canonical comparison key stripping trailing slash and case on scheme/host."""
+    cleaned = _clean_url_token(url)
+    m = re.match(r"(?i)^([a-z][a-z0-9+.-]*://)([^/]+)(.*)$", cleaned)
+    if m:
+        scheme, host, rest = m.group(1).lower(), m.group(2).lower(), m.group(3)
+        return f"{scheme}{host}{rest.rstrip('/')}"
+    # Scheme-less URLs are kept distinct from explicit-scheme URLs unless matched explicitly
+    return cleaned.rstrip("/")
+
+
+def extract_urls(text: str, *, include_schemeless: bool = False) -> list[str]:
+    """Extract unique URLs in appearance order, preserving balanced parentheses.
+
+    When ``include_schemeless`` is True, also captures scheme-less URLs such as
+    ``www.example.com/path``, ``example.com/path``, and Markdown link targets
+    so fabricated citations without ``http(s)://`` cannot slip past auditing.
+    """
+    matches: list[tuple[int, str]] = []
+    covered_spans: list[tuple[int, int]] = []
+
+    if include_schemeless:
+        for start, end, target in _extract_markdown_link_targets(text):
+            if target:
+                matches.append((start, target))
+                covered_spans.append((start, end))
+
+    for m in SCHEME_URL_PATTERN.finditer(text):
+        start, end = m.span()
+        if _spans_overlap(start, end, covered_spans):
+            continue
+        url = _clean_url_token(m.group(0))
+        if url:
+            matches.append((start, url))
+            covered_spans.append((start, start + len(url)))
+
+    if include_schemeless:
+        for m in SCHEMELESS_URL_PATTERN.finditer(text):
+            start, end = m.span()
+            if _spans_overlap(start, end, covered_spans):
+                continue
+            url = _clean_url_token(m.group(0))
+            if url:
+                matches.append((start, url))
+                covered_spans.append((start, start + len(url)))
+
+    matches.sort(key=lambda item: item[0])
     seen: set[str] = set()
     out: list[str] = []
-    for raw in URL_PATTERN.findall(text):
-        url = _normalize_url(raw)
-        if url not in seen:
-            seen.add(url)
+    for _, url in matches:
+        key = _canonical_url_key(url)
+        if key not in seen:
+            seen.add(key)
             out.append(url)
     return out
 
 
 def verify_citations(answer: str, evidence_markdown: str) -> CitationAudit:
-    """Ensure every URL cited in the model answer exists in the MCP evidence."""
-    allowed = set(extract_urls(evidence_markdown))
-    cited = extract_urls(answer)
-    verified = [u for u in cited if u in allowed]
-    unverified = [u for u in cited if u not in allowed]
+    """Verify cited URLs in the model answer against retrieved MCP evidence.
+
+    Flags:
+    - Any explicit-scheme URL not present in retrieved evidence.
+    - Any scheme-less fabricated URL (e.g. ``example.com/fake`` or ``www.fake.org``).
+    - Zero-citation answers (``all_verified`` is False and ``missing_citations`` is True).
+    """
+    allowed_urls = extract_urls(evidence_markdown, include_schemeless=False)
+    allowed_keys = {_canonical_url_key(u) for u in allowed_urls}
+    # Also allow matching a scheme-less reference ONLY if the exact host+path exists in evidence.
+    allowed_host_paths: set[str] = set()
+    for key in allowed_keys:
+        if key.startswith("https://"):
+            allowed_host_paths.add(key[len("https://") :])
+        elif key.startswith("http://"):
+            allowed_host_paths.add(key[len("http://") :])
+
+    cited = extract_urls(answer, include_schemeless=True)
+    verified: list[str] = []
+    unverified: list[str] = []
+    for u in cited:
+        key = _canonical_url_key(u)
+        if "://" in key:
+            is_ok = key in allowed_keys
+        else:
+            # Scheme-less citation: only verified if its exact host/path appeared in evidence
+            parts = key.split("/", 1)
+            norm_schemeless = parts[0].lower() + ("/" + parts[1] if len(parts) == 2 else "")
+            is_ok = norm_schemeless in allowed_host_paths
+        if is_ok:
+            verified.append(u)
+        else:
+            unverified.append(u)
+
     return CitationAudit(
         cited_urls=cited,
         verified_urls=verified,
@@ -218,17 +376,57 @@ def verify_citations(answer: str, evidence_markdown: str) -> CitationAudit:
 
 
 class StdioMcpClient:
-    """Minimal JSON-RPC 2.0 MCP client over stdio with bounded lifecycle."""
+    """Minimal JSON-RPC 2.0 MCP client over stdio with bounded lifecycle and timeouts."""
 
     def __init__(self, command: list[str], timeout_seconds: float = 30.0) -> None:
         if not command:
             raise ValueError("MCP server command must not be empty.")
         self.command = command
-        self.timeout_seconds = max(1.0, float(timeout_seconds))
+        self.timeout_seconds = max(0.05, float(timeout_seconds))
         self._next_id = 1
         self._proc: subprocess.Popen[str] | None = None
+        self._stdout_queue: queue.Queue[str | None] = queue.Queue()
+        self._stderr_chunks: collections.deque[str] = collections.deque()
+        self._stderr_bytes = 0
+        self._stderr_lock = threading.Lock()
+        self._stdout_thread: threading.Thread | None = None
+        self._stderr_thread: threading.Thread | None = None
+
+    def _drain_stdout(self, stream: Any) -> None:
+        try:
+            for line in stream:
+                self._stdout_queue.put(line)
+        except (OSError, ValueError):
+            pass
+        finally:
+            self._stdout_queue.put(None)
+
+    def _drain_stderr(self, stream: Any) -> None:
+        try:
+            while True:
+                chunk = stream.read(4096)
+                if not chunk:
+                    break
+                encoded_len = len(chunk.encode("utf-8", errors="replace"))
+                with self._stderr_lock:
+                    self._stderr_chunks.append(chunk)
+                    self._stderr_bytes += encoded_len
+                    while self._stderr_bytes > _MAX_STDERR_BYTES and self._stderr_chunks:
+                        dropped = self._stderr_chunks.popleft()
+                        self._stderr_bytes -= len(dropped.encode("utf-8", errors="replace"))
+        except (OSError, ValueError):
+            pass
+
+    def _get_stderr_tail(self) -> str:
+        with self._stderr_lock:
+            return "".join(self._stderr_chunks).strip()
 
     def __enter__(self) -> "StdioMcpClient":
+        self._stdout_queue = queue.Queue()
+        with self._stderr_lock:
+            self._stderr_chunks.clear()
+            self._stderr_bytes = 0
+
         self._proc = subprocess.Popen(
             self.command,
             stdin=subprocess.PIPE,
@@ -236,48 +434,118 @@ class StdioMcpClient:
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
+            errors="replace",
             bufsize=1,
         )
-        self.initialize()
+        self._stdout_thread = threading.Thread(
+            target=self._drain_stdout,
+            args=(self._proc.stdout,),
+            name="mcp-stdout-reader",
+            daemon=True,
+        )
+        self._stderr_thread = threading.Thread(
+            target=self._drain_stderr,
+            args=(self._proc.stderr,),
+            name="mcp-stderr-reader",
+            daemon=True,
+        )
+        self._stdout_thread.start()
+        self._stderr_thread.start()
+
+        try:
+            self.initialize()
+        except Exception:
+            self.close()
+            raise
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
 
     def close(self) -> None:
-        if self._proc is None:
+        proc = self._proc
+        self._proc = None
+        if proc is None:
             return
         try:
-            if self._proc.stdin and not self._proc.stdin.closed:
-                self._proc.stdin.close()
+            if proc.stdin and not proc.stdin.closed:
+                proc.stdin.close()
         except OSError:
             pass
+
         try:
-            self._proc.wait(timeout=2.0)
+            proc.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
-            self._proc.terminate()
             try:
-                self._proc.wait(timeout=2.0)
+                proc.terminate()
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=1.0)
             except subprocess.TimeoutExpired:
-                self._proc.kill()
-        finally:
-            self._proc = None
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+                try:
+                    proc.wait(timeout=1.0)
+                except subprocess.TimeoutExpired:
+                    pass
+
+        for stream in (proc.stdout, proc.stderr):
+            try:
+                if stream and not stream.closed:
+                    stream.close()
+            except OSError:
+                pass
+
+        for thread in (self._stdout_thread, self._stderr_thread):
+            if thread is not None and thread.is_alive():
+                thread.join(timeout=0.5)
+        self._stdout_thread = None
+        self._stderr_thread = None
 
     def _send_line(self, payload: dict[str, Any]) -> None:
         if self._proc is None or self._proc.stdin is None:
             raise RuntimeError("MCP client is not connected.")
-        self._proc.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
-        self._proc.stdin.flush()
+        try:
+            self._proc.stdin.write(json.dumps(payload, separators=(",", ":")) + "\n")
+            self._proc.stdin.flush()
+        except BrokenPipeError as exc:
+            stderr = self._get_stderr_tail()
+            raise RuntimeError(f"MCP server closed stdin unexpectedly. {stderr}".strip()) from exc
 
     def _read_response(self, expected_id: int) -> dict[str, Any]:
-        if self._proc is None or self._proc.stdout is None:
+        if self._proc is None:
             raise RuntimeError("MCP client is not connected.")
-        # Bound iterations to avoid hanging on noisy servers
+
+        deadline = time.monotonic() + self.timeout_seconds
+        # Bound iterations to avoid spinning forever on noisy servers
         for _ in range(200):
-            line = self._proc.stdout.readline()
-            if not line:
-                stderr = self._proc.stderr.read() if self._proc.stderr else ""
-                raise RuntimeError(f"MCP server closed stdout unexpectedly. {stderr.strip()}")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                stderr = self._get_stderr_tail()
+                detail = f" Stderr: {stderr}" if stderr else ""
+                raise TimeoutError(
+                    f"MCP server timed out after {self.timeout_seconds:.2f}s "
+                    f"waiting for response id={expected_id}.{detail}"
+                )
+            try:
+                line = self._stdout_queue.get(timeout=remaining)
+            except queue.Empty:
+                stderr = self._get_stderr_tail()
+                detail = f" Stderr: {stderr}" if stderr else ""
+                raise TimeoutError(
+                    f"MCP server timed out after {self.timeout_seconds:.2f}s "
+                    f"waiting for response id={expected_id}.{detail}"
+                ) from None
+
+            if line is None:
+                if self._stderr_thread is not None:
+                    self._stderr_thread.join(timeout=0.2)
+                stderr = self._get_stderr_tail()
+                raise RuntimeError(f"MCP server closed stdout unexpectedly. {stderr}".strip())
+
             line = line.strip()
             if not line:
                 continue
@@ -285,7 +553,7 @@ class StdioMcpClient:
                 msg = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if msg.get("id") == expected_id:
+            if isinstance(msg, dict) and msg.get("id") == expected_id:
                 if "error" in msg and msg["error"] is not None:
                     raise RuntimeError(f"MCP JSON-RPC error: {msg['error']}")
                 return msg.get("result", {})
@@ -386,11 +654,12 @@ def run_research(
     search_only: bool = False,
     synthesizer: Callable[[str, str], str] | None = None,
     timeout_seconds: float = 30.0,
+    tool_name: str = "search",
 ) -> dict[str, Any]:
     """Execute the full deterministic plan -> MCP search -> synthesis -> audit pipeline."""
     plan = plan_search(question, topic_override=topic, max_bytes=max_bytes)
     with StdioMcpClient(mcp_command, timeout_seconds=timeout_seconds) as mcp:
-        evidence = mcp.call_tool("search", plan.to_tool_arguments())
+        evidence = mcp.call_tool(tool_name, plan.to_tool_arguments())
 
     evidence_urls = extract_urls(evidence)
     if search_only:
@@ -425,6 +694,8 @@ def run_research(
         "answer": answer,
         "citation_audit": {
             "all_verified": audit.all_verified,
+            "missing_citations": audit.missing_citations,
+            "cited_urls": audit.cited_urls,
             "verified_urls": audit.verified_urls,
             "unverified_urls": audit.unverified_urls,
         },
@@ -433,7 +704,7 @@ def run_research(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Zero-API-key research agent using local stdio MCP (e.g. laertes-search)."
+        description="Local stdio MCP research agent with deterministic citation verification."
     )
     parser.add_argument("query", help="Research question to investigate.")
     parser.add_argument(
@@ -447,6 +718,11 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=int(os.getenv("RESEARCH_MAX_BYTES", "16000")),
         help="Hard byte budget for retrieved MCP Markdown evidence.",
+    )
+    parser.add_argument(
+        "--tool-name",
+        default=os.getenv("MCP_SEARCH_TOOL", "search"),
+        help="MCP tool name to invoke on the configured stdio server (default: search).",
     )
     parser.add_argument(
         "--search-only",
@@ -472,22 +748,31 @@ def main(argv: list[str] | None = None) -> int:
         max_bytes=args.max_bytes,
         search_only=args.search_only,
         timeout_seconds=timeout,
+        tool_name=args.tool_name,
     )
+
+    audit = result["citation_audit"]
+    audit_failed = audit is not None and not audit["all_verified"]
 
     if args.as_json:
         print(json.dumps(result, indent=2))
-        return 0
+        return 2 if audit_failed else 0
 
     if args.search_only:
         print(result["evidence"])
         return 0
 
     print(result["answer"])
-    audit = result["citation_audit"]
-    if audit and audit["unverified_urls"]:
-        print("\n[WARNING] Unverified URLs detected in model output:", file=sys.stderr)
-        for u in audit["unverified_urls"]:
-            print(f"  - {u}", file=sys.stderr)
+    if audit_failed:
+        if audit["unverified_urls"]:
+            print("\n[WARNING] Unverified URLs detected in model output:", file=sys.stderr)
+            for u in audit["unverified_urls"]:
+                print(f"  - {u}", file=sys.stderr)
+        if audit["missing_citations"]:
+            print(
+                "\n[WARNING] Model output contains no citations to retrieved evidence.",
+                file=sys.stderr,
+            )
         return 2
     return 0
 
