@@ -375,6 +375,35 @@ def check_version_marker(root):
     )
 
 
+def check_continued_requirements(root):
+    manifest = root / "continued-requirements.txt"
+    manifest.write_text(
+        'typing; \\\n'
+        '    python_version < "3.5"\n'
+        'dataclasses==0.8; python_version < "3.7" \\\n'
+        '    --hash=sha256:abc \\\n'
+        '    --hash=sha256:def\n'
+        'requests==\\\n'
+        '2.32.3\n'
+        '# a comment ending in a backslash \\\n'
+        'urllib3 \\\n'
+        '    ; python_version >= "3.7"\n'
+        'httpx\n'
+        'requests==\\\\\n'
+        '2.32.3\n',
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    check("continued markers and hash options keep backports inactive",
+          not any(f["package"] in {"typing", "dataclasses"} for f in report["findings"]))
+    check("single and doubled continuation backslashes give the same pin",
+          finding(report, "duplicate-constraint", "requests") is not None
+          and finding(report, "conflicting-constraints", "requests") is None,
+          str(report["findings"]))
+    check("continued requirements use the first source line and keep later line numbers",
+          unpinned_lines(report) == {"urllib3": [9], "httpx": [11]}, str(report["findings"]))
+
+
 def check_platform_markers(root):
     manifest = root / "platform-requirements.txt"
     manifest.write_text(
@@ -812,6 +841,7 @@ def main():
         check_pyproject(root)
         check_poetry_tables(root)
         check_version_marker(root)
+        check_continued_requirements(root)
         check_platform_markers(root)
         check_url_requirements(root)
         check_package_json(root)
