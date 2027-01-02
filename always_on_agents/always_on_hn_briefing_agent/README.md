@@ -115,7 +115,8 @@ Delivery mode behavior:
 
 - `AGENTSCOUT_DELIVERY=gmail` sends through Gmail API.
 - `AGENTSCOUT_DELIVERY=webhook` posts to `AGENTSCOUT_WEBHOOK_URL`.
-- If `AGENTSCOUT_DELIVERY` is not set, AgentScout uses Gmail when Gmail is fully configured, otherwise webhook when a webhook URL is configured.
+- If `AGENTSCOUT_DELIVERY` is unset, blank, or `auto`, AgentScout uses Gmail when Gmail is fully configured, otherwise webhook when a webhook URL is configured.
+- Unknown nonempty values return `invalid_delivery_mode` without sending. Mode names are case-insensitive and surrounding whitespace is ignored.
 
 ### Gmail Delivery
 
