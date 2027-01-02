@@ -28,7 +28,6 @@ SIGNAL_TERMS = {
         "removed support",
     ),
     "deprecation": ("deprecated", "deprecation", "will be removed"),
-    "yanked release": ("yanked", "withdrawn release", "do not use this release"),
 }
 
 SIGNAL_SCORES = {
@@ -41,10 +40,16 @@ SIGNAL_SCORES = {
 
 REASON_ORDER = tuple(SIGNAL_SCORES)
 NEGATED_BREAKING_CHANGE = re.compile(r"\b(?:non[- ]?|no )breaking(?: changes?\b|:)")
-WITHDRAWN_TITLE = re.compile(r"\b(?:yanked|withdrawn)\b", re.IGNORECASE)
+# A replacement can mention a withdrawn predecessor without being withdrawn.
+WITHDRAWN_TITLE = re.compile(
+    r"^(?:[\[(]?(?:yanked|withdrawn)\b|"
+    r"(?:[\w@/.-]+\s+)?v?\d[\w.!+-]*\s*(?:[—–:\[(\-]\s*|(?:is|was|has been)\s+)?"
+    r"(?:yanked|withdrawn)\b)",
+    re.IGNORECASE,
+)
 THIS_RELEASE_WITHDRAWN = re.compile(
     r"\b(?:this release (?:was|is|has been) (?:yanked|withdrawn)"
-    r"|withdrawn release|do not use this release)\b",
+    r"|do not use this release)\b|^(?:yanked|withdrawn)(?: release)?(?:[.!:]|$)",
     re.IGNORECASE,
 )
 
@@ -91,12 +96,15 @@ def classify_release(candidate: ReleaseCandidate) -> RankedRelease | None:
         for reason, terms in SIGNAL_TERMS.items()
         if any(term in searchable for term in terms)
     }
-    if candidate.version_delta == "same":
-        if not (
-            WITHDRAWN_TITLE.search(candidate.title)
-            or THIS_RELEASE_WITHDRAWN.search(candidate.notes)
-        ):
-            return None
+    withdrawn = (
+        WITHDRAWN_TITLE.search(candidate.title)
+        or THIS_RELEASE_WITHDRAWN.search(candidate.notes.strip())
+        or THIS_RELEASE_WITHDRAWN.search(candidate.title)
+    )
+    if candidate.version_delta == "same" and not withdrawn:
+        return None
+    # A newly distinguished numeric patch can itself be withdrawn, too.
+    if withdrawn:
         reasons.add("yanked release")
     if candidate.version_delta == "major":
         reasons.add("major version")
