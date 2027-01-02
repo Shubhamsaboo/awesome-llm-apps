@@ -209,7 +209,7 @@ def _dependency(name: str, specifier: str, manifest: str) -> Dependency:
 
 def _parse_requirements(path: Path) -> list[Dependency]:
     dependencies: list[Dependency] = []
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
+    for raw_line in path.read_text(encoding="utf-8-sig").splitlines():
         line = raw_line.split(" #", 1)[0].strip()
         if not line or line.startswith(("#", "-")):
             continue
@@ -223,7 +223,7 @@ def _parse_requirements(path: Path) -> list[Dependency]:
 
 def _parse_package_json(path: Path) -> list[Dependency]:
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        document = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as exc:
         raise ValueError(f"Could not parse {path}: {exc}") from exc
 

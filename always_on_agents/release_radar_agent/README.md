@@ -32,7 +32,7 @@ The source modules use the Python standard library for manifest parsing, GitHub 
 
 - Python 3.10+
 - Gemini API key for ADK Web
-- A project `requirements.txt` or `package.json` for live scans
+- A UTF-8 `requirements.txt` or `package.json` for live scans, with or without a byte order mark (BOM)
 - Optional GitHub token for higher API rate limits
 - Optional Gmail OAuth credentials or a webhook URL for delivery
 
