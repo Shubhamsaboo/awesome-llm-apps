@@ -137,6 +137,42 @@ class FourComponentVersionTests(unittest.TestCase):
                 self.assertIn("Avoid the affected requests release", brief["text"])
                 self.assertIn("Avoid the affected requests release", brief["html"])
 
+    def test_extended_source_withdrawal_is_not_conflated_with_shorter_tag(self):
+        for suffix in ("-rc.1", "-beta.2", "-alpha.1", ".dev0", "-preview.1"):
+            for flagged in (False, True):
+                with self.subTest(suffix=suffix, flagged=flagged):
+                    selected = f"v18.2.0.1{suffix}"
+                    brief = self.npm_brief(f"github:facebook/react#{selected}", [
+                        release(selected, notes="This release was withdrawn.", prerelease=flagged),
+                        release("v18.2.0", notes="This release was withdrawn."),
+                        release("v18.2.0.2-rc.1", notes="This release was withdrawn."),
+                    ])
+                    self.assertEqual(
+                        [(r["release_version"], r["version_delta"], r["reasons"])
+                         for r in brief["releases"]],
+                        [(selected[1:], "same", ("yanked release",))],
+                    )
+
+    def test_selected_flagged_python_prerelease_can_report_own_withdrawal(self):
+        for suffix in ("rc1", "-rc.1", "-beta.2", ".dev0"):
+            with self.subTest(suffix=suffix):
+                selected = f"1.2.3.4{suffix}"
+                brief = self.python_brief(f"=={selected}", [
+                    release(f"v{selected}", notes="This release was withdrawn.", prerelease=True),
+                    release("v1.2.3.5rc1", notes="This release was withdrawn.", prerelease=True),
+                ])
+                self.assertEqual(
+                    [(r["release_version"], r["version_delta"], r["reasons"])
+                     for r in brief["releases"]],
+                    [(selected, "same", ("yanked release",))],
+                )
+
+    def test_possessive_release_reference_is_not_withdrawal(self):
+        brief = self.python_brief("==1.2.3", [
+            release("v1.2.3.1", notes="Do not use this release's optional helper."),
+        ])
+        self.assertEqual(brief["releases"], [])
+
     def test_exact_current_withdrawal_and_old_withdrawal(self):
         brief = self.python_brief("==1.2.3.1", [
             release("v1.2.3", notes="This release was withdrawn."),

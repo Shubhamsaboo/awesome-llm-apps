@@ -440,7 +440,7 @@ def build_release_candidates(
         package_name = dependency.target_package or dependency.name
         is_npm = Path(dependency.manifest).name == "package.json"
         for release in release_data_by_repo.get(dependency.github_repo, []):
-            if release.get("draft") or release.get("prerelease"):
+            if release.get("draft"):
                 continue
             tag_name = str(release.get("tag_name") or release.get("name") or "")
             tag_package = _tag_package(tag_name)
@@ -451,7 +451,22 @@ def build_release_candidates(
             )
             if not release_version:
                 continue
-            delta = version_delta(dependency.current_version, release_version, is_npm=is_npm)
+            current = dependency.current_version
+            current_numeric = VERSION_PATTERN.match(current or "")
+            extended_baseline = (
+                current_numeric is not None and current_numeric.group(1).count(".") > 2
+            )
+            exact_extended = extended_baseline and release_version == current
+            if release.get("prerelease") and not (
+                exact_extended and not VERSION_PATTERN.fullmatch(current)
+            ):
+                continue
+            delta = version_delta(current, release_version, is_npm=is_npm)
+            # Projecting an extended npm source baseline onto three numeric
+            # components must not attribute a different tag's withdrawal to
+            # the selected ref.
+            if is_npm and extended_baseline and delta == "same" and not exact_extended:
+                continue
             if delta == "older":
                 continue
             candidates.append(
@@ -468,7 +483,7 @@ def build_release_candidates(
                         or f"https://github.com/{dependency.github_repo}/releases"
                     ),
                     published_at=str(release.get("published_at") or ""),
-                    prerelease=False,
+                    prerelease=bool(release.get("prerelease")),
                 )
             )
     return candidates, errors

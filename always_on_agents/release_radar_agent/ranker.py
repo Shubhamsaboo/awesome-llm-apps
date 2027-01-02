@@ -49,7 +49,7 @@ WITHDRAWN_TITLE = re.compile(
 )
 THIS_RELEASE_WITHDRAWN = re.compile(
     r"\b(?:this release (?:was|is|has been) (?:yanked|withdrawn)"
-    r"|do not use this release)\b|^(?:yanked|withdrawn)(?: release)?(?:[.!:]|$)",
+    r"|do not use this release(?![\'’]s))\b|^(?:yanked|withdrawn)(?: release)?(?:[.!:]|$)",
     re.IGNORECASE,
 )
 
