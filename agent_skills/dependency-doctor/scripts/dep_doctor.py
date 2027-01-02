@@ -405,6 +405,7 @@ def load_package_json(text):
         raise ValueError("could not parse package.json: %s" % error) from error
 
     lines = package_json_lines(text)
+    optional = data.get("optionalDependencies")
     entries = []
     sections = (
         "dependencies",
@@ -417,6 +418,9 @@ def load_package_json(text):
         if not isinstance(dependencies, dict):
             continue
         for name, value in dependencies.items():
+            # npm lets optionalDependencies override same-name dependencies.
+            if section == "dependencies" and isinstance(optional, dict) and name in optional:
+                continue
             spec = value if isinstance(value, str) else ""
             entries.append(new_entry(name, spec, lines.get((section, name), 1), "npm", section=section))
     return entries
