@@ -6,7 +6,7 @@ The app runs interactively in ADK Web or as a scheduled FastAPI service. Sample 
 
 ## Features
 
-- **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies. For Python version constraints, Radar compares releases against a pin or the highest numeric lower bound. For example, `pydantic>=2,<3` and `pydantic>=2.0.0,<3` both use `2.0.0`. Upper bounds or exclusions alone leave the baseline unknown.
+- **Manifest parsing**: Reads Python requirements plus npm runtime and development dependencies. For Python version constraints, Radar compares releases against a pin or the highest numeric lower bound. For example, `pydantic>=2,<3` and `pydantic>=2.0.0,<3` both use `2.0.0`. Upper bounds or exclusions alone leave the baseline unknown. Python comparisons keep the epoch and all numeric release components, treating missing trailing components as zero. Unflagged pre/dev tags with four or more components are skipped unless the selected version matches the tag including its suffix. npm comparisons keep three components for Git and URL baselines and skip extended registry tags. An exact source ref can still report its own withdrawal.
   For npm, Radar takes the highest lower bound in each comparator set and the lowest across `||` alternatives, so `>=18.2.0 <20.0.0` and `<20.0.0 >=18.2.0` both use `18.2.0`, and `^18` uses `18.0.0`. Ranges inside `npm:`, `workspace:` and `#semver:` specs work the same way. An invalid range, or any alternative without a lower bound, leaves the baseline unknown.
 - **GitHub release scanning**: Uses the GitHub REST API with an optional token.
 - **Impact ranking**: Scores security, breaking, yanked, major-version, and deprecation signals.

@@ -37,7 +37,14 @@ KNOWN_NPM_GITHUB_REPOS = {
     "zod": "colinhacks/zod",
 }
 
-VERSION_PATTERN = re.compile(r"(?<!\d)(\d+(?:\.\d+){1,3})(?:[-+][0-9A-Za-z.-]+)?")
+VERSION_PATTERN = re.compile(r"(?<!\d)((?:\d+!)?\d+(?:\.\d+)+)")
+# Preserve the suffix on extended prerelease pins so we can recognize a
+# withdrawal of exactly that ref without offering another prerelease.
+EXTENDED_PRERELEASE = re.compile(
+    r"^(?:[-_.]?(?:post|rev|r)[-_.]?\d*|-\d+)?"
+    r"[-_.]?(?:alpha|beta|preview|pre|rc|dev|a|b|c)(?=[0-9_.+\-]|$)[\w.+-]*",
+    re.IGNORECASE,
+)
 _NPM_PART = r"(0|[1-9][0-9]*|[xX*])"
 # One whole npm comparator: operator, up to three components, optional prerelease.
 NPM_COMPARATOR_PATTERN = re.compile(
@@ -84,8 +91,28 @@ def _normalize_name(name: str) -> str:
 
 
 def _extract_version(specifier: str) -> str | None:
-    matches = VERSION_PATTERN.findall(specifier)
-    return matches[0] if matches else None
+    match = VERSION_PATTERN.search(specifier)
+    if not match:
+        return None
+    version = match.group(1)
+    if version.count(".") > 2:
+        suffix = EXTENDED_PRERELEASE.match(specifier[match.end():])
+        if suffix:
+            return version + suffix.group()
+    return version
+
+
+def _release_version(
+    tag_name: str, *, is_npm: bool, current_version: str | None
+) -> str | None:
+    version = _extract_version(tag_name)
+    if not version or version == current_version:
+        return version
+    # Git/URL refs may select non-registry tags. Only the exact selected
+    # ref above can report its own withdrawal.
+    if version.count(".") > 2 and (is_npm or not VERSION_PATTERN.fullmatch(version)):
+        return None
+    return version
 
 
 def _requirement_version(specifier: str) -> str | None:
@@ -105,7 +132,8 @@ def _requirement_version(specifier: str) -> str | None:
         if clause.startswith("==") and not clause.endswith(".*"):
             return version
         lower_bounds.append(version)
-    return max(lower_bounds, key=lambda v: tuple(map(int, v.split("."))), default=None)
+    # Keep the most explicit spelling when two lower bounds compare equal.
+    return max(lower_bounds, key=lambda v: (_version_tuple(v), len(v)), default=None)
 
 
 def _npm_lower_bound(comparator_set: str) -> list[int] | None:
@@ -254,31 +282,34 @@ def parse_manifest(path: str | Path) -> list[Dependency]:
     raise ValueError("Release Radar supports requirements*.txt and package.json manifests.")
 
 
-def _version_tuple(version: str | None) -> tuple[int, int, int] | None:
-    if not version:
+def _version_tuple(version: str | None, *, is_npm: bool = False) -> tuple[int, ...] | None:
+    match = VERSION_PATTERN.search(version or "")
+    if not match:
         return None
-    extracted = _extract_version(version)
-    if not extracted:
-        return None
-    parts = [int(part) for part in extracted.split(".")[:3]]
-    parts.extend([0] * (3 - len(parts)))
-    return parts[0], parts[1], parts[2]
+    epoch, _, release = match.group(1).rpartition("!")
+    parts = [int(part) for part in release.split(".")]
+    if is_npm:
+        parts = parts[:3]
+    # Missing release components compare as zeros, regardless of length.
+    while len(parts) > 2 and not parts[-1]:
+        parts.pop()
+    return (int(epoch or 0), *parts)
 
 
-def version_delta(current: str | None, released: str | None) -> str:
-    """Return the semantic size of a dependency version change."""
+def version_delta(current: str | None, released: str | None, *, is_npm: bool = False) -> str:
+    """Return the numeric size of a dependency version change."""
 
-    current_tuple = _version_tuple(current)
-    released_tuple = _version_tuple(released)
+    current_tuple = _version_tuple(current, is_npm=is_npm)
+    released_tuple = _version_tuple(released, is_npm=is_npm)
     if current_tuple is None or released_tuple is None:
         return "unknown"
     if released_tuple == current_tuple:
         return "same"
     if released_tuple < current_tuple:
         return "older"
-    if released_tuple[0] != current_tuple[0]:
+    if released_tuple[:2] != current_tuple[:2]:
         return "major"
-    if released_tuple[1] != current_tuple[1]:
+    if released_tuple[2] != current_tuple[2]:
         return "minor"
     return "patch"
 
@@ -407,17 +438,35 @@ def build_release_candidates(
             errors.append(f"No GitHub repository mapping for {dependency.name}.")
             continue
         package_name = dependency.target_package or dependency.name
+        is_npm = Path(dependency.manifest).name == "package.json"
         for release in release_data_by_repo.get(dependency.github_repo, []):
-            if release.get("draft") or release.get("prerelease"):
+            if release.get("draft"):
                 continue
             tag_name = str(release.get("tag_name") or release.get("name") or "")
             tag_package = _tag_package(tag_name)
             if tag_package and tag_package != package_name:
                 continue
-            release_version = _extract_version(tag_name)
+            release_version = _release_version(
+                tag_name, is_npm=is_npm, current_version=dependency.current_version
+            )
             if not release_version:
                 continue
-            delta = version_delta(dependency.current_version, release_version)
+            current = dependency.current_version
+            current_numeric = VERSION_PATTERN.match(current or "")
+            extended_baseline = (
+                current_numeric is not None and current_numeric.group(1).count(".") > 2
+            )
+            exact_extended = extended_baseline and release_version == current
+            if release.get("prerelease") and not (
+                exact_extended and not VERSION_PATTERN.fullmatch(current)
+            ):
+                continue
+            delta = version_delta(current, release_version, is_npm=is_npm)
+            # Projecting an extended npm source baseline onto three numeric
+            # components must not attribute a different tag's withdrawal to
+            # the selected ref.
+            if is_npm and extended_baseline and delta == "same" and not exact_extended:
+                continue
             if delta == "older":
                 continue
             candidates.append(
@@ -434,7 +483,7 @@ def build_release_candidates(
                         or f"https://github.com/{dependency.github_repo}/releases"
                     ),
                     published_at=str(release.get("published_at") or ""),
-                    prerelease=False,
+                    prerelease=bool(release.get("prerelease")),
                 )
             )
     return candidates, errors
