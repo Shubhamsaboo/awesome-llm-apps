@@ -514,6 +514,27 @@ def check_package_json_ranges(root):
         )
 
 
+def check_package_json_optional_dependencies(root):
+    manifest = root / "package.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "dependencies": {"chalk": "4.1.2", "debug": "*", "kleur": "4.1.5"},
+                "optionalDependencies": {"chalk": "5.3.0", "debug": "4.3.4", "kleur": "*"},
+            },
+            indent=2,
+        ) + "\n",
+        encoding="utf-8",
+    )
+    report = run_json(manifest)
+    check(
+        "npm checks only the optional version of an overridden dependency",
+        [(item["kind"], item["package"], item["line"]) for item in report["findings"]]
+        == [("unpinned", "kleur", 10)],
+        str(report["findings"]),
+    )
+
+
 def check_package_json_peer_dependencies(root):
     manifest = root / "package.json"
     manifest.write_text(
@@ -846,6 +867,7 @@ def main():
         check_url_requirements(root)
         check_package_json(root)
         check_package_json_ranges(root)
+        check_package_json_optional_dependencies(root)
         check_package_json_peer_dependencies(root)
         check_package_name_punctuation(root)
         check_line_numbers(root)
