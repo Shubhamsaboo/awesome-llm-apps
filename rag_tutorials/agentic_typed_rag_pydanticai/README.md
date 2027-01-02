@@ -25,7 +25,9 @@ refuses before calling the language model.
 2. `agent.py` injects the vector store through `RagDependencies`. The Pydantic AI
    agent must call the typed `retrieve` tool before producing an `Answer`.
 3. A preflight search compares the best cosine score with the refusal threshold.
-   Low scores return `answered=False` without an LLM request.
+   Low scores return `answered=False` without an LLM request. If the agent calls
+   `retrieve` with the same question, it reuses that search for this run. A
+   rephrased query triggers a new search.
 4. For an answered response, each citation must match a stored source, chunk ID,
    and verbatim quoted span. An invalid or missing citation becomes a refusal.
 5. `app.py` renders the answer, confidence, citations, or refusal state.

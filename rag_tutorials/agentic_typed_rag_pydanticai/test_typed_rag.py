@@ -4,7 +4,7 @@
 import asyncio
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from rag import (
     HashingEmbeddingBackend,
@@ -247,6 +247,49 @@ class TypedRagTests(unittest.TestCase):
         self.assertTrue(answer.answered)
         self.assertEqual("atlas-handbook.pdf", answer.citations[0].source)
         self.assertIn("retrieve", tool_names)
+
+    def test_retrieve_reuses_only_the_current_question_preflight(self):
+        from pydantic_ai import capture_run_messages
+        from pydantic_ai.messages import ToolReturnPart
+        from pydantic_ai.models.test import TestModel
+
+        store = self.make_store()
+        self.run_async(
+            store.add_document("benefits.pdf", "Atlas grants paid parental leave.")
+        )
+        self.run_async(
+            store.add_document("travel.pdf", "Transit passes cover commuter trains.")
+        )
+        deps = RagDependencies(store=store, top_k=1)
+        question = "Atlas parental leave"
+        model = TestModel(
+            call_tools=["retrieve"],
+            custom_output_args=Answer.insufficient_evidence().model_dump(),
+        )
+
+        def ask(tool_query):
+            with (
+                rag_agent.override(model=model),
+                patch.object(model, "gen_tool_args", return_value={"query": tool_query}),
+                capture_run_messages() as messages,
+            ):
+                self.run_async(answer_question(question, deps))
+            (evidence,) = [
+                part.content
+                for message in messages
+                for part in message.parts
+                if isinstance(part, ToolReturnPart) and part.tool_name == "retrieve"
+            ]
+            return evidence.chunks[0].source
+
+        backend = store.embedding_backend
+        with patch.object(backend, "embed_query", wraps=backend.embed_query) as embed:
+            self.assertEqual("benefits.pdf", ask(question))
+            self.assertEqual("travel.pdf", ask("commuter trains"))
+            self.assertEqual(
+                [call(question), call(question), call("commuter trains")],
+                embed.await_args_list,
+            )
 
     def test_any_forged_citation_forces_refusal(self):
         from pydantic_ai import models

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -98,6 +98,7 @@ class RagDependencies:
     store: InMemoryVectorStore
     min_relevance: float = DEFAULT_MIN_RELEVANCE
     top_k: int = 4
+    preflight: RetrievalEvidence | None = None
 
 
 AGENT_INSTRUCTIONS = """
@@ -146,6 +147,9 @@ async def retrieve_evidence(deps: RagDependencies, query: str) -> RetrievalEvide
 @rag_agent.tool
 async def retrieve(ctx: RunContext[RagDependencies], query: str) -> RetrievalEvidence:
     """Retrieve source chunks relevant to the user's question."""
+    preflight = ctx.deps.preflight
+    if preflight is not None and query == preflight.query:
+        return preflight
     return await retrieve_evidence(ctx.deps, query)
 
 
@@ -232,7 +236,8 @@ async def answer_question(
     if not preflight.enough_evidence:
         return Answer.insufficient_evidence(preflight.top_score)
 
-    run_options: dict[str, Any] = {"deps": deps}
+    # Keep the preflight local to this run, even when callers reuse deps.
+    run_options: dict[str, Any] = {"deps": replace(deps, preflight=preflight)}
     if model is not None:
         run_options["model"] = model
     result = await rag_agent.run(question, **run_options)
