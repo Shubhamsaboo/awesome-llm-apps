@@ -218,10 +218,19 @@ def package_json_lines(text):
 
 
 def load_requirements(text):
-    """Read one requirement per physical line."""
+    """Join pip continuations and report each requirement on its first line."""
     entries = []
-    for line_number, line in enumerate(text.splitlines(), 1):
-        entry = parse_python_requirement(line, line_number)
+    lines = enumerate(text.splitlines(), 1)
+    for line_number, line in lines:
+        parts = []
+        while line.endswith("\\") and not line.lstrip().startswith("#"):
+            parts.append(line.strip("\\"))
+            _, line = next(lines, (None, ""))
+        if not line.lstrip().startswith("#"):
+            parts.append(line)
+        # pip-compile puts hash options after the marker, often on later lines.
+        requirement = re.split(r"\s--hash(?:=|\s)", "".join(parts), maxsplit=1)[0]
+        entry = parse_python_requirement(requirement, line_number)
         if entry:
             entries.append(entry)
     return entries
